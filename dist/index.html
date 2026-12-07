@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101315"><meta name="description" content="Compare Premier League playing styles and estimate player market values.">
+  <title>Touchline · Premier League scouting</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="players.js"></script><script defer src="app.js"></script>
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="#similarity" aria-label="Touchline scouting home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
+  <nav aria-label="Scouting tools"><a href="#similarity" id="simNav"><span data-icon="radar"></span>Similarity finder</a><a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a></nav>
+  <button class="info" id="methods" aria-label="Methodology"><span data-icon="info"></span><span>Methodology</span></button>
+</div></header>
+<main>
+  <section class="hero"><div class="hero-content"><div class="eyebrow"><b></b> Premier League scouting</div><h1 id="heading"></h1><p id="subtitle"></p></div>
+    <div class="season"><span data-icon="calendar"></span>2025/26 season</div>
+  </section>
+  <div id="content"></div>
+  <footer><span>Touchline <b>/</b> Premier League</span><span>2025/26 season · 900+ minutes played</span></footer>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-top"><h2 id="dialogTitle"></h2><button id="close" class="icon-button" aria-label="Close dialog">×</button></div><div id="dialogBody"></div></dialog>
+</body></html>
