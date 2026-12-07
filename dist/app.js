@@ -59,6 +59,19 @@ function matches() {
 function portraitUrl(player) {
   return player.name === 'Rodri' ? 'rodri.png' : 'https://images.fotmob.com/image_resources/playerimages/'+encodeURIComponent(player.id)+'.png';
 }
+const clubCodes = new Map(Object.entries({
+  Arsenal: 3, 'Aston Villa': 7, Bournemouth: 91, Brentford: 94,
+  'Brighton and Hove Albion': 36, Burnley: 90, Chelsea: 8, 'Crystal Palace': 31,
+  Everton: 11, Fulham: 54, 'Leeds United': 2, Liverpool: 14,
+  'Manchester City': 43, 'Manchester United': 1, 'Newcastle United': 4,
+  'Nottingham Forest': 17, Sunderland: 56, 'Tottenham Hotspur': 6,
+  'West Ham United': 21, 'Wolverhampton Wanderers': 39
+}));
+function clubLabel(name) {
+  const code = clubCodes.get(name);
+  const crest = code ? '<img class="club-crest" src="https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
+  return '<span class="club-label">'+crest+'<span>'+escapeText(name)+'</span></span>';
+}
 function playerPanel() {
   const p = reference;
   const headshot = portraitUrl(p);
@@ -66,7 +79,7 @@ function playerPanel() {
   const picture = kitId ? 'https://resources.premierleague.com/premierleague25/photos/players/110x140/'+encodeURIComponent(kitId)+'.png' : headshot;
   const fallback = kitId ? ' data-fallback="'+escapeText(headshot)+'"' : ' class="head-only"';
   return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('person')+'Reference player</h2><button class="small-btn" id="change">'+icon('switch')+'Change</button></div>'+
-    '<div class="player"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+escapeText(p.club)+' · '+escapeText(p.style)+'</span></div>'+
+    '<div class="player"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+clubLabel(p.club)+'<span class="playing-style">'+escapeText(p.style)+'</span></span></div>'+
     '<div class="facts"><div><small>Age</small><strong>'+Math.floor(p.age)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Minutes played</small><strong>'+p.minutes.toLocaleString('en-GB')+'</strong></div></div></section>';
 }
 function chartLegend(other) {
@@ -124,7 +137,7 @@ function renderSimilarity() {
   selectedId=selected?.id;
   const rows=results.slice(simPage*shortlistSize,(simPage+1)*shortlistSize).map(({p,score},i)=>{
     const active=p===selected, percentage=(score*100).toFixed(1)+'%';
-    return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+escapeText(p.club)+' · '+escapeText(p.style)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+Math.floor(p.age)+'</td><td>'+p.minutes.toLocaleString('en-GB')+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value))+'</td><td><button class="row-btn" data-compare="'+p.id+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
+    return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+' · '+escapeText(p.style)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+Math.floor(p.age)+'</td><td>'+p.minutes.toLocaleString('en-GB')+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value))+'</td><td><button class="row-btn" data-compare="'+p.id+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
   }).join('');
   content.innerHTML='<div class="cards">'+playerPanel()+radar(selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
     '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label><label>Minimum minutes<input id="minuteFloor" type="number" min="900" max="4000" value="'+minuteFloor+'"></label><label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page<select id="shortlistSize" class="filter">'+selectOptions([5,10,20,50],shortlistSize)+'</select></label></div>'+
@@ -160,7 +173,7 @@ function pickPlayer() {
   openDialog('Select reference player','<input id="pickQuery" class="search pick-search" placeholder="Search player or club" aria-label="Search reference players"><div id="pickList" class="pick-list"></div>');
   const list=()=>{
     const options=players.filter(p=>contains(p,$('pickQuery').value)).sort((a,b)=>a.name.localeCompare(b.name));
-    $('pickList').innerHTML=options.map(p=>'<button class="pick" data-pick="'+p.id+'"><span><strong>'+escapeText(p.name)+'</strong><small class="sub">'+escapeText(p.club)+' · '+role[p.pos]+'</small></span><span>'+money(p.value)+'</span></button>').join('')||'<p>No matching players.</p>';
+    $('pickList').innerHTML=options.map(p=>'<button class="pick" data-pick="'+p.id+'"><span><strong>'+escapeText(p.name)+'</strong><small class="sub">'+clubLabel(p.club)+' · '+role[p.pos]+'</small></span><span>'+money(p.value)+'</span></button>').join('')||'<p>No matching players.</p>';
     $('pickList').scrollTop=0;
   };
   $('pickQuery').oninput=list;list();$('pickQuery').focus();
@@ -170,13 +183,13 @@ function renderValueTable(){
   const filtered=players.filter(p=>(flagFilter==='All flags'||p.flag===flagFilter)&&(positionFilter==='All positions'||role[p.pos]===positionFilter)&&contains(p,query))
     .sort((a,b)=>flagFilter==='Overvalued'?a.gap-b.gap:b.gap-a.gap);
   $('valCount').textContent=filtered.length;
-  const rows=filtered.slice(valPage*pageSize(),(valPage+1)*pageSize()).map(p=>'<tr><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+escapeText(p.club)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+Math.floor(p.age)+'</td><td>'+money(p.value)+'</td><td>'+money(p.estimate)+'</td><td>'+(p.gap>=0?'+':'−')+money(Math.abs(p.gap))+'</td><td class="'+(p.flag==='Undervalued'?'green':p.flag==='Overvalued'?'pink':'')+'">'+p.flag+'</td><td><button class="row-btn" data-detail="'+p.id+'">Details</button></td></tr>').join('');
+  const rows=filtered.slice(valPage*pageSize(),(valPage+1)*pageSize()).map(p=>'<tr><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+Math.floor(p.age)+'</td><td>'+money(p.value)+'</td><td>'+money(p.estimate)+'</td><td>'+(p.gap>=0?'+':'−')+money(Math.abs(p.gap))+'</td><td class="'+(p.flag==='Undervalued'?'green':p.flag==='Overvalued'?'pink':'')+'">'+p.flag+'</td><td><button class="row-btn" data-detail="'+p.id+'">Details</button></td></tr>').join('');
   $('valRows').innerHTML=table(['Player','Position','Age','Market value','Model value','Difference','Flag','Profile'],rows)+(rows?'':'<p class="empty">No players match this search and filter combination.</p>')+pagination(valPage,filtered.length);
   setPagination(true);
   $('valRows').querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>{
     const p=players.find(x=>x.id===b.dataset.detail);
     const cells=[['Style profile',p.style],['Contract expiry',p.contract||'Unknown'],['Market value',money(p.value)],['Model estimate',money(p.estimate)],['Model flag',p.flag],['Minutes played',p.minutes.toLocaleString('en-GB')],...metrics[p.pos].map((k,i)=>[k+' / 90',p.stats[i].toFixed(2)])];
-    openDialog(p.name,'<p>'+escapeText(p.club)+' · '+role[p.pos]+' · Age '+Math.floor(p.age)+'</p><div class="metric-grid">'+cells.map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>');
+    openDialog(p.name,'<p>'+clubLabel(p.club)+' · '+role[p.pos]+' · Age '+Math.floor(p.age)+'</p><div class="metric-grid">'+cells.map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>');
   });
 }
 function renderValuation(){
