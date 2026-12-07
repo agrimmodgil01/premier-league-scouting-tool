@@ -1,48 +1,42 @@
 # Touchline · Premier League Scouting Tool
 
-Search the 2025/26 Premier League for a cheaper replacement, inspect the per-90 actions behind a match, and compare market values with model estimates. The snapshot covers 329 players from 20 clubs who played at least 900 league minutes.
+Search the 2026/27 Premier League roster for replacement players, compare position-specific per-90 actions and inspect market value estimates. The committed snapshot covers all 140 completed fixtures through 6 December 2026 (gameweek 14).
+
+## Coverage
+
+The similarity finder and value estimator let you search all 679 official FPL roster entries from 20 clubs, including 213 players with zero minutes. A player who has left may remain listed under their last league club. The profile details show the FPL availability and news. Of the 466 players with minutes, 463 have a complete set of position-specific rates. The three remaining players have their available official totals. Rankings and role clusters require 900 minutes and a complete profile. 135 players qualify in this snapshot.
+
+The **Squad register** contains all 1,576 entries from the league’s published post-summer registration lists, including 461 senior registrations and 1,115 under-21 players and scholars. Search by registered name or club, or filter by list. These counts overlap with the FPL roster. A Details button links a registration to a scouting profile when club and name identify one player unambiguously. [Official squad lists](https://www.premierleague.com/en/news/4706139)
+
+Market values are available for 539 players and contract expiry dates for 516. Dates and values are independent observations. Missing values display as a dash or “Unknown”. Fantasy prices are never used for transfer valuations. Club, age and availability reflect their respective sources.
 
 ## Try a scouting brief
 
-Select **Rodri**, set **Age under** to **25** and **Budget (€m)** to **30**, and keep **Strictly below budget** enabled. Newcastle’s **Lewis Miley** leads the shortlist at **92.0%** similarity and **€25m**, half Rodri’s recorded value. Open the comparison to inspect the radar, percentile bars and individual rates. Optional filters narrow candidates by minutes, contract end date and style cluster.
+Select **Declan Rice**, set **Age under** to **25** and the strict budget to **€30m**. In this snapshot, **Shea Charles** leads at **87.6%** similarity and **€25m**. Compare the per-90 actions to see where the profiles differ. The similarity score describes the shape of the two profiles. Match footage and team context matter when assessing a replacement.
 
-## Run locally
+## Run and refresh
 
-Use Python 3.14 and run these commands from the repository directory.
+Use Python 3.14 and run the following commands from the repository directory.
 
 ```sh
-python -m venv .venv
-# Windows PowerShell
-.venv\Scripts\Activate.ps1
-# macOS or Linux
-# source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-The application reads the committed season CSV and fits its models once per data revision. The deployed app uses the same input as the tests. Community Cloud settings are branch `main`, entrypoint `streamlit_app.py`, and Python 3.14.
-
-## Data and refresh
-
-The performance snapshot contains FotMob-derived rates and end-of-season Transfermarkt market values in millions of euros. The published export applies minutes-based shrinkage to performance features. The charts use these supplied rates, so values may differ from a raw season leaderboard. Goalkeeper clean sheets are converted to a per-90 rate. [Historical performance export](https://github.com/shubhs1111/player-value-analyzer)
-
-Contracts come from the Transfermarkt player snapshot. The join requires a unique accent-normalized name and matching club in the 2025 season. It recovers **297 of 329** dates. An expiry filter excludes the 32 unknowns. Club moves and extensions can change dates after the snapshot. [Contract data and collection status](https://github.com/dcaribou/transfermarkt-datasets)
+To update the 2026/27 snapshot, run the following after a matchweek’s reports are available.
 
 ```sh
 python refresh_data.py
 python -m unittest -v test_scouting
+python build_data.py
 ```
 
-The refresh command makes one request to each published data export and rebuilds the fixed 2025/26 cohort. It also accepts local files through `--performance` and `--contracts`. It validates the replacement CSV before replacing the saved snapshot.
+Streamlit reads the committed season CSV and squad register. The final command also rebuilds the standalone dashboard in dist/. Refresh verifies the season, club coverage, match counts and registration coverage before replacing the snapshot. It can also read the same inputs from disk with `--source-dir`.
 
-## Similarity, roles and valuation
+## Data and models
 
-Each position has its own action vector. Midfielders use accurate passes, chances created, expected assists, interceptions, tackles and recoveries per 90. A tied value gets the midpoint of its within-position percentile interval. Cosine similarity ranks eligible players by profile shape. A 90% score describes the angle between vectors and has no interpretation as a probability of transfer success.
+The roster, season minutes, starts, goals, fantasy assists, expected goals and assists, recoveries, tackles and goalkeeper totals come from the [official FPL feed](https://fantasy.premierleague.com/api/bootstrap-static/). Remaining position-specific actions use Premier League match reports from [FPL Core Insights](https://github.com/olbauday/FPL-Core-Insights). Each rate uses minutes from the same provider as its numerator. Missing match-event coverage leaves a rate unknown. Zero minutes leave all rates undefined.
 
-K-means fits three groups separately within each position using 20 initializations and a fixed seed. Centroids receive distinct labels according to which assignment best matches predefined action groups. For midfield, those groups are chance creation, ball winning, and passing and recovery. Filtering candidates leaves the underlying peer population and percentiles fixed.
+Transfermarkt contract and value observations are linked by FPL player and club in [pl-catalogue](https://github.com/oladeeayo/pl-catalogue), a compilation for non-commercial use. The [19 November Transfermarkt export](https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11) supplies newer observed values where identities and clubs match. The profile shows the reported valuation date or snapshot date. Contracts in this snapshot come from October. No unavailable contract or market value is estimated as a source fact.
 
-Position-specific ridge regressions estimate log market value from age, age squared, log minutes and action rates. Every prediction holds out the player being valued, including when calculating feature means and scales. A 20% difference from the recorded valuation triggers a flag. The median held-out absolute percentage error is **30%** on this snapshot. This measures same-season agreement with market estimates. Forecasting actual fees would require transfer outcomes and validation on later seasons.
-
-## Qualitative validation
-
-With the cheaper-only filter, **Curtis Jones** ranks first for Rodri at **98.8%**. Both rank highly for passing, but their adjusted accurate-pass rates still differ, at 63.67 and 74.80 per 90 respectively. With a €10m ceiling, **Granit Xhaka** leads at **97.5%**. His passing from deep in Sunderland’s midfield pairing makes him a plausible film-review candidate, while his 45.28 passes per 90 illustrate how much team context a similar profile shape can obscure. This is a check against published tactical analysis. Independent scout ratings and tracking measures such as positioning under pressure would provide a stronger evaluation. [Premier League analysis of Xhaka](https://www.premierleague.com/en/news/4431438/analysis-granit-xhaka-role-in-sunderland-brilliant-start-to-2025-26-season)
+Cosine similarity uses within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 33% on this snapshot. Small early-season position groups limit precision.

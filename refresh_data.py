@@ -1,88 +1,214 @@
-"""Refresh the fixed 2025/26 cohort and join a season-end contract snapshot."""
+"""Build the 2026/27 squad database from the official roster and published match and market records."""
 import argparse
 import csv
-import gzip
 import io
+import json
 import math
+import html
+import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.request import urlopen
 
 BASE = Path(__file__).resolve().parent
-PERFORMANCE = "https://raw.githubusercontent.com/shubhs1111/player-value-analyzer/main/dashboard_v2/players.csv"
-CONTRACTS = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/players.csv.gz"
-STATS = [f"s{i}_val" for i in range(1, 7)]
-FIELDS = ["id", "player", "team", "pos", "age", "minutes", "market_m", *STATS]
+FPL = "https://fantasy.premierleague.com/api"
+CATALOGUE = "https://raw.githubusercontent.com/oladeeayo/pl-catalogue/main/data/2026-27"
+MATCHES = "https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/main/data/2026-2027/By%20Tournament/Premier%20League"
+POSITIONS = {1: "GK", 2: "DF", 3: "MF", 4: "FW"}
+CLUB_NAMES = {"Leeds": "Leeds United", "Man City": "Manchester City", "Man Utd": "Manchester United",
+              "Spurs": "Tottenham Hotspur", "Brighton": "Brighton and Hove Albion",
+              "Newcastle": "Newcastle United", "Nott'm Forest": "Nottingham Forest"}
+# Official FPL totals can cover a player even when the match-event supplier has no record.
+ACTIONS = {"GK": ("saves", "goals_conceded", "clean_sheets", "gk_accurate_passes", "gk_accurate_long_balls"),
+           "DF": ("tackles", "interceptions", "clearances", "blocks", "recoveries", "accurate_passes"),
+           "MF": ("accurate_passes", "chances_created", "expected_assists", "interceptions", "tackles", "recoveries"),
+           "FW": ("goals_scored", "assists", "expected_goals", "shots_on_target", "chances_created", "successful_dribbles")}
 
 
-def read_input(path, url):
-    if path:
-        return Path(path).read_bytes()
-    with urlopen(url, timeout=90) as response:
-        return response.read()
+def read_source(folder, name, url):
+    if folder:
+        return (folder / f"touchline-2627-{name}").read_text(encoding="utf-8-sig")
+    with urlopen(url, timeout=60) as response:
+        return response.read().decode("utf-8-sig")
 
 
-def normalize(text):
-    text = unicodedata.normalize("NFKD", text.casefold().replace("&", "and"))
-    return "".join(c for c in text if c.isalnum())
+def csv_rows(text):
+    return csv.DictReader(io.StringIO(text))
 
 
-def club_key(name):
-    words = [w for w in name.split() if w.upper() not in {"AFC", "FC"}]
-    return normalize(" ".join(words))
+REGISTER = "https://www.premierleague.com/en/news/4706139"
+NOVEMBER = ("https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11/"
+            "resolve/main/transfermarkt_player_market_values_2026_11.csv")
 
 
-def contract_index(records):
-    by_name = defaultdict(list)
-    for row in records:
-        if row["last_season"] == "2025" and row["current_club_domestic_competition_id"] == "GB1":
-            by_name[(normalize(row["name"]), club_key(row["current_club_name"]))].append(row)
-    return by_name
+def normalized(name):
+    return "".join(c for c in unicodedata.normalize("NFKD", name.casefold()) if c.isalnum())
 
 
-def match_contract(row, index):
-    matches = index.get((normalize(row["player"]), club_key(row["team"])), [])
-    if len(matches) != 1 or not matches[0]["contract_expiration_date"]:
-        return "", ""
-    match = matches[0]
-    expiry = date.fromisoformat(match["contract_expiration_date"][:10])
-    return expiry.isoformat(), match["player_id"]
+def club_name(raw):
+    name = raw.removeprefix("AFC ").removesuffix(" AFC").removesuffix(" FC").replace("&", "and").strip()
+    return CLUB_NAMES.get(name, name)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--performance", help="Local upstream CSV or previously filtered season CSV")
-    parser.add_argument("--contracts", help="Local Transfermarkt players.csv.gz")
-    args = parser.parse_args()
-    perf = csv.DictReader(io.StringIO(read_input(args.performance, PERFORMANCE).decode("utf-8-sig")))
-    compressed = read_input(args.contracts, CONTRACTS)
-    contracts = contract_index(csv.DictReader(io.StringIO(gzip.decompress(compressed).decode("utf-8-sig"))))
-    cohort = []
-    ids = set()
-    for row in perf:
-        if row.get("season", "2025/26") != "2025/26" or not row["id"].endswith("-2025-PL"):
+def registrations(page, players, records):
+    aliases = defaultdict(set)
+    for p, record in zip(players, records):
+        for name in (record["player"], p["first_name"] + " " + p["second_name"], p["known_name"]):
+            if name:
+                aliases[record["team"], normalized(name)].add(str(p["id"]))
+
+    def plain(markup):
+        return " ".join(html.unescape(re.sub(r"<[^>]*>", "", markup)).split())
+
+    result = []
+    heads = list(re.finditer(r"<h[3-6]\b[^>]*>(.*?)</h[3-6]>", page, re.S | re.I))
+    for heading, following in zip(heads, heads[1:]):
+        club = club_name(plain(heading[1]))
+        section = page[heading.end():following.start()]
+        if "25 Squad players" not in section:
             continue
-        if int(row["minutes"]) < 900 or not row["market_m"] or float(row["market_m"]) <= 0:
-            continue
-        if row["id"] in ids or not all(math.isfinite(float(row[k])) for k in ["age", "market_m", *STATS]):
-            raise ValueError(f"Invalid player record {row['id']}")
-        ids.add(row["id"])
-        record = {k: row[k] for k in FIELDS}
-        record["contract_end"], record["transfermarkt_id"] = match_contract(row, contracts)
-        cohort.append(record)
-    if {p["pos"] for p in cohort} != {"GK", "DF", "MF", "FW"} or not any(p["contract_end"] for p in cohort):
-        raise ValueError("Incomplete source data. The saved season has been retained.")
-    target = BASE / "season.csv"
-    with NamedTemporaryFile("w", newline="", encoding="utf-8", dir=BASE, delete=False) as out:
-        writer = csv.DictWriter(out, fieldnames=[*FIELDS, "contract_end", "transfermarkt_id"])
+        group = None
+        for line in re.split(r"<br\s*/?>|</?p\b[^>]*>", section, flags=re.I):
+            line = plain(line)
+            if not line:
+                continue
+            if "Squad players" in line:
+                group = "Senior"
+                continue
+            if "U21 players" in line:
+                group = "Under-21"
+                continue
+            if not group:
+                continue
+            loan = "(loan)" in line.lower()
+            name = re.sub(r"\s*\(loan\)|\*", "", line, flags=re.I).strip()
+            family, comma, given = name.partition(",")
+            display = (given.strip()+" "+family).strip() if comma else name
+            keys = [display]
+            if given.strip():
+                keys.append(given.split()[0] + " " + family)
+            ids = set().union(*(aliases[club, normalized(k)] for k in keys))
+            result.append(dict(name=display, club=club, group=group, loan=loan,
+                               player=next(iter(ids)) if len(ids)==1 else None))
+    expected = {r["team"] for r in records}
+    for group in ("Senior", "Under-21"):
+        if {r["club"] for r in result if r["group"] == group} != expected:
+            raise ValueError(f"Incomplete official {group} register.")
+    return result
+
+
+def refresh(folder=None):
+    def read(name, url):
+        return read_source(folder, name, url)
+
+    roster = json.loads(read("fpl.json", f"{FPL}/bootstrap-static/"))
+    fixtures = json.loads(read("fixtures.json", f"{FPL}/fixtures/"))
+    if not roster["events"][0]["deadline_time"].startswith("2026-08"):
+        raise ValueError("The FPL roster is for a different season.")
+    clubs = {t["id"]: t for t in roster["teams"]}
+    players = roster["elements"]
+    if len(clubs) != 20 or {p["team"] for p in players} != set(clubs) or len({p["id"] for p in players}) != len(players):
+        raise ValueError("Incomplete or duplicate roster.")
+    played = [f for f in fixtures if f["finished"]]
+    if any(f["started"] and not f["finished"] for f in fixtures):
+        raise ValueError("A fixture is in progress. Refresh after it finishes.")
+    asof = max(f["kickoff_time"] for f in played)[:10]
+    totals = defaultdict(Counter)
+    match_minutes = Counter()
+    for gw, expected in sorted(Counter(f["event"] for f in played).items()):
+        matches, seen = set(), set()
+        for row in csv_rows(read(f"gw{gw}.csv", f"{MATCHES}/GW{gw}/playermatchstats.csv")):
+            mid, pid = row["match_id"], int(row["player_id"])
+            if not mid.startswith("26-27-prem-") or (mid, pid) in seen:
+                raise ValueError(f"Invalid match record in GW{gw}")
+            seen.add((mid, pid))
+            matches.add(mid)
+            mins = float(row["minutes_played"] or 0)
+            if mins:
+                match_minutes[pid] += mins
+                for key in ("accurate_passes", "chances_created", "interceptions", "clearances", "blocks",
+                            "shots_on_target", "successful_dribbles", "gk_accurate_passes", "gk_accurate_long_balls"):
+                    totals[pid][key] += float(row[key] or 0)
+        if len(matches) != expected:
+            raise ValueError(f"GW{gw} has {len(matches)} match reports for {expected} completed fixtures.")
+    profiles = {int(r["player_id"]): r for r in csv_rows(read("players.csv", f"{CATALOGUE}/players.csv"))}
+    market = {}
+    for r in csv_rows(read("market.csv", f"{CATALOGUE}/market.csv")):
+        key = (int(r["player_id"]), r["source_club"])
+        if r["fetch_date"] <= asof and (key not in market or market[key]["fetch_date"] < r["fetch_date"]):
+            market[key] = r
+
+    nov_rows = list(csv_rows(read("november.csv", NOVEMBER)))
+    november = {r["player_id"]: r for r in nov_rows if r["league"] == "Premier League"}
+    named = defaultdict(list)
+    for r in november.values():
+        named[club_name(r["club"]), normalized(r["name"])].append(r)
+
+    results = []
+    for p in players:
+        pid, minutes, pos = p["id"], p["minutes"], POSITIONS[p["element_type"]]
+        profile = profiles.get(pid, {})
+        if profile and profile["code"] != str(p["code"]):
+            raise ValueError(f"Player identity changed for {pid}")
+        tm = market.get((pid, str(p["team"])), {}) if profile else {}
+        dob = p["birth_date"] or tm.get("dob_tm")
+        age = round((date.fromisoformat(asof) - date.fromisoformat(dob)).days / 365.2425, 3) if dob else None
+        if age is not None and (not 14 <= age <= 50 or tm.get("dob_tm") and tm["dob_tm"] != dob):
+            age = None
+        club = clubs[p["team"]]
+        value = float(tm.get("market_value_eur") or 0) / 1_000_000
+        name = tm.get("tm_name") or p["known_name"] or (p["first_name"] + " " + p["second_name"]).strip()
+        team = club_name(club["name"])
+        lookup_id = tm.get("tm_id") or profile.get("key_transfermarkt")
+        newer = november.get(lookup_id)
+        if not newer:
+            candidates = named[team, normalized(name)]
+            if len(candidates) == 1 and candidates[0]["date_of_birth"] == dob:
+                newer = candidates[0]
+        value_date = tm.get("fetch_date")
+        tm_id = tm.get("tm_id")
+        if (newer and club_name(newer["club"]) == team and newer["market_value_eur"]
+                and (not value_date or value_date <= "2026-11-19") and asof >= "2026-11-19"):
+            value = float(newer["market_value_eur"]) / 1_000_000
+            value_date = newer["market_value_date"] or "2026-11-19"
+            tm_id = newer["player_id"]
+            if not tm:
+                name = newer["name"]
+        rec = dict(id=f"{pid}-2026-PL", player=name, alias=p["web_name"], team=CLUB_NAMES.get(club["name"],club["name"]),
+                   pos=pos, age=age, minutes=minutes, market_m=value or None, contract_end=tm.get("contract_until"),
+                   market_asof=value_date, transfermarkt_id=tm_id, club_code=club["code"],
+                   kit_code=p["code"], fotmob_id=profile.get("key_fotmob"), status=p["status"], news=p["news"],
+                   asof=asof, gw=max(f["event"] for f in played))
+        for k in ("starts","goals_scored","assists","expected_goals","expected_assists","clean_sheets","saves","recoveries","tackles"):
+            rec[k] = p[k]
+        for i, key in enumerate(ACTIONS[pos], 1):
+            if key in p:
+                rate = float(p[key]) * 90 / minutes if minutes else None
+            elif minutes and match_minutes[pid] and abs(match_minutes[pid]-minutes) <= max(10, minutes * .05):
+                rate = totals[pid][key] * 90 / match_minutes[pid]
+            else:
+                rate = None
+            rec[f"s{i}_val"] = round(rate, 3) if rate is not None else None
+        rec.setdefault("s6_val", None)
+        results.append(rec)
+    if not market or not any(r["market_m"] for r in results) or not all(math.isfinite(float(r["minutes"])) for r in results):
+        raise ValueError("Missing valuations or invalid season minutes.")
+    register = registrations(read("registrations.html", REGISTER), players, results)
+    with NamedTemporaryFile("w", encoding="utf-8", dir=BASE, delete=False) as reg:
+        json.dump(register, reg, ensure_ascii=False, separators=(",", ":"))
+    Path(reg.name).replace(BASE / "registrations.json")
+    with NamedTemporaryFile("w", encoding="utf-8", newline="", dir=BASE, delete=False) as out:
+        writer = csv.DictWriter(out, fieldnames=list(results[0]))
         writer.writeheader()
-        writer.writerows(cohort)
-    Path(out.name).replace(target)
-    print(f"{len(cohort)} players, {sum(bool(p['contract_end']) for p in cohort)} known contract dates")
+        writer.writerows(results)
+    Path(out.name).replace(BASE / "season.csv")
+    print(f"{len(results)} players across {len(clubs)} clubs; {len(played)} matches through {asof}.")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-dir", type=Path, help="Read previously downloaded touchline-2627-* source files")
+    refresh(parser.parse_args().source_dir)

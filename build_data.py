@@ -15,7 +15,7 @@ METRICS = {
     "GK": ["Saves", "Goals conceded", "Clean sheets", "Accurate passes", "Accurate long balls"],
     "DF": ["Tackles", "Interceptions", "Clearances", "Blocks", "Ball recoveries", "Accurate passes"],
     "MF": ["Accurate passes", "Chances created", "Expected assists", "Interceptions", "Tackles", "Ball recoveries"],
-    "FW": ["Goals", "Assists", "Expected goals", "Shots on target", "Big chances created", "Dribbles won"],
+    "FW": ["Goals", "Assists", "Expected goals", "Shots on target", "Chances created", "Dribbles won"],
 }
 # Each label describes a set of measured actions. Assign names to fitted centroids
 # by maximizing the combined mean percentile on these dimensions.
@@ -83,22 +83,26 @@ def load_players(source_path=BASE / "season.csv"):
     with source_path.open(encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
             minutes = int(row["minutes"])
-            if minutes < 900 or not row["market_m"] or float(row["market_m"]) <= 0:
-                continue
-            stats = [float(row[f"s{i}_val"]) for i in range(1, 7)]
-            if row["pos"] == "GK":
-                stats[2] = round(stats[2] * 90 / minutes, 3)
-                stats.pop()  # Team minute share measures workload, not playing style.
-            player_id = row["id"].split("-")[0]
-            players.append(dict(id=player_id, name=row["player"],
-                                club=row["team"], pos=row["pos"], age=float(row["age"]),
-                                minutes=minutes, value=float(row["market_m"]), stats=stats,
-                                contract=row.get("contract_end") or None))
+            pos = row["pos"]
+            stats = [float(row[f"s{i}_val"]) if row[f"s{i}_val"] else None for i in range(1, len(METRICS[pos])+1)]
+            players.append(dict(id=row["id"].split("-")[0], name=row["player"], alias=row["alias"], club=row["team"],
+                                pos=pos, age=float(row["age"]) if row["age"] else None, minutes=minutes,
+                                value=float(row["market_m"]) if row["market_m"] else None,
+                                contract=row["contract_end"] or None, marketDate=row["market_asof"] or None,
+                                kit=row["kit_code"], fotmob=row["fotmob_id"] or None, clubCode=int(row["club_code"]),
+                                stats=stats, percentiles=None, estimate=None, style=None, status=row["status"],
+                                news=row["news"], asof=row["asof"], gw=int(row["gw"]),
+                                starts=int(row["starts"]), goals=int(row["goals_scored"]), assists=int(row["assists"])))
     for pos in METRICS:
-        add_profiles([p for p in players if p["pos"] == pos])
-    for player in players:
-        peers = [p for p in players if p["pos"] == player["pos"] and p is not player]
-        player["estimate"] = round(fit_predict(peers, player), 3)
+        eligible = [p for p in players if p["pos"] == pos and p["minutes"] >= 900 and None not in p["stats"]]
+        if len(eligible) < len(STYLE_AXES[pos]):
+            continue
+        add_profiles(eligible)
+        training = [p for p in eligible if p["value"] and p["age"] is not None]
+        for player in eligible:
+            peers = [p for p in training if p is not player]
+            if player["age"] is not None and len(peers) >= len(METRICS[pos]) + 4:
+                player["estimate"] = round(fit_predict(peers, player), 3)
     return players
 
 
@@ -107,7 +111,7 @@ def main():
     (BASE / "dist").mkdir(exist_ok=True)
     (BASE / "dist" / "players.js").write_text(
         "const players = " + json.dumps(players, ensure_ascii=False, separators=(",", ":")) + ";\n"
-        + "const kitPortraitIds = " + (BASE / "portrait_ids.json").read_text(encoding="utf-8").strip() + ";\n",
+        + "const registry = " + (BASE / "registrations.json").read_text(encoding="utf-8") + ";\n",
         encoding="utf-8")
 
 
