@@ -56,12 +56,26 @@ function matches() {
     .map(p => ({p,score:similarity(p.percentiles,reference.percentiles)}))
     .sort((a,b) => b.score-a.score || a.p.value-b.p.value);
 }
+function portraitUrl(player) {
+  return player.name === 'Rodri' ? 'rodri.png' : 'https://images.fotmob.com/image_resources/playerimages/'+encodeURIComponent(player.id)+'.png';
+}
 function playerPanel() {
   const p = reference;
-  const picture = p.name === 'Rodri' ? 'rodri.png' : 'https://images.fotmob.com/image_resources/playerimages/'+p.id+'.png';
+  const picture = portraitUrl(p);
   return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('person')+'Reference player</h2><button class="small-btn" id="change">'+icon('switch')+'Change</button></div>'+
     '<div class="player"><img alt="" src="'+picture+'" onerror="this.hidden=true"><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+escapeText(p.club)+' · '+escapeText(p.style)+'</span></div>'+
     '<div class="facts"><div><small>Age</small><strong>'+Math.floor(p.age)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Minutes played</small><strong>'+p.minutes.toLocaleString('en-GB')+'</strong></div></div></section>';
+}
+function chartLegend(other) {
+  const ref = '<div class="series-entry"><i class="dot" aria-hidden="true"></i><div>'+escapeText(reference.name)+'<small>Reference</small></div></div>';
+  let comparison = '';
+  if (other) {
+    const initials = other.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
+      .map(word => word[0]).join('');
+    const avatar = '<span class="comparison-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img alt="" src="'+portraitUrl(other)+'" onerror="this.hidden=true"></span>';
+    comparison = '<div class="series-entry">'+avatar+'<div>'+escapeText(other.name)+'<small>Comparison</small></div></div>';
+  }
+  return '<div class="chart-legend">'+ref+comparison+'</div>';
 }
 function radar(other) {
   const chartToggle='<button class="small-btn" id="chartToggle">'+(showBars?'Show radar':'Percentile bars')+'</button>';
@@ -71,7 +85,7 @@ function radar(other) {
   if(showBars) {
     const series=[reference,other].filter(Boolean);
     const bars=metrics[reference.pos].map((label,i)=>'<div class="stat-bars"><b>'+label+'</b>'+series.map((p,j)=>'<div class="stat-bar"><span>'+escapeText(p.name)+'</span><progress class="series-'+j+'" max="100" value="'+(p.percentiles[i]*100)+'"></progress><span>'+Math.round(p.percentiles[i]*100)+'</span></div>').join('')+'</div>').join('');
-    return '<section class="panel"><div class="panel-head"><h2>Position percentiles</h2>'+chartToggle+'</div><div class="bar-panel">'+bars+'</div>'+rateTable+'</section>';
+    return '<section class="panel"><div class="panel-head"><h2>Position percentiles</h2>'+chartToggle+'</div><div class="bar-panel">'+bars+'</div>'+chartLegend(other)+rateTable+'</section>';
   }
   const names = metrics[reference.pos], n = names.length, cx=151, cy=92, radius=65;
   const point = (i,r) => [cx+Math.sin(i*2*Math.PI/n)*radius*r,cy-Math.cos(i*2*Math.PI/n)*radius*r];
@@ -86,9 +100,8 @@ function radar(other) {
     drawing += '<polygon points="'+polygon(p.percentiles)+'" fill="'+color+'" fill-opacity=".14" stroke="'+color+'" stroke-width="2"/>';
     drawing += p.percentiles.map((v,i) => {const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+color+'"><title>'+escapeText(p.name)+' · '+names[i]+' per 90 · '+p.stats[i].toFixed(2)+' ('+Math.round(100*v)+' percentile)</title></circle>';}).join('');
   }
-  const legend = (p,desc,cls) => '<div><i class="dot '+cls+'"></i>'+escapeText(p.name)+'<span>'+desc+'</span></div>';
   return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('profile')+'Performance profile</h2>'+chartToggle+'</div>'+
-    '<div class="chart-wrap"><svg class="radar" viewBox="0 0 302 185" role="img" aria-label="Performance percentiles for '+escapeText(reference.name)+(other?' and '+escapeText(other.name):'')+'">'+drawing+'</svg><div class="key">'+legend(reference,'Reference','')+(other?legend(other,'Comparison','purple'):'')+'</div></div>'+rateTable+'</section>';
+    '<div class="chart-wrap"><svg class="radar" viewBox="0 0 302 185" role="img" aria-label="Performance percentiles for '+escapeText(reference.name)+(other?' and '+escapeText(other.name):'')+'">'+drawing+'</svg>'+chartLegend(other)+'</div>'+rateTable+'</section>';
 }
 function selectOptions(options, value) {
   return options.map(x => '<option'+(x===value?' selected':'')+'>'+escapeText(x)+'</option>').join('');
