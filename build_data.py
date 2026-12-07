@@ -80,8 +80,6 @@ def fit_predict(training, target):
 
 def load_players(source_path=BASE / "season.csv"):
     players = []
-    # FotMob IDs mapped to Premier League photo codes (Reep Register and 2025/26 FPL roster).
-    portrait_ids = json.loads((BASE / "portrait_ids.json").read_text(encoding="utf-8"))
     with source_path.open(encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
             minutes = int(row["minutes"])
@@ -92,7 +90,7 @@ def load_players(source_path=BASE / "season.csv"):
                 stats[2] = round(stats[2] * 90 / minutes, 3)
                 stats.pop()  # Team minute share measures workload, not playing style.
             player_id = row["id"].split("-")[0]
-            players.append(dict(id=player_id, kitPhotoId=portrait_ids.get(player_id), name=row["player"],
+            players.append(dict(id=player_id, name=row["player"],
                                 club=row["team"], pos=row["pos"], age=float(row["age"]),
                                 minutes=minutes, value=float(row["market_m"]), stats=stats,
                                 contract=row.get("contract_end") or None))
@@ -108,7 +106,8 @@ def main():
     players = load_players()
     (BASE / "dist").mkdir(exist_ok=True)
     (BASE / "dist" / "players.js").write_text(
-        "const players = " + json.dumps(players, ensure_ascii=False, separators=(",", ":")) + ";\n",
+        "const players = " + json.dumps(players, ensure_ascii=False, separators=(",", ":")) + ";\n"
+        + "const kitPortraitIds = " + (BASE / "portrait_ids.json").read_text(encoding="utf-8").strip() + ";\n",
         encoding="utf-8")
 
 

@@ -17,7 +17,7 @@ def data_url(path: Path, mime_type: str) -> str:
 
 
 @st.cache_data(show_spinner=False)
-def season_snapshot(revision: tuple[int, int]):
+def season_snapshot(revision: int):
     return load_players()
 
 
@@ -29,13 +29,14 @@ def dashboard():
                            ("stadium.jpg", "image/jpeg")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
     script = script.replace("'rodri.png'", json.dumps(data_url(ASSETS / "rodri.png", "image/png")))
-    players = season_snapshot(tuple((BASE / name).stat().st_mtime_ns for name in ("season.csv", "portrait_ids.json")))
+    players = season_snapshot((BASE / "season.csv").stat().st_mtime_ns)
+    portrait_ids = json.loads((BASE / "portrait_ids.json").read_text(encoding="utf-8"))
     # Escape HTML delimiters before embedding CSV-derived strings in a script.
     payload = json.dumps(players, separators=(",", ":")).replace("<", r"\u003c")
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     page = page.replace('<script defer src="players.js"></script>', "")
     page = page.replace('<script defer src="app.js"></script>', "")
-    return page.replace("</body>", f"<script>const players={payload};</script><script>{script}</script></body>")
+    return page.replace("</body>", f"<script>const players={payload};const kitPortraitIds={json.dumps(portrait_ids)};</script><script>{script}</script></body>")
 
 
 st.html("""<style>
