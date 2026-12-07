@@ -67,15 +67,13 @@ function playerPanel() {
     '<div class="facts"><div><small>Age</small><strong>'+Math.floor(p.age)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Minutes played</small><strong>'+p.minutes.toLocaleString('en-GB')+'</strong></div></div></section>';
 }
 function chartLegend(other) {
-  const ref = '<div class="series-entry"><i class="dot" aria-hidden="true"></i><div>'+escapeText(reference.name)+'<small>Reference</small></div></div>';
-  let comparison = '';
-  if (other) {
-    const initials = other.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
+  function entry(player, label) {
+    const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
       .map(word => word[0]).join('');
-    const avatar = '<span class="comparison-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img alt="" src="'+portraitUrl(other)+'" onerror="this.hidden=true"></span>';
-    comparison = '<div class="series-entry">'+avatar+'<div>'+escapeText(other.name)+'<small>Comparison</small></div></div>';
+    const avatar = '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img alt="" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
+    return '<div class="series-entry '+label.toLowerCase()+'">'+avatar+'<div>'+escapeText(player.name)+'<small>'+label+'</small></div></div>';
   }
-  return '<div class="chart-legend">'+ref+comparison+'</div>';
+  return '<div class="chart-legend">'+entry(reference,'Reference')+(other ? entry(other,'Comparison') : '')+'</div>';
 }
 function radar(other) {
   const chartToggle='<button class="small-btn" id="chartToggle">'+(showBars?'Show radar':'Percentile bars')+'</button>';
