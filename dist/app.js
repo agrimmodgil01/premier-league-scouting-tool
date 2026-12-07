@@ -61,9 +61,11 @@ function portraitUrl(player) {
 }
 function playerPanel() {
   const p = reference;
-  const picture = portraitUrl(p);
+  const headshot = portraitUrl(p);
+  const picture = p.kitPhotoId ? 'https://resources.premierleague.com/premierleague25/photos/players/110x140/'+encodeURIComponent(p.kitPhotoId)+'.png' : headshot;
+  const fallback = p.kitPhotoId ? ' data-fallback="'+escapeText(headshot)+'"' : ' class="head-only"';
   return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('person')+'Reference player</h2><button class="small-btn" id="change">'+icon('switch')+'Change</button></div>'+
-    '<div class="player"><img alt="" src="'+picture+'" onerror="this.hidden=true"><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+escapeText(p.club)+' · '+escapeText(p.style)+'</span></div>'+
+    '<div class="player"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+escapeText(p.club)+' · '+escapeText(p.style)+'</span></div>'+
     '<div class="facts"><div><small>Age</small><strong>'+Math.floor(p.age)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Minutes played</small><strong>'+p.minutes.toLocaleString('en-GB')+'</strong></div></div></section>';
 }
 function chartLegend(other) {
