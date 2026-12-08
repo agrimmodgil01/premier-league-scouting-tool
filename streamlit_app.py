@@ -1,24 +1,16 @@
 """Serve the original Touchline interface with the current season's fitted models."""
 import base64
-import json
 from pathlib import Path
 
 import streamlit as st
 
-from build_data import BASE, load_players
-
-ASSETS = BASE / "dist"
+ASSETS = Path(__file__).resolve().parent / "dist"
 st.set_page_config(page_title="Touchline · Premier League scouting", layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
     encoded = base64.b64encode(path.read_bytes()).decode("ascii")
     return f"data:{mime_type};base64,{encoded}"
-
-
-@st.cache_data(show_spinner=False)
-def season_snapshot(revision: int):
-    return load_players()
 
 
 def dashboard():
@@ -28,14 +20,12 @@ def dashboard():
     for filename, mime in [("display.ttf", "font/ttf"), ("sans.ttf", "font/ttf"),
                            ("stadium.jpg", "image/jpeg")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
-    players = season_snapshot((BASE / "season.csv").stat().st_mtime_ns)
-    # Escape HTML delimiters before embedding CSV-derived strings in a script.
-    payload = json.dumps(players, separators=(",", ":")).replace("<", r"\u003c")
+    # Both entry points serve the same fitted, validated season snapshot.
+    snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     page = page.replace('<script defer src="players.js"></script>', "")
     page = page.replace('<script defer src="app.js"></script>', "")
-    registry = (BASE / "registrations.json").read_text(encoding="utf-8").replace("<", r"\u003c")
-    return page.replace("</body>", f"<script>const players={payload};const registry={registry};</script><script>{script}</script></body>")
+    return page.replace("</body>", f"<script>{snapshot}</script><script>{script}</script></body>")
 
 
 st.html("""<style>

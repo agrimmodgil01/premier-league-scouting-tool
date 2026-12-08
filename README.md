@@ -31,7 +31,7 @@ python -m unittest -v test_scouting
 python build_data.py
 ```
 
-Streamlit reads the committed season CSV and squad register. The final command also rebuilds the standalone dashboard in dist/. Refresh verifies the season, club coverage, match counts and registration coverage before replacing the snapshot. It can also read the same inputs from disk with `--source-dir`.
+The final command fits the models from the season CSV and writes the player profiles and official register to dist/players.js. Commit that snapshot alongside its input data. Streamlit and the standalone dashboard both serve it. Refresh verifies the season, club coverage, match counts and registration coverage before replacing the snapshot. It can also read the same inputs from disk with `--source-dir`.
 
 ## Data and models
 

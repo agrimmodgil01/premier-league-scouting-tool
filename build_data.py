@@ -110,8 +110,8 @@ def main():
     players = load_players()
     (BASE / "dist").mkdir(exist_ok=True)
     (BASE / "dist" / "players.js").write_text(
-        "const players = " + json.dumps(players, ensure_ascii=False, separators=(",", ":")) + ";\n"
-        + "const registry = " + (BASE / "registrations.json").read_text(encoding="utf-8") + ";\n",
+        "const players = " + json.dumps(players, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c") + ";\n"
+        + "const registry = " + (BASE / "registrations.json").read_text(encoding="utf-8").replace("<", r"\u003c") + ";\n",
         encoding="utf-8")
 
 
