@@ -1,6 +1,6 @@
 # Touchline · Premier League Scouting Tool
 
-Search the 2026/27 Premier League roster for replacement players, compare position-specific per-90 actions and inspect market value estimates. The committed snapshot covers all 140 completed fixtures through 6 December 2026 (gameweek 14).
+Search the 2026/27 Premier League roster for replacement players, compare position-specific per-90 actions and inspect market value estimates. The dashboard footer shows the latest published match date. The coverage counts and scouting example below describe the 6 December 2026 snapshot.
 
 ## Coverage
 
@@ -23,7 +23,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-To update the 2026/27 snapshot, run the following after a matchweek’s reports are available.
+GitHub Actions checks the source feeds every two hours at minute 23 UTC. The [refresh history](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/season-data.yml) shows each run and also offers a manual run. The job publishes changed data and fitted profiles together after validation. A match in progress or a missing game report defers publication. Failed checks retain the last published snapshot. Market and contract data follow their providers’ publication dates. The register uses the published summer list.
+
+To run the same refresh locally:
 
 ```sh
 python refresh_data.py
@@ -31,7 +33,7 @@ python -m unittest -v test_scouting
 python build_data.py
 ```
 
-The final command fits the models from the season CSV and writes the player profiles and official register to dist/players.js. Commit that snapshot alongside its input data. Streamlit and the standalone dashboard both serve it. Refresh verifies the season, club coverage, match counts and registration coverage before replacing the snapshot. It can also read the same inputs from disk with `--source-dir`.
+The final command fits the models from the season CSV and writes the player profiles and official register to dist/players.js. Commit the generated players.js and season-v1.json alongside their input data. Streamlit and the standalone dashboard both serve it. Refresh verifies the season, club coverage, match counts and registration coverage before replacing the snapshot. It can also read the same inputs from disk with `--source-dir`.
 
 ## Data and models
 
@@ -40,3 +42,15 @@ The roster, season minutes, starts, goals, fantasy assists, expected goals and a
 Transfermarkt contract and value observations are linked by FPL player and club in [pl-catalogue](https://github.com/oladeeayo/pl-catalogue), a compilation for non-commercial use. The [19 November Transfermarkt export](https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11) supplies newer observed values where identities and clubs match. The profile shows the reported valuation date or snapshot date. Contracts in this snapshot come from October. No unavailable contract or market value is estimated as a source fact.
 
 Cosine similarity uses within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 33% on this snapshot. Small early-season position groups limit precision.
+
+## Android APK
+
+Open the android folder in Android Studio, or use the Gradle wrapper with JDK 21 and Android SDK Platform 36.1 installed. On Windows, run the following from the android folder.
+
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
+
+The installable test build is written to app/build/outputs/apk/debug/app-debug.apk. Transfer it to an Android 8.0 or newer phone and open it in the phone’s file manager. If prompted, allow that app to install unknown apps.
+
+The APK bundles the dist dashboard and season snapshot. Scouting and registration searches work offline. Club crests and player photos load online. Android 1.1 and later checks the published JSON feed on opening, on returning to the app, and periodically while in use. It keeps the most recent valid snapshot on the device for offline scouting. For public releases, use Android Studio’s Generate Signed App Bundle or APK action and keep the release signing key for future updates.

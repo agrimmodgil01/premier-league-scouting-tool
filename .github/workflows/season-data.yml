@@ -1,0 +1,47 @@
+name: Refresh season data
+on:
+  schedule:
+    - cron: '23 */2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/season-data.yml'
+
+permissions:
+  contents: write
+concurrency:
+  group: publish-2026-27-season
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m pip install scikit-learn==1.9.1
+      - name: Refresh, validate and publish changed data
+        shell: bash
+        run: |
+          set -euo pipefail
+          python refresh_data.py --scheduled
+          if git diff --quiet -- season.csv registrations.json; then
+            echo "No new publishable data." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python -m unittest -v test_scouting
+          python build_data.py
+          node --check dist/players.js
+          git add -- season.csv registrations.json dist/players.js dist/season-v1.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Refresh 2026/27 scouting data'
+          git push origin HEAD:main
+          echo "Published a validated season snapshot." >> "$GITHUB_STEP_SUMMARY"

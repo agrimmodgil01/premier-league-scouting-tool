@@ -20,22 +20,29 @@ const paths = {
 const icon = key => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 
-for (const player of players) {
-  if (player.value == null || player.estimate == null) {
-    player.gap = null;
-    player.flag = 'Unrated';
-    continue;
+let {players, registry, published} = bundledSnapshot;
+function setFlags() {
+  for (const player of players) {
+    if (player.value == null || player.estimate == null) {
+      player.gap = null;
+      player.flag = 'Unrated';
+      continue;
+    }
+    player.gap = player.estimate - player.value;
+    player.flag = player.gap/player.value >= .2 ? 'Undervalued' : player.gap/player.value <= -.2 ? 'Overvalued' : 'Within range';
   }
-  player.gap = player.estimate - player.value;
-  player.flag = player.gap/player.value >= .2 ? 'Undervalued' : player.gap/player.value <= -.2 ? 'Overvalued' : 'Within range';
 }
+setFlags();
 function similarity(a,b) {
   const dot = a.reduce((acc,x,i) => acc+x*b[i],0);
   return Math.min(1,dot/(Math.hypot(...a)*Math.hypot(...b)));
 }
 let reference = players.find(p => p.name === 'Declan Rice' && p.percentiles) || players.find(p => p.percentiles) || players[0];
-const snapshotDate = players[0].asof;
+let snapshotDate = players[0].asof;
+function updateCoverage() {
 $('coverage').textContent = '2026/27 · '+players.length+' roster entries · Match data through '+snapshotDate;
+}
+updateCoverage();
 const ageText = p => p.age == null ? '—' : Math.floor(p.age);
 const rateText = rate => rate == null ? '—' : rate.toFixed(2);
 const gapText = gap => gap == null ? '—' : (gap>=0?'+':'−')+money(Math.abs(gap));
@@ -75,7 +82,7 @@ function kitUrl(p) {
 function portraitUrl(p) {
   return p.fotmob ? 'https://images.fotmob.com/image_resources/playerimages/'+encodeURIComponent(p.fotmob)+'.png' : kitUrl(p);
 }
-const clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
+let clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
 function clubLabel(name) {
   const code = clubCodes.get(name);
   const crest = code ? '<img class="club-crest" src="https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
@@ -256,3 +263,54 @@ function render(){
   if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
 }
 window.addEventListener('hashchange',render);render();
+
+const feedUrl = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/season-v1.json';
+const cacheKey = 'touchline-season-2026-27-v1';
+const android = location.hostname === 'appassets.androidplatform.net';
+
+function applySnapshot(data) {
+  if (data?.schema !== 1 || data.season !== '2026/27' ||
+      !(Date.parse(data.published) > Date.parse(published)) ||
+      !Array.isArray(data.players) || !data.players.length || !Array.isArray(data.registry) || !data.registry.length) return false;
+  const validPlayer = p => p && /^\d+$/.test(p.id) && typeof p.name === 'string' && typeof p.club === 'string' &&
+    Number.isInteger(p.minutes) && Number.isInteger(p.clubCode) && typeof p.asof === 'string' && p.asof >= snapshotDate &&
+    Object.hasOwn(metrics,p.pos) && Array.isArray(p.stats) && p.stats.length === metrics[p.pos].length &&
+    p.stats.every(v=>v===null || Number.isFinite(v)) && (p.value===null || Number.isFinite(p.value)) &&
+    (p.estimate===null || Number.isFinite(p.estimate)) && (!p.contract || /^\d{4}-\d{2}-\d{2}$/.test(p.contract)) &&
+    (p.percentiles===null || Array.isArray(p.percentiles) && p.percentiles.length===p.stats.length && p.percentiles.every(Number.isFinite));
+  if (!data.players.every(validPlayer) || !data.registry.every(r=>r && typeof r.name==='string' &&
+      typeof r.club==='string' && ['Senior','Under-21'].includes(r.group) && (r.player===null || /^\d+$/.test(r.player)))) return false;
+  players = data.players;
+  registry = data.registry;
+  published = data.published;
+  snapshotDate = players[0].asof;
+  clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
+  reference = players.find(p=>p.id===reference.id) || players.find(p=>p.percentiles) || players[0];
+  setFlags();
+  simPage=valPage=registerPage=0;
+  updateCoverage();
+  render();
+  return true;
+}
+
+if (android) {
+  try { applySnapshot(JSON.parse(localStorage.getItem(cacheKey))); } catch { /* Use the bundled season. */ }
+}
+let lastCheck = 0;
+async function checkSeason() {
+  if (document.hidden || Date.now()-lastCheck < 10*60*1000) return;
+  lastCheck = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(), 15000);
+  try {
+    const response = await fetch(feedUrl, {cache:'no-cache', credentials:'omit', signal:controller.signal});
+    if (!response.ok) return;
+    const raw = await response.text();
+    if (applySnapshot(JSON.parse(raw)) && android) localStorage.setItem(cacheKey,raw);
+  } catch { /* Network and storage failures leave the current dashboard usable. */ }
+  finally { clearTimeout(timer); }
+}
+checkSeason();
+document.addEventListener('visibilitychange',checkSeason);
+window.addEventListener('online',()=>{lastCheck=0;checkSeason();});
+setInterval(checkSeason,30*60*1000);

@@ -11,7 +11,9 @@ from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+from time import sleep
 
 BASE = Path(__file__).resolve().parent
 FPL = "https://fantasy.premierleague.com/api"
@@ -31,8 +33,18 @@ ACTIONS = {"GK": ("saves", "goals_conceded", "clean_sheets", "gk_accurate_passes
 def read_source(folder, name, url):
     if folder:
         return (folder / f"touchline-2627-{name}").read_text(encoding="utf-8-sig")
-    with urlopen(url, timeout=60) as response:
-        return response.read().decode("utf-8-sig")
+    for attempt in range(3):
+        try:
+            with urlopen(Request(url, headers={"User-Agent": "Touchline-Scouting/1.1"}), timeout=40) as response:
+                return response.read().decode("utf-8-sig")
+        except (URLError, TimeoutError) as exc:
+            if attempt == 2 or isinstance(exc, HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            sleep(2 ** (attempt + 1))
+
+
+class AwaitingMatchData(Exception):
+    """The next consistent snapshot is not available yet."""
 
 
 def csv_rows(text):
@@ -114,13 +126,24 @@ def refresh(folder=None):
         raise ValueError("Incomplete or duplicate roster.")
     played = [f for f in fixtures if f["finished"]]
     if any(f["started"] and not f["finished"] for f in fixtures):
-        raise ValueError("A fixture is in progress. Refresh after it finishes.")
+        raise AwaitingMatchData("A fixture is in progress. Refresh after it finishes.")
     asof = max(f["kickoff_time"] for f in played)[:10]
+    if (BASE / "season.csv").exists():
+        with (BASE / "season.csv").open(encoding="utf-8-sig", newline="") as previous:
+            published = next(csv.DictReader(previous), {}).get("asof", "")
+        if asof < published:
+            raise ValueError(f"Match feed regressed from {published} to {asof}.")
     totals = defaultdict(Counter)
     match_minutes = Counter()
     for gw, expected in sorted(Counter(f["event"] for f in played).items()):
         matches, seen = set(), set()
-        for row in csv_rows(read(f"gw{gw}.csv", f"{MATCHES}/GW{gw}/playermatchstats.csv")):
+        try:
+            reports = read(f"gw{gw}.csv", f"{MATCHES}/GW{gw}/playermatchstats.csv")
+        except HTTPError as exc:
+            if exc.code == 404 and gw == max(f["event"] for f in played):
+                raise AwaitingMatchData(f"Waiting for GW{gw} reports.") from exc
+            raise
+        for row in csv_rows(reports):
             mid, pid = row["match_id"], int(row["player_id"])
             if not mid.startswith("26-27-prem-") or (mid, pid) in seen:
                 raise ValueError(f"Invalid match record in GW{gw}")
@@ -132,6 +155,8 @@ def refresh(folder=None):
                 for key in ("accurate_passes", "chances_created", "interceptions", "clearances", "blocks",
                             "shots_on_target", "successful_dribbles", "gk_accurate_passes", "gk_accurate_long_balls"):
                     totals[pid][key] += float(row[key] or 0)
+        if len(matches) < expected:
+            raise AwaitingMatchData(f"GW{gw} has {len(matches)} of {expected} match reports.")
         if len(matches) != expected:
             raise ValueError(f"GW{gw} has {len(matches)} match reports for {expected} completed fixtures.")
     profiles = {int(r["player_id"]): r for r in csv_rows(read("players.csv", f"{CATALOGUE}/players.csv"))}
@@ -211,4 +236,11 @@ def refresh(folder=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-dir", type=Path, help="Read previously downloaded touchline-2627-* source files")
-    refresh(parser.parse_args().source_dir)
+    parser.add_argument("--scheduled", action="store_true", help="Wait for the next run when a match or report is pending")
+    args = parser.parse_args()
+    try:
+        refresh(args.source_dir)
+    except AwaitingMatchData as exc:
+        if not args.scheduled:
+            raise SystemExit(str(exc))
+        print(f"Refresh deferred: {exc}")

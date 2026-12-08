@@ -1,4 +1,5 @@
 """Fit role clusters and held-out values, then produce the static site snapshot."""
+from datetime import datetime, timezone
 import csv
 import json
 import math
@@ -107,12 +108,19 @@ def load_players(source_path=BASE / "season.csv"):
 
 
 def main():
-    players = load_players()
-    (BASE / "dist").mkdir(exist_ok=True)
-    (BASE / "dist" / "players.js").write_text(
-        "const players = " + json.dumps(players, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c") + ";\n"
-        + "const registry = " + (BASE / "registrations.json").read_text(encoding="utf-8").replace("<", r"\u003c") + ";\n",
-        encoding="utf-8")
+    assets = BASE / "dist"
+    assets.mkdir(exist_ok=True)
+    path = assets / "season-v1.json"
+    snapshot = dict(schema=1, season="2026/27", players=load_players(),
+                    registry=json.loads((BASE / "registrations.json").read_text(encoding="utf-8")))
+    previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    previous_time = previous.pop("published", None)
+    snapshot["published"] = previous_time if previous_time and previous == snapshot else datetime.now(timezone.utc).isoformat(timespec="seconds")
+    payload = json.dumps(snapshot, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    path.write_text(payload, encoding="utf-8")
+    # Local file previews and offline installs can start without fetching JSON.
+    bundled = payload.replace("<", r"\u003c")
+    (assets / "players.js").write_text("const bundledSnapshot = " + bundled + ";\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
