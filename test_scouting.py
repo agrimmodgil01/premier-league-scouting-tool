@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from build_data import BASE, METRICS, load_players
+from build_data import BASE, METRICS, adjusted_rate, load_players
 from scouting import replacements, valuation_flag
 
 
@@ -17,7 +17,8 @@ class ScoutingTests(unittest.TestCase):
             peers = [p for p in self.players if p["pos"] == group and p["percentiles"]]
             self.assertEqual(3, len({p["style"] for p in peers}))
             for p in peers:
-                self.assertGreaterEqual(p["minutes"], 900)
+                self.assertGreaterEqual(p["weightedMinutes"], 300)
+                self.assertGreater(p["minutes"], 0)
                 self.assertEqual(len(labels), len(p["percentiles"]))
                 self.assertTrue(all(0 < v < 1 for v in p["percentiles"]))
                 if p["estimate"] is not None:
@@ -33,11 +34,11 @@ class ScoutingTests(unittest.TestCase):
                             p["value"] < 30 for p, _ in result))
 
     def test_filter_boundaries(self):
-        base = dict(self.ref, id="candidate", age=24.99, minutes=1800, value=30, contract="2027-06-30")
+        base = dict(self.ref, id="candidate", age=24.99, weightedMinutes=1800, value=30, contract="2027-06-30")
         limits = dict(under_age=25, min_minutes=1800, max_value=30, expiry="2027-06-30", same_style=True)
         self.assertEqual(1, len(replacements([base], self.ref, **limits)))
         self.assertFalse(replacements([base], self.ref, **limits, strict_budget=True))
-        for changes in [dict(age=25), dict(minutes=1799), dict(contract=None), dict(contract="2027-07-01"),
+        for changes in [dict(age=25), dict(weightedMinutes=1799), dict(contract=None), dict(contract="2027-07-01"),
                         dict(style="different"), dict(pos="GK"), dict(id=self.ref["id"]), dict(value=30.1)]:
             self.assertFalse(replacements([dict(base, **changes)], self.ref, **limits))
         for price, flag in [(80, "Overvalued"), (100,"Within range"), (120,"Undervalued")]:
@@ -53,6 +54,16 @@ class ScoutingTests(unittest.TestCase):
             self.assertFalse(replacements(self.players, p))
         self.assertEqual(valuation_flag(dict(value=None, estimate=None)), "Unrated")
         self.assertTrue(any(0 < p["minutes"] < 900 and any(v is not None for v in p["stats"]) for p in self.players))
+
+    def test_pooled_rates_and_missing_history(self):
+        self.assertAlmostEqual(adjusted_rate(4, 600, 2, 1500, 1, 300), (600*4+750*2+300)/1650)
+        self.assertAlmostEqual(adjusted_rate(4, 450, None, 1500, 2, 450), 3)
+        self.assertGreater(adjusted_rate(4, 450, None, 0, 1, 90), adjusted_rate(4, 450, None, 0, 1, 900))
+        for p in self.players:
+            self.assertEqual(p["weightedMinutes"], p["minutes"] + p["previousMinutes"]/2)
+            if p["percentiles"] and p["weightedMinutes"] < 600:
+                self.assertEqual(p["confidence"], "Low sample")
+        self.assertTrue(any(p["estimate"] and p["minutes"] < 900 <= p["weightedMinutes"] for p in self.players))
 
     def test_register_links(self):
         lookup = {p["id"]: p for p in self.players}

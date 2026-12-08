@@ -10,7 +10,7 @@ def replacements(players, reference, *, under_age=100, min_minutes=900, max_valu
     for p in players:
         if not p.get("percentiles") or p.get("status") == "u" or p["id"] == reference["id"] or p["pos"] != reference["pos"]:
             continue
-        if p["minutes"] < min_minutes or (under_age < 100 and (p["age"] is None or p["age"] >= under_age)):
+        if p.get("weightedMinutes", p["minutes"]) < min_minutes or (under_age < 100 and (p["age"] is None or p["age"] >= under_age)):
             continue
         if max_value != float("inf") and (p["value"] is None or p["value"] > max_value):
             continue

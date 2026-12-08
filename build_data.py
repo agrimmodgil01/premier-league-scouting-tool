@@ -32,8 +32,8 @@ def add_profiles(group):
     axes = STYLE_AXES[group[0]["pos"]]
     for player in group:
         player["percentiles"] = [
-            (sum(p["stats"][i] < v for p in group) + sum(p["stats"][i] == v for p in group) / 2) / len(group)
-            for i, v in enumerate(player["stats"])
+            (sum(p["profileRates"][i] < v for p in group) + sum(p["profileRates"][i] == v for p in group) / 2) / len(group)
+            for i, v in enumerate(player["profileRates"])
         ]
     with threadpool_limits(limits=1):
         model = KMeans(n_clusters=len(axes), n_init=20, random_state=42).fit([p["percentiles"] for p in group])
@@ -47,7 +47,7 @@ def add_profiles(group):
 
 def features(player):
     age = player["age"] - 26
-    return [age, age * age, math.log(player["minutes"]), *player["stats"]]
+    return [age, age * age, math.log(player["minutes"]), *player["profileRates"]]
 
 
 def fit_predict(training, target):
@@ -79,6 +79,46 @@ def fit_predict(training, target):
     return math.exp(intercept + sum(r[-1]*v for r, v in zip(matrix, transform(features(target)))))
 
 
+def adjusted_rate(current, minutes, previous, last_minutes, mean, prior_minutes):
+    old_weight = last_minutes / 2 if previous is not None else 0
+    return (minutes * current + old_weight * (previous or 0) + prior_minutes * mean) / (minutes + old_weight + prior_minutes)
+
+
+def build_profiles(players, calibration):
+    for pos, labels in METRICS.items():
+        group = [p for p in players if p["pos"] == pos]
+        means = []
+        for i in range(len(labels)):
+            observations = [p for p in group if p["minutes"] > 0 and p["stats"][i] is not None]
+            exposure = sum(p["minutes"] for p in observations)
+            means.append(sum(p["stats"][i] * p["minutes"] for p in observations) / exposure if exposure else None)
+        for player in group:
+            history = calibration["history"].get(player["kit"])
+            if history and history["pos"] != pos:
+                history = None
+            last_minutes = history["minutes"] if history else 0
+            minutes = player["minutes"]
+            weighted = minutes + last_minutes / 2
+            player.update(previousMinutes=last_minutes, weightedMinutes=weighted, profileRates=None,
+                          confidence="Unrated")
+            if minutes <= 0 or weighted < 300 or None in player["stats"] or None in means:
+                continue
+            player["profileRates"] = [
+                round(adjusted_rate(v, minutes, history["rates"][i] if history else None, last_minutes,
+                                    means[i], calibration["priorMinutes"][pos][i]), 4)
+                for i, v in enumerate(player["stats"])]
+            player["confidence"] = "Low sample" if weighted < 600 else "Moderate sample" if weighted < 1200 else "Larger sample"
+        eligible = [p for p in group if p["profileRates"] is not None]
+        if len(eligible) < len(STYLE_AXES[pos]):
+            continue
+        add_profiles(eligible)
+        training = [p for p in eligible if p["value"] and p["age"] is not None]
+        for player in eligible:
+            peers = [p for p in training if p is not player]
+            if player["age"] is not None and len(peers) >= len(labels) + 4:
+                player["estimate"] = round(fit_predict(peers, player), 3)
+
+
 def load_players(source_path=BASE / "season.csv"):
     players = []
     with source_path.open(encoding="utf-8-sig", newline="") as source:
@@ -94,16 +134,7 @@ def load_players(source_path=BASE / "season.csv"):
                                 stats=stats, percentiles=None, estimate=None, style=None, status=row["status"],
                                 news=row["news"], asof=row["asof"], gw=int(row["gw"]),
                                 starts=int(row["starts"]), goals=int(row["goals_scored"]), assists=int(row["assists"])))
-    for pos in METRICS:
-        eligible = [p for p in players if p["pos"] == pos and p["minutes"] >= 900 and None not in p["stats"]]
-        if len(eligible) < len(STYLE_AXES[pos]):
-            continue
-        add_profiles(eligible)
-        training = [p for p in eligible if p["value"] and p["age"] is not None]
-        for player in eligible:
-            peers = [p for p in training if p is not player]
-            if player["age"] is not None and len(peers) >= len(METRICS[pos]) + 4:
-                player["estimate"] = round(fit_predict(peers, player), 3)
+    build_profiles(players, json.loads((BASE / "profile_history.json").read_text(encoding="utf-8")))
     return players
 
 
@@ -113,6 +144,7 @@ def main():
     path = assets / "season-v1.json"
     snapshot = dict(schema=1, season="2026/27", players=load_players(),
                     registry=json.loads((BASE / "registrations.json").read_text(encoding="utf-8")))
+    snapshot["stability"] = json.loads((BASE / "profile_history.json").read_text(encoding="utf-8"))["validation"]
     previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     previous_time = previous.pop("published", None)
     snapshot["published"] = previous_time if previous_time and previous == snapshot else datetime.now(timezone.utc).isoformat(timespec="seconds")

@@ -4,15 +4,38 @@ Search the 2026/27 Premier League roster for replacement players, compare positi
 
 ## Coverage
 
-The similarity finder and value estimator let you search all 679 official FPL roster entries from 20 clubs, including 213 players with zero minutes. A player who has left may remain listed under their last league club. The profile details show the FPL availability and news. Of the 466 players with minutes, 463 have a complete set of position-specific rates. The three remaining players have their available official totals. Rankings and role clusters require 900 minutes and a complete profile. 135 players qualify in this snapshot.
+The similarity finder and value estimator let you search all 679 official FPL roster entries from 20 clubs, including 213 players with zero minutes. A player who has left may remain listed under their last league club. The profile details show the FPL availability and news. Of the 466 players with minutes, 463 have a complete set of position-specific rates. The three remaining players have their available official totals. The Value estimator’s **Include full roster** switch also shows unranked players. At the default 900 weighted minutes, 267 players qualify, up from 135 with the previous current-season cutoff. At 300 weighted minutes, 378 qualify.
 
 The **Squad register** contains all 1,576 entries from the league’s published post-summer registration lists, including 461 senior registrations and 1,115 under-21 players and scholars. Search by registered name or club, or filter by list. These counts overlap with the FPL roster. A Details button links a registration to a scouting profile when club and name identify one player unambiguously. [Official squad lists](https://www.premierleague.com/en/news/4706139)
 
 Market values are available for 539 players and contract expiry dates for 516. Dates and values are independent observations. Missing values display as a dash or “Unknown”. Fantasy prices are never used for transfer valuations. Club, age and availability reflect their respective sources.
 
+## Minutes, confidence and stabilization
+
+Both scouting views share a 300–1,800 weighted-minute slider, initially 900. Rankings require a current appearance and complete current position-specific rates. Past Premier League minutes contribute at half weight only when the stable Opta player code and FPL position group match. For example, 600 current minutes and 1,500 last season give 1,350 weighted minutes. Players with no comparable history use current data alone. The badges describe sample size: below 600 weighted minutes is low, 600 to below 1,200 is moderate, and 1,200 or more is larger. Unranked players remain available through the full roster.
+
+Each action rate is an empirical-Bayes estimate. Multiply each season’s per-90 rate by its weighted minutes, add the current position’s minutes-weighted mean multiplied by the action’s prior minutes, then divide by the sum of those weights. A missing historical action contributes zero exposure to that action. Ranking, roles and regression use these adjusted rates; the rate table preserves current observations alongside the adjusted figures.
+
+Prior strengths are estimated on odd/even 2025/26 gameweeks. For each position and action, squared differences between the halves estimate sampling noise, and covariance between halves estimates between-player variance. Their ratio gives prior minutes. Bounds are 90–450 for passing volume and long distribution, 600–1,800 for goals, fantasy assists, xG and xA, and 150–1,200 for other actions. These bounds are modeling choices. For forwards, the fitted priors are 1,361 for goals and 1,800 for assists. For midfield passing, the prior is 90.
+
+### Threshold validation
+
+The same 177 returning players had at least 1,200 minutes in 2025/26, 300 in 2026/27 through 6 December, and the same position in both seasons. Within each player, historical rates use whole gameweeks up to the first crossing of the threshold. The target is the next season’s observed rate. We summarize Pearson correlations across 22 nonconstant position/action pairs with at least ten matched players per pair. The four thresholds use identical players within each pair.
+
+| Historical minutes | Median next-season correlation | Current profiles at this weighted cutoff |
+| ---: | ---: | ---: |
+| 300 | 0.369 | 378 |
+| 600 | 0.415 | 329 |
+| 900 | 0.489 | 267 |
+| 1,200 | 0.520 | 214 |
+
+The stability preset chooses the lowest tested threshold within 0.03 of the best median correlation. That rule selects 1,200, the highest threshold tested. A plateau beyond it has not been established. The default of 900 keeps broader coverage. Results concern repeatability of performance measures in returning players, not transfer-fee prediction. Only 11 forwards qualified for validation. The archive and thresholds stay fixed during the two-hour live refresh.
+
+To reproduce the calibration, use the 6 December season CSV from commit 8653430 and run `python calibrate_profiles.py <cache-directory>`, followed by `python build_data.py`. The script downloads and caches the 38 gameweeks and player-code crosswalk and writes history, action-specific priors, and per-action validation results into `profile_history.json`. [Historical match and FPL data](https://github.com/olbauday/FPL-Core-Insights/tree/main/data/2025-2026)
+
 ## Try a scouting brief
 
-Select **Declan Rice**, set **Age under** to **25** and the strict budget to **€30m**. In this snapshot, **Shea Charles** leads at **87.6%** similarity and **€25m**. Compare the per-90 actions to see where the profiles differ. The similarity score describes the shape of the two profiles. Match footage and team context matter when assessing a replacement.
+Select **Declan Rice**, set **Age under** to **25** and the strict budget to **€30m**. In this snapshot, **James McAtee** leads at **94.9%** similarity and **€22m**. Compare the per-90 actions to see where the profiles differ. The similarity score describes the shape of the two profiles. Match footage and team context matter when assessing a replacement.
 
 ## Run and refresh
 
@@ -41,7 +64,7 @@ The roster, season minutes, starts, goals, fantasy assists, expected goals and a
 
 Transfermarkt contract and value observations are linked by FPL player and club in [pl-catalogue](https://github.com/oladeeayo/pl-catalogue), a compilation for non-commercial use. The [19 November Transfermarkt export](https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11) supplies newer observed values where identities and clubs match. The profile shows the reported valuation date or snapshot date. Contracts in this snapshot come from October. No unavailable contract or market value is estimated as a source fact.
 
-Cosine similarity uses within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 33% on this snapshot. Small early-season position groups limit precision.
+Cosine similarity uses within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 34% on this snapshot. Small early-season position groups limit precision.
 
 ## Android APK
 
