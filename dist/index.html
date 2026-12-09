@@ -8,6 +8,41 @@
   <script defer src="players.js"></script><script defer src="clubs.js"></script><script defer src="app.js"></script>
 </head>
 <body>
+<dialog id="launch-screen" aria-label="Opening Touchline">
+  <div class="launch-pitch" aria-hidden="true"></div>
+  <div class="launch-lockup">
+    <div class="launch-brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></div>
+    <div class="launch-caption">Premier League scouting</div>
+  </div>
+</dialog>
+<script>
+(() => {
+  const splash = document.getElementById('launch-screen');
+  if (typeof splash.showModal !== 'function') {
+    splash.remove();
+    return;
+  }
+  splash.showModal();
+  const opened = performance.now();
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function finish() {
+    splash.close();
+    splash.remove();
+  }
+  splash.addEventListener('click', finish, {once:true});
+  splash.addEventListener('close', () => splash.remove(), {once:true});
+  document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      if (!splash.open) return;
+      if (reducedMotion) finish();
+      else {
+        splash.classList.add('leaving');
+        setTimeout(finish, 260);
+      }
+    }, reducedMotion ? 0 : Math.max(0, 1400 - (performance.now() - opened)));
+  }, {once:true});
+})();
+</script>
 <header><div class="bar">
   <a class="brand" href="#similarity" aria-label="Touchline scouting home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
   <nav aria-label="Scouting tools"><a href="#similarity" id="simNav"><span data-icon="radar"></span>Similarity finder</a><a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a><a href="#clubs" id="clubsNav"><span data-icon="pitch"></span>Current squads</a><a href="#table" id="tableNav"><span data-icon="table"></span>League table</a><a href="#register" id="registerNav"><span data-icon="person"></span>Squad register</a></nav>

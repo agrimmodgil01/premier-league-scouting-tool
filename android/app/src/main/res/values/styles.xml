@@ -1,0 +1,8 @@
+<resources>
+    <style name="TouchlineBase" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0F1214</item>
+        <item name="android:statusBarColor">#0F1214</item>
+        <item name="android:navigationBarColor">#0F1214</item>
+    </style>
+    <style name="TouchlineTheme" parent="@style/TouchlineBase" />
+</resources>
