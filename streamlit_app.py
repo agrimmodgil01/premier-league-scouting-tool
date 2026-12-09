@@ -22,10 +22,14 @@ def dashboard():
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
     # Both entry points serve the same fitted, validated season snapshot.
     snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
+    clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
+    club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     page = page.replace('<script defer src="players.js"></script>', "")
+    page = page.replace('<script defer src="clubs.js"></script>', "")
     page = page.replace('<script defer src="app.js"></script>', "")
-    return page.replace("</body>", f"<script>{snapshot}</script><script>{script}</script></body>")
+    return page.replace("</body>", f'<script type="application/json" id="clubSnapshot">{clubs}</script>'
+                        f"<script>{snapshot}</script><script>{club_script}</script><script>{script}</script></body>")
 
 
 st.html("""<style>

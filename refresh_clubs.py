@@ -1,0 +1,179 @@
+"""Refresh club information independently of the scouting model and match-stat pipeline."""
+import html
+import json
+import re
+from collections import defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.request import Request, urlopen
+
+from refresh_data import FPL, club_name
+
+BASE = Path(__file__).resolve().parent
+OUTPUT = BASE / "dist" / "clubs-v1.json"
+PL = "https://sdp-prem-prod.premier-league-prod.pulselive.com"
+PERSONNEL = "https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League"
+SEASON = "2026/27"
+MATCH_COUNT = 3
+
+
+def fetch(url, *, markup=False):
+    headers = {"User-Agent": "Touchline-Scouting/1.4 (github.com/agrimmodgil01/premier-league-scouting-tool)"}
+    if url.startswith(PL):
+        headers["Origin"] = "https://www.premierleague.com"
+    with urlopen(Request(url, headers=headers), timeout=18) as response:
+        data = response.read().decode("utf-8-sig")
+    return data if markup else json.loads(data)
+
+
+def managers(page, clubs):
+    def plain(cell):
+        cell = re.sub(r"<sup\b[^>]*>.*?</sup>", "", cell, flags=re.I | re.S)
+        return " ".join(html.unescape(re.sub("<[^>]+>", "", cell)).split())
+
+    for table in re.findall(r"<table\b[^>]*>(.*?)</table>", page, re.I | re.S):
+        headers = [plain(c) for c in re.findall(r"<th\b[^>]*>(.*?)</th>", table, re.I | re.S)]
+        if headers[:2] != ["Team", "Manager"]:
+            continue
+        result = {}
+        for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.I | re.S):
+            cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.I | re.S)
+            if len(cells) >= 2:
+                result[club_name(plain(cells[0]))] = plain(cells[1])
+        if set(result) == set(clubs) and all(result.values()):
+            return result
+    raise ValueError("Incomplete current manager table")
+
+
+def reports(roster, expected):
+    if not roster["events"][0]["deadline_time"].startswith("2026-08"):
+        raise ValueError("Wrong FPL season")
+    mapped = {team["id"]: team["code"] for team in roster["teams"]}
+    if set(mapped.values()) != set(expected) or {p["team"] for p in roster["elements"]} != set(mapped):
+        raise ValueError("Incomplete FPL availability roster")
+    result = {code: [] for code in expected}
+    for p in roster["elements"]:
+        if p["removed"] or p["status"] not in ("d", "i"):
+            continue
+        result[mapped[p["team"]]].append({
+            "name": p["known_name"] or (p["first_name"] + " " + p["second_name"]),
+            "status": "Doubtful" if p["status"] == "d" else "Out",
+            "note": p["news"] or "No further detail reported", "reported": (p["news_added"] or "")[:10],
+        })
+    return mapped, result
+
+
+def squad(code):
+    data = fetch(f"{PL}/api/v2/competitions/8/seasons/2026/teams/{code}/squad")
+    if str(data["team"]["id"]) != str(code) or str(data["id"]["seasonId"]) != "2026":
+        raise ValueError("Unexpected squad identity")
+    players = [{"id": str(p["id"]), "name": p["name"]["display"], "number": p.get("shirtNum"),
+                "position": p["position"]} for p in data["players"]]
+    if len({p["id"] for p in players}) != len(players) or len(players) < 11:
+        raise ValueError("Incomplete squad")
+    return players
+
+
+def team_sheet(side):
+    players = {str(p["id"]): p for p in side["players"]}
+    shape = side["formation"]
+    rows = [[str(pid) for pid in row] for row in shape["lineup"]]
+    ids = [pid for row in rows for pid in row]
+    if len(ids) != 11 or len(set(ids)) != 11 or len(rows[0]) != 1 or not set(ids) <= players.keys():
+        raise ValueError("Incomplete starting XI")
+    if [len(row) for row in rows[1:]] != [int(n) for n in shape["formation"].split("-")]:
+        raise ValueError("Formation and team sheet disagree")
+    def marker(pid):
+        p = players[pid]
+        full = p.get("knownName") or (p["firstName"] + " " + p["lastName"]).strip()
+        return {"id": pid, "name": full, "label": p.get("knownName") or p["lastName"] or full,
+                "number": p.get("shirtNum"), "captain": bool(p.get("isCaptain"))}
+    # The provider orders each row from the team's right to its left. GK is at the foot of our pitch.
+    return {"formation": shape["formation"], "rows": [[marker(pid) for pid in reversed(row)] for row in rows]}
+
+
+def refresh():
+    previous = json.loads(OUTPUT.read_text(encoding="utf8")) if OUTPUT.exists() else {}
+    clubs = {c["code"]: c.copy() for c in previous.get("clubs", [])}
+    season = json.loads((BASE / "dist/season-v1.json").read_text(encoding="utf8"))
+    for player in season["players"]:
+        clubs.setdefault(player["clubCode"], {"code": player["clubCode"], "name": player["club"], "matches": []})
+    if season["season"] != SEASON or len(clubs) != 20:
+        raise ValueError("Invalid club directory")
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    verified = now[:10]
+    problems = []
+
+    def attempt(label, operation):
+        try:
+            return operation()
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+            problems.append(f"{label}: {exc}")
+            return None
+
+    current = attempt("Managers", lambda: managers(fetch(PERSONNEL, markup=True), [c["name"] for c in clubs.values()]))
+    availability = attempt("FPL availability", lambda: reports(fetch(f"{FPL}/bootstrap-static/"), clubs))
+    for code, c in clubs.items():
+        if current:
+            c["manager"] = {"name": current[c["name"]], "verified": verified}
+        if availability:
+            c["medical"] = {"players": availability[1][code], "verified": verified}
+        members = attempt(f"Squad {code}", lambda: squad(code))
+        if members:
+            c["squad"] = {"players": members, "verified": verified}
+
+    def recent_fixtures():
+        fixtures = fetch(f"{FPL}/fixtures/")
+        by_team = defaultdict(list)
+        for f in sorted((f for f in fixtures if f["finished"]), key=lambda f: f["kickoff_time"], reverse=True):
+            if not "2026-08" <= f["kickoff_time"][:7] <= "2027-06":
+                raise ValueError("Wrong fixture season")
+            for team in ("team_a", "team_h"):
+                code = availability[0][f[team]]
+                if len(by_team[code]) < MATCH_COUNT:
+                    by_team[code].append(f)
+        return by_team
+
+    schedule = attempt("Fixtures", recent_fixtures) if availability else None
+    fetched = {}
+    for code, fixtures in (schedule or {}).items():
+        c = clubs[code]
+        sheets = {m["id"]: m for m in c["matches"]}
+        for i, f in enumerate(fixtures):
+            mid = str(f["code"])
+            if i and mid in sheets:
+                continue
+            if mid not in fetched:
+                fetched[mid] = attempt(f"Match {mid}", lambda: fetch(f"{PL}/api/v3/matches/{mid}/lineups"))
+            if not fetched[mid]:
+                continue
+            home = code == availability[0][f["team_h"]]
+            side = fetched[mid].get("home_team" if home else "away_team", {})
+            if str(side.get("teamId")) != str(code):
+                problems.append(f"Wrong or missing team in match {mid}")
+                continue
+            sheet = attempt(f"Team sheet {code}/{mid}", lambda: team_sheet(side))
+            if sheet:
+                other = availability[0][f["team_a" if home else "team_h"]]
+                sheets[mid] = dict(sheet, id=mid, date=f["kickoff_time"][:10], home=home, opponent=clubs[other]["name"])
+        c["matches"] = sorted(sheets.values(), key=lambda m: (m["date"], m["id"]), reverse=True)[:MATCH_COUNT]
+
+    for msg in problems:
+        print("Source warning:", msg)
+    ready = sorted(clubs.values(), key=lambda c: c["name"])
+    if any(not all(c.get(k) for k in ("manager", "medical", "squad", "matches")) for c in ready):
+        raise ValueError("Initial feed needs a verified squad, lineup, manager and medical report for every club")
+    result = dict(schema=1, season=SEASON, clubs=ready)
+    old = {k: v for k, v in previous.items() if k != "published"}
+    if result != old:
+        result["published"] = now
+        temp = OUTPUT.with_suffix(".tmp")
+        temp.write_text(json.dumps(result, ensure_ascii=False, separators=(",", ":")), encoding="utf8")
+        temp.replace(OUTPUT)
+        print("Updated club feed")
+    if problems:
+        raise SystemExit("Some sources could not refresh; retained prior verified data for affected sections.")
+
+
+if __name__ == "__main__":
+    refresh()

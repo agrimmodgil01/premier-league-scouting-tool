@@ -1,0 +1,60 @@
+"""Protection against incorrect formation placement and lost club-news updates."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import refresh_clubs as rc
+
+
+class ClubTests(unittest.TestCase):
+    def test_bundled_clubs(self):
+        clubs = json.loads(rc.OUTPUT.read_text(encoding="utf8"))["clubs"]
+        self.assertEqual(len({c["code"] for c in clubs}), 20)
+        for c in clubs:
+            self.assertTrue(c["manager"]["name"])
+            self.assertGreaterEqual(len(c["squad"]["players"]), 11)
+            self.assertTrue(c["matches"])
+            self.assertEqual(c["matches"], sorted(c["matches"], key=lambda m: (m["date"], m["id"]), reverse=True))
+            for match in c["matches"]:
+                rows = match["rows"]
+                self.assertEqual([len(row) for row in rows], [1]+list(map(int, match["formation"].split("-"))))
+                self.assertEqual(len({p["id"] for row in rows for p in row}), 11)
+
+    def test_availability_clears_recovered_players(self):
+        p = dict(removed=False, status="d", news="Ankle injury", known_name="Example",
+                 news_added="2026-12-03T10:00:00Z", team=8)
+        source = dict(events=[{"deadline_time":"2026-08-21"}], teams=[{"id":8, "code":42}], elements=[p])
+        self.assertEqual(rc.reports(source, [42])[1][42][0]["status"], "Doubtful")
+        for status in ("a", "s", "u"):
+            p["status"] = status
+            self.assertEqual(rc.reports(source, [42])[1][42], [])
+
+    def test_manager_table_preserves_interim(self):
+        page = "<table><tr><th>Team</th><th>Manager</th></tr><tr><td>Brighton &amp; Hove Albion</td><td>Jane Doe (interim)<sup>[12]</sup></td></tr></table>"
+        self.assertEqual(rc.managers(page, ["Brighton and Hove Albion"]), {"Brighton and Hove Albion":"Jane Doe (interim)"})
+
+    def test_publish_manager_and_recovery_during_lineup_outage(self):
+        previous = json.loads(rc.OUTPUT.read_text(encoding="utf8"))
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "clubs.json"
+            output.write_text(json.dumps(previous), encoding="utf8")
+            names = {c["name"]: c["manager"]["name"] for c in previous["clubs"]}
+            club = previous["clubs"][0]
+            names[club["name"]] = "Interim manager"
+            codes = {c["code"]: c["code"] for c in previous["clubs"]}
+            medical = {c["code"]: [] for c in previous["clubs"]}
+            squads = {c["code"]: c["squad"]["players"] for c in previous["clubs"]}
+            def fetch(url, **kwargs):
+                if url.endswith("/fixtures/"):
+                    raise OSError("offline")
+            with patch.object(rc, "OUTPUT", output), patch.object(rc, "managers", return_value=names), \
+                 patch.object(rc, "fetch", side_effect=fetch), \
+                 patch.object(rc, "reports", return_value=(codes, medical)), patch.object(rc, "squad", side_effect=squads.get):
+                with self.assertRaises(SystemExit):
+                    rc.refresh()
+            latest = json.loads(output.read_text(encoding="utf8"))["clubs"][0]
+            self.assertEqual(latest["manager"]["name"], "Interim manager")
+            self.assertEqual(latest["medical"]["players"], [])
+            self.assertEqual(latest["matches"], club["matches"])

@@ -9,6 +9,7 @@ const metrics = {
   GK:['Saves','Goals conceded','Clean sheets','Accurate passes','Accurate long balls']
 };
 const paths = {
+  pitch:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 9h3v6H3m18-6h-3v6h3"/><circle cx="12" cy="12" r="3"/>',
   radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7"/>',
   trend:'<path d="m3 16 6-6 4 4 8-9m-6 0h6v6"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v1"/>',
@@ -288,13 +289,14 @@ function renderRegister() {
 }
 function render(){
   const view = embedded ? embeddedView : location.hash;
-  const register = view === '#register', value = isValue();
-  $('heading').textContent=register?'Squad register':value?'Transfer value estimator':'Player similarity finder';
-  $('subtitle').textContent=register?'Senior players, under-21s and scholars on the published summer registration lists.':value?'Search the full season roster and compare recorded market values with available estimates.':'Find players with a similar playing style at a lower market value.';
-  $('simNav').setAttribute('aria-current',!register && !value?'page':'false');
+  const register = view === '#register', value = isValue(), clubs = view === '#clubs';
+  $('heading').textContent=clubs?'Current squads':register?'Squad register':value?'Transfer value estimator':'Player similarity finder';
+  $('subtitle').textContent=clubs?'Explore each club’s recent starting lineups, squad and injury news.':register?'Senior players, under-21s and scholars on the published summer registration lists.':value?'Search the full season roster and compare recorded market values with available estimates.':'Find players with a similar playing style at a lower market value.';
+  $('simNav').setAttribute('aria-current',!register && !value && !clubs?'page':'false');
+  $('clubsNav').setAttribute('aria-current',clubs?'page':'false');
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
-  if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
+  if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
 }
 window.addEventListener('hashchange',render);render();
 
@@ -350,3 +352,4 @@ checkSeason();
 document.addEventListener('visibilitychange',checkSeason);
 window.addEventListener('online',()=>{lastCheck=0;checkSeason();});
 setInterval(checkSeason,30*60*1000);
+startClubUpdates();

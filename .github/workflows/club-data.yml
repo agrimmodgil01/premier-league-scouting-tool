@@ -1,0 +1,44 @@
+name: Refresh current squads
+on:
+  schedule:
+    - cron: '11 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/club-data.yml'
+      - 'refresh_clubs.py'
+permissions:
+  contents: write
+concurrency:
+  group: publish-2026-27-season
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - run: python -m unittest -v test_clubs
+      - name: Check club sources
+        id: refresh
+        continue-on-error: true
+        run: python refresh_clubs.py
+      - name: Publish newly verified sections
+        run: |
+          if ! git diff --quiet -- dist/clubs-v1.json; then
+            git add -- dist/clubs-v1.json
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh Premier League club squads and team news'
+            git push origin HEAD:main
+          fi
+      - name: Flag incomplete refresh
+        if: steps.refresh.outcome == 'failure'
+        run: exit 1
