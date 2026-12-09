@@ -37,6 +37,20 @@ function lineupPitch(match) {
     '<div class="pitch-lines" aria-hidden="true"><i></i><i></i></div>'+rows+'</div>';
 }
 
+function managerPortrait(manager) {
+  const photo = manager.photo;
+  let url, credit;
+  if (photo?.file && /^https:\/\/(thumb|upload)\.wikimedia\.org\//.test(photo.url)) {
+    url = photo.url;
+    credit = 'https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(photo.file);
+  } else if (/^\d+$/.test(photo?.fotmob)) {
+    url = 'https://images.fotmob.com/image_resources/playerimages/'+photo.fotmob+'.png';
+    credit = 'https://www.fotmob.com/players/'+photo.fotmob;
+  } else return '';
+  return '<a class="coach-portrait" href="'+escapeText(credit)+'" target="_blank" rel="noopener noreferrer" aria-label="Photo credits for '+escapeText(manager.name)+'" title="View photo source">'+
+    '<img src="'+escapeText(url)+'" width="60" height="60" alt="" onerror="this.parentElement.hidden=true"></a>';
+}
+
 function renderClubs() {
   if (!clubFeed) {
     content.innerHTML='<p class="empty">Loading club squads…</p>';
@@ -62,7 +76,7 @@ function renderClubs() {
     options(clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</select></label></section>'+
     '<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
     '<label class="fixture-pick">Recent league match<select id="fixturePick">'+options(club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</select></label>'+
-    lineupPitch(match)+'</section><div class="team-news"><section class="panel coach-card"><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></section>'+
+    lineupPitch(match)+'</section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
     '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
     '<p class="source-line">FPL availability · Verified '+clubDate(club.medical.verified)+'</p>'+
     (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">FPL lists no injured or doubtful players for this club.</p>')+'</section></div></div>'+

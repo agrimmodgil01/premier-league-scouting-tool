@@ -5,6 +5,7 @@ import re
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from refresh_data import FPL, club_name
@@ -39,10 +40,37 @@ def managers(page, clubs):
         for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table, re.I | re.S):
             cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.I | re.S)
             if len(cells) >= 2:
-                result[club_name(plain(cells[0]))] = plain(cells[1])
-        if set(result) == set(clubs) and all(result.values()):
+                name = plain(cells[1])
+                title = None
+                for href, label in re.findall(r'<a\b[^>]*href="([^"]+)"[^>]*>(.*?)</a>', cells[1], re.I | re.S):
+                    person = plain(label)
+                    if person and (name == person or name.startswith(person + " (")):
+                        href = html.unescape(href)
+                        title = unquote(re.split(r"/wiki/|^\./", href)[-1]).replace("_", " ")
+                        break
+                result[club_name(plain(cells[0]))] = {"name": name, "article": title}
+        if set(result) == set(clubs) and all(m["name"] for m in result.values()):
             return result
     raise ValueError("Incomplete current manager table")
+
+
+def manager_portraits(current):
+    titles = sorted({m["article"] for m in current.values() if m["article"]})
+    if not titles:
+        return {}
+    params = dict(action="query", prop="pageimages", pilicense="free", piprop="thumbnail|name",
+                  pithumbsize=160, pilimit="max", redirects=1, titles="|".join(titles), format="json", formatversion=2)
+    query = fetch("https://en.wikipedia.org/w/api.php?" + urlencode(params))["query"]
+    pages = {p["title"]: p for p in query["pages"]}
+    aliases = {r["from"]: r["to"] for r in query.get("normalized", []) + query.get("redirects", [])}
+    # Frank's biography currently lacks a lead image. Match by person across club moves.
+    photos = {"Thomas Frank (football manager)": {"fotmob": "11238"}}
+    for title in titles:
+        page = pages.get(aliases.get(title, title), {})
+        source = page.get("thumbnail", {}).get("source", "").split("?")[0]
+        if urlsplit(source).hostname in ("thumb.wikimedia.org", "upload.wikimedia.org") and "/commons/" in source and page.get("pageimage"):
+            photos[title] = {"url": source, "file": page["pageimage"]}
+    return photos
 
 
 def reports(roster, expected):
@@ -112,10 +140,18 @@ def refresh():
             return None
 
     current = attempt("Managers", lambda: managers(fetch(PERSONNEL, markup=True), [c["name"] for c in clubs.values()]))
+    photos = attempt("Manager portraits", lambda: manager_portraits(current)) if current else None
     availability = attempt("FPL availability", lambda: reports(fetch(f"{FPL}/bootstrap-static/"), clubs))
     for code, c in clubs.items():
         if current:
-            c["manager"] = {"name": current[c["name"]], "verified": verified}
+            manager = dict(current[c["name"]], verified=verified)
+            old = c.get("manager", {})
+            photo = (photos or {}).get(manager["article"])
+            if photos is None and manager["article"] and old.get("article") == manager["article"]:
+                photo = old.get("photo")
+            if photo:
+                manager["photo"] = photo
+            c["manager"] = manager
         if availability:
             c["medical"] = {"players": availability[1][code], "verified": verified}
         members = attempt(f"Squad {code}", lambda: squad(code))

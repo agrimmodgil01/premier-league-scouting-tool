@@ -32,17 +32,18 @@ class ClubTests(unittest.TestCase):
             self.assertEqual(rc.reports(source, [42])[1][42], [])
 
     def test_manager_table_preserves_interim(self):
-        page = "<table><tr><th>Team</th><th>Manager</th></tr><tr><td>Brighton &amp; Hove Albion</td><td>Jane Doe (interim)<sup>[12]</sup></td></tr></table>"
-        self.assertEqual(rc.managers(page, ["Brighton and Hove Albion"]), {"Brighton and Hove Albion":"Jane Doe (interim)"})
+        page = '<table><tr><th>Team</th><th>Manager</th></tr><tr><td>Brighton &amp; Hove Albion</td><td><a href="/wiki/Jane_Doe_(footballer)">Jane Doe</a> (interim)<sup>[12]</sup></td></tr></table>'
+        self.assertEqual(rc.managers(page, ["Brighton and Hove Albion"]), {"Brighton and Hove Albion":
+                         {"name":"Jane Doe (interim)", "article":"Jane Doe (footballer)"}})
 
     def test_publish_manager_and_recovery_during_lineup_outage(self):
         previous = json.loads(rc.OUTPUT.read_text(encoding="utf8"))
         with tempfile.TemporaryDirectory() as folder:
             output = Path(folder) / "clubs.json"
             output.write_text(json.dumps(previous), encoding="utf8")
-            names = {c["name"]: c["manager"]["name"] for c in previous["clubs"]}
+            names = {c["name"]: {"name": c["manager"]["name"], "article": None} for c in previous["clubs"]}
             club = previous["clubs"][0]
-            names[club["name"]] = "Interim manager"
+            names[club["name"]] = {"name": "Interim manager", "article": None}
             codes = {c["code"]: c["code"] for c in previous["clubs"]}
             medical = {c["code"]: [] for c in previous["clubs"]}
             squads = {c["code"]: c["squad"]["players"] for c in previous["clubs"]}
@@ -56,5 +57,6 @@ class ClubTests(unittest.TestCase):
                     rc.refresh()
             latest = json.loads(output.read_text(encoding="utf8"))["clubs"][0]
             self.assertEqual(latest["manager"]["name"], "Interim manager")
+            self.assertNotIn("photo", latest["manager"])
             self.assertEqual(latest["medical"]["players"], [])
             self.assertEqual(latest["matches"], club["matches"])
