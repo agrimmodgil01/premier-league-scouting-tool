@@ -24,12 +24,14 @@ def fixture_index(week):
             str(int(float(r["fotmob_id"]))) for r in rows if r.get("fotmob_id") and r["fotmob_id"] != "nan"}
 
 
-def team_lineup(side, player_stats):
+def team_lineup(side, player_stats, changes):
     def player(p):
         blocks = player_stats.get(str(p["id"]), {}).get("stats", [])
         fouls = next((s["stat"].get("value") for b in blocks for s in b["stats"].values()
                       if s.get("key") == "fouls"), None)
-        return {"name": p["name"], "number": p.get("shirtNumber"), "rating": (p.get("performance") or {}).get("rating"),
+        pid = str(p["id"])
+        return {"name": p["name"], "fotmob": pid, "opta": str(player_stats.get(pid, {}).get("optaId") or ""),
+                **changes.get(pid, {}), "number": p.get("shirtNumber"), "rating": (p.get("performance") or {}).get("rating"),
                 "captain": bool(p.get("isCaptain")), "fouls": fouls}
     starters = side["starters"]
     sizes = [1] + list(map(int, side["formation"].split("-")))
@@ -58,13 +60,17 @@ def match_report(mid, date, scores):
             if s["key"] in STAT_KEYS and len(s["stats"]) == 2:
                 stats[STAT_KEYS[s["key"]]] = s["stats"]
     events = []
+    changes = {}
     for e in content["matchFacts"]["events"]["events"]:
         kind = e["type"]
         if kind not in ("Goal", "Card", "Substitution", "MissedPenalty", "VAR"):
             continue
         detail = e.get("nameStr") or (e.get("player") or {}).get("name") or ""
+        minute = str(e["time"]) + ("+"+str(e["overloadTime"]) if e.get("overloadTime") else "")
         if kind == "Substitution":
             on, off = e["swap"]
+            changes.setdefault(str(on["id"]), {})["subOn"] = minute
+            changes.setdefault(str(off["id"]), {})["subOff"] = minute
             detail = f'{on["name"]} on · {off["name"]} off'
         elif kind == "Card":
             kind = {"Yellow":"Yellow card", "Red":"Red card", "YellowRed":"Second yellow card"}.get(e.get("card"), e.get("card") or "Card")
@@ -76,8 +82,7 @@ def match_report(mid, date, scores):
                 detail += " · " + e["assistStr"]
         elif kind == "MissedPenalty":
             kind = "Missed penalty"
-        minute = str(e["time"]) + ("+"+str(e["overloadTime"]) if e.get("overloadTime") else "")
         events.append({"time": minute, "home": e.get("isHome"), "kind": kind, "detail": detail})
     player_stats = content.get("playerStats") or {}
-    return {"source": mid, "version": 1, "home": team_lineup(content["lineup"]["homeTeam"], player_stats),
-            "away": team_lineup(content["lineup"]["awayTeam"], player_stats), "events": events, "stats": stats}
+    return {"source": mid, "version": 2, "home": team_lineup(content["lineup"]["homeTeam"], player_stats, changes),
+            "away": team_lineup(content["lineup"]["awayTeam"], player_stats, changes), "events": events, "stats": stats}

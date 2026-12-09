@@ -56,10 +56,26 @@ function renderLeagueTable() {
     table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+'</section>';
 }
 
-function lineupPitch(match) {
+function subMarker(minute, on) {
+  if (!minute) return '';
+  const label=(on?'Subbed on':'Subbed off')+' at '+escapeText(minute)+' minutes';
+  return '<span class="sub-marker '+(on?'sub-on':'sub-off')+'" role="img" aria-label="'+label+'" title="'+label+'">'+
+    (on?'→':'←')+' '+escapeText(minute)+'′</span>';
+}
+
+function benchList(sheet) {
+  if (!sheet?.bench?.length) return '';
+  const items=sheet.bench.map(p=>{
+    const portrait=/^\d+$/.test(p.fotmob)?'<img alt="" width="32" height="32" loading="lazy" src="https://images.fotmob.com/image_resources/playerimages/'+p.fotmob+'.png" onerror="this.hidden=true">':'';
+    return '<li>'+portrait+'<div>'+subMarker(p.subOn,true)+subMarker(p.subOff,false)+'<span>'+escapeText(p.name)+'</span></div></li>';
+  }).join('');
+  return '<details class="match-bench"><summary>Bench ('+sheet.bench.length+')</summary><ul>'+items+'</ul></details>';
+}
+
+function lineupPitch(match, substitutions) {
   const rows = match.rows.slice().reverse().map((row, index) =>
     '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(p=>
-      '<div class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+escapeText(p.number ?? '–')+
+      '<div class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+subMarker(p.subOff ?? substitutions?.get(p.id),false)+escapeText(p.number ?? '–')+
       (p.captain?'<small aria-label="Captain">C</small>':'')+'</span><span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+
       (Number.isFinite(p.rating)?'<span class="match-rating">'+p.rating.toFixed(1)+'</span>':'')+'</div>'
     ).join('')+'</div>').join('');
@@ -101,11 +117,8 @@ function showMatch(m, names) {
     const name=names.get(code);
     if (!sheet) sheet=clubFeed.clubs.find(c=>c.code===code)?.matches.find(game=>game.id===m.id);
     if (!sheet) return '<section><h3>'+clubLabel(name)+'</h3><p>Lineup unavailable.</p></section>';
-    const players=sheet.rows.flat().concat(sheet.bench || []);
-    const rows=players.map((p,i)=>'<tr><td>'+escapeText(p.name)+(i>=11?' · Sub':'')+'</td><td>'+
-      (Number.isFinite(p.rating)?p.rating.toFixed(1):'—')+'</td><td>'+(p.fouls??'—')+'</td></tr>').join('');
     return '<section><h3>'+clubLabel(name)+' <small>'+escapeText(sheet.formation)+'</small></h3>'+lineupPitch(sheet)+
-      '<details><summary>Players, ratings and fouls</summary>'+table(['Player','Rating / 10','Fouls'],rows)+'</details></section>';
+      benchList(sheet)+'</section>';
   }
   const stats=Object.entries(report?.stats || {}).map(([k,v])=>'<tr><td>'+escapeText(v[0]??'—')+'</td><td>'+escapeText(k)+'</td><td>'+escapeText(v[1]??'—')+'</td></tr>').join('');
   const minuteKey=e=>{const [minute,added=0]=String(e.time).split('+').map(Number);return minute*100+added;};
@@ -127,6 +140,8 @@ function renderClubs() {
   const club = clubFeed.clubs.find(c=>c.code===selectedClub) || clubFeed.clubs[0];
   const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
   const match = club.matches.find(m=>m.id===selectedMatch) || club.matches[0];
+  const reportSide=clubFeed.matchReports?.[match.id]?.[match.home?'home':'away'];
+  const substitutions=new Map(reportSide?.rows.flat().map(p=>[p.opta,p.subOff]));
   const options = (items, current) => items.map(([id, name])=>
     '<option value="'+escapeText(id)+'"'+(id===current?' selected':'')+'>'+escapeText(name)+'</option>').join('');
   const fixtureName = m => (m.home?'Home vs ':'Away vs ')+m.opponent+' · '+clubDate(m.date);
@@ -145,7 +160,7 @@ function renderClubs() {
     options(clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</select></label></section>'+
     recentResults(club,names)+'<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
     '<label class="fixture-pick">Recent league match<select id="fixturePick">'+options(club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</select></label>'+
-    lineupPitch(match)+'</section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
+    lineupPitch(match,substitutions)+benchList(reportSide)+'</section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
     '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
     '<p class="source-line">FPL availability · Verified '+clubDate(club.medical.verified)+'</p>'+
     (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">FPL lists no injured or doubtful players for this club.</p>')+'</section></div></div>'+

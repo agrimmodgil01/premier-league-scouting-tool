@@ -215,7 +215,7 @@ def refresh():
             date = f["kickoff_time"][:10]
             scores = [f["team_h_score"], f["team_a_score"]]
             c["form"].append(dict(id=mid, date=date, home=h, away=a, scores=scores))
-            if mid not in tried and (not details.get(mid, {}).get("version") or details[mid].get("scores") != scores or
+            if mid not in tried and (details.get(mid, {}).get("version") != 2 or details[mid].get("scores") != scores or
                                      i == 0 and details[mid].get("checked") != verified):
                 tried.add(mid)
                 week = f["event"]
