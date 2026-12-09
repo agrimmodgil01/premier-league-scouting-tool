@@ -102,6 +102,31 @@ def squad(code):
     return players
 
 
+def standings(clubs):
+    data = fetch(f"{PL}/api/v5/competitions/8/seasons/2026/standings?live=false")
+    if data["season"]["id"] != "2026" or data["competition"]["id"] != "8" or data["live"] is not False:
+        raise ValueError("Unexpected standings season, competition or live status")
+    rows = []
+    for entry in data["tables"][0]["entries"]:
+        row = {key: entry["overall"][key] for key in (
+            "position", "played", "won", "drawn", "lost", "goalsFor", "goalsAgainst", "points")}
+        if any(type(v) is not int or (v < 0 and k != "points") for k, v in row.items()):
+            raise ValueError("Invalid standings totals")
+        if row["played"] != row["won"] + row["drawn"] + row["lost"] or row["played"] > 38:
+            raise ValueError("Inconsistent games played")
+        rows.append(dict(row, code=int(entry["team"]["id"])))
+    if len(rows) != 20 or {row["code"] for row in rows} != set(clubs):
+        raise ValueError("Incomplete standings")
+    if any(not 1 <= row["position"] <= 20 for row in rows):
+        raise ValueError("Invalid league rank")
+    if sum(r["goalsFor"] - r["goalsAgainst"] for r in rows) or sum(r["won"] - r["lost"] for r in rows):
+        raise ValueError("Unbalanced league totals")
+    week = data["matchweek"]
+    if type(week) is not int or not 0 <= week <= 38:
+        raise ValueError("Invalid matchweek")
+    return {"matchweek": week, "rows": sorted(rows, key=lambda row: row["position"])}
+
+
 def team_sheet(side):
     players = {str(p["id"]): p for p in side["players"]}
     shape = side["formation"]
@@ -139,6 +164,7 @@ def refresh():
             problems.append(f"{label}: {exc}")
             return None
 
+    table = attempt("Standings", lambda: standings(clubs))
     current = attempt("Managers", lambda: managers(fetch(PERSONNEL, markup=True), [c["name"] for c in clubs.values()]))
     photos = attempt("Manager portraits", lambda: manager_portraits(current)) if current else None
     availability = attempt("FPL availability", lambda: reports(fetch(f"{FPL}/bootstrap-static/"), clubs))
@@ -200,6 +226,10 @@ def refresh():
     if any(not all(c.get(k) for k in ("manager", "medical", "squad", "matches")) for c in ready):
         raise ValueError("Initial feed needs a verified squad, lineup, manager and medical report for every club")
     result = dict(schema=1, season=SEASON, clubs=ready)
+    if table:
+        result["standings"] = dict(table, verified=verified)
+    elif "standings" in previous:
+        result["standings"] = previous["standings"]
     old = {k: v for k, v in previous.items() if k != "published"}
     if result != old:
         result["published"] = now

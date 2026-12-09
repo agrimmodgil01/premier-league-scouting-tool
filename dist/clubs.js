@@ -22,9 +22,38 @@ function validClubs(data) {
 
 function acceptClubs(data) {
   if (!validClubs(data) || clubFeed && Date.parse(clubFeed.published) >= Date.parse(data.published)) return false;
+  const standings = data.standings;
+  if (standings) {
+    const keys = ['position','played','won','drawn','lost','goalsFor','goalsAgainst','points'];
+    const codes = new Set(data.clubs.map(c=>c.code));
+    if (!Number.isInteger(standings.matchweek) || !Number.isFinite(Date.parse(standings.verified)) ||
+        !Array.isArray(standings.rows) || standings.rows.length !== codes.size ||
+        !standings.rows.every(r=>r && codes.delete(r.code) && keys.every(k=>Number.isInteger(r[k])))) return false;
+  } else if (clubFeed?.standings) return false;
   clubFeed = data;
-  if ((embedded ? embeddedView : location.hash) === '#clubs') renderClubs();
+  const view = embedded ? embeddedView : location.hash;
+  if (view === '#clubs') renderClubs();
+  if (view === '#table') renderLeagueTable();
   return true;
+}
+
+function renderLeagueTable() {
+  const standings = clubFeed?.standings;
+  if (!standings) {
+    content.innerHTML='<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
+    return;
+  }
+  const names = new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
+  const columns = [['Pos','Position'],['Club','Club'],['P','Played'],['W','Won'],['D','Drawn'],['L','Lost'],
+    ['GF','Goals for'],['GA','Goals against'],['GD','Goal difference'],['Pts','Points']];
+  const rows = standings.rows.map(r=>{
+    const gd = r.goalsFor-r.goalsAgainst;
+    return '<tr><td>'+r.position+'</td><td>'+clubLabel(names.get(r.code))+'</td>'+
+      [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
+  }).join('');
+  content.innerHTML='<section class="panel league-table"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
+    '</h2><small>Verified '+clubDate(standings.verified)+'</small></div>'+
+    table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+'</section>';
 }
 
 function lineupPitch(match) {

@@ -9,6 +9,18 @@ import refresh_clubs as rc
 
 
 class ClubTests(unittest.TestCase):
+    def test_table_keeps_official_points_and_requires_all_clubs(self):
+        entries = [{"team":{"id":str(i)}, "overall":{"played":1, "won":0, "drawn":1, "lost":0,
+                    "position":i, "points":1 if i < 20 else -2, "goalsFor":0, "goalsAgainst":0}}
+                   for i in range(1,21)]
+        source = {"season":{"id":"2026"}, "competition":{"id":"8"}, "live":False,
+                  "matchweek":1, "tables":[{"entries":entries}]}
+        with patch.object(rc, "fetch", return_value=source):
+            self.assertEqual(rc.standings(range(1,21))["rows"][-1]["points"], -2)
+            entries.pop()
+            with self.assertRaises(ValueError):
+                rc.standings(range(1,21))
+
     def test_bundled_clubs(self):
         clubs = json.loads(rc.OUTPUT.read_text(encoding="utf8"))["clubs"]
         self.assertEqual(len({c["code"] for c in clubs}), 20)
