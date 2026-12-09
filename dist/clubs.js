@@ -60,7 +60,8 @@ function lineupPitch(match) {
   const rows = match.rows.slice().reverse().map((row, index) =>
     '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(p=>
       '<div class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+escapeText(p.number ?? '–')+
-      (p.captain?'<small aria-label="Captain">C</small>':'')+'</span><span class="pitch-name">'+escapeText(p.label)+'</span></div>'
+      (p.captain?'<small aria-label="Captain">C</small>':'')+'</span><span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+
+      (Number.isFinite(p.rating)?'<span class="match-rating">'+p.rating.toFixed(1)+'</span>':'')+'</div>'
     ).join('')+'</div>').join('');
   return '<div class="squad-pitch" role="group" aria-label="Starting eleven in a '+escapeText(match.formation)+' formation">'+
     '<div class="pitch-lines" aria-hidden="true"><i></i><i></i></div>'+rows+'</div>';
@@ -80,12 +81,51 @@ function managerPortrait(manager) {
     '<img src="'+escapeText(url)+'" width="60" height="60" alt="" onerror="this.parentElement.hidden=true"></a>';
 }
 
+function recentResults(club, names) {
+  const cards = (club.form || []).map(m=>{
+    const home = m.home===club.code, [h,a] = m.scores;
+    const diff = home?h-a:a-h;
+    const result = diff===0?'D':diff>0?'W':'L';
+    const opponent = names.get(home?m.away:m.home);
+    return '<button class="result-fixture" data-match="'+escapeText(m.id)+'"><span class="result-score"><b class="outcome '+result+'">'+result+'</b>'+
+      (home?h:a)+' – '+(home?a:h)+'</span>'+clubLabel(opponent)+'<small>'+(home?'Home':'Away')+' · '+clubDate(m.date)+'</small></button>';
+  }).join('');
+  return '<section class="panel recent-results"><div class="panel-head"><h2 class="section-name">Last five league matches</h2><small>Latest first</small></div>'+
+    (cards?'<div class="form-strip">'+cards+'</div>':'<p class="source-line">Results unavailable.</p>')+'</section>';
+}
+
+function showMatch(m, names) {
+  const home=names.get(m.home), away=names.get(m.away);
+  const report=clubFeed.matchReports?.[m.id];
+  function side(code, sheet) {
+    const name=names.get(code);
+    if (!sheet) sheet=clubFeed.clubs.find(c=>c.code===code)?.matches.find(game=>game.id===m.id);
+    if (!sheet) return '<section><h3>'+clubLabel(name)+'</h3><p>Lineup unavailable.</p></section>';
+    const players=sheet.rows.flat().concat(sheet.bench || []);
+    const rows=players.map((p,i)=>'<tr><td>'+escapeText(p.name)+(i>=11?' · Sub':'')+'</td><td>'+
+      (Number.isFinite(p.rating)?p.rating.toFixed(1):'—')+'</td><td>'+(p.fouls??'—')+'</td></tr>').join('');
+    return '<section><h3>'+clubLabel(name)+' <small>'+escapeText(sheet.formation)+'</small></h3>'+lineupPitch(sheet)+
+      '<details><summary>Players, ratings and fouls</summary>'+table(['Player','Rating / 10','Fouls'],rows)+'</details></section>';
+  }
+  const stats=Object.entries(report?.stats || {}).map(([k,v])=>'<tr><td>'+escapeText(v[0]??'—')+'</td><td>'+escapeText(k)+'</td><td>'+escapeText(v[1]??'—')+'</td></tr>').join('');
+  const minuteKey=e=>{const [minute,added=0]=String(e.time).split('+').map(Number);return minute*100+added;};
+  const events=(report?.events || []).slice().sort((a,b)=>minuteKey(a)-minuteKey(b)).map(e=>'<li><b>'+escapeText(e.time)+'′</b><div><strong>'+escapeText(e.kind)+'</strong> · '+
+    escapeText(e.home===true?home:e.home===false?away:'')+'<br>'+escapeText(e.detail)+'</div></li>').join('');
+  openDialog(home+' '+m.scores.join(' – ')+' '+away,'<div class="match-detail"><p class="source-line">Full time · Premier League · '+clubDate(m.date)+'</p>'+
+    '<div class="match-sides">'+side(m.home,report?.home)+side(m.away,report?.away)+'</div>'+
+    (report?'<p class="source-line"><a href="https://www.fotmob.com/match/'+encodeURIComponent(report.source)+'" target="_blank" rel="noopener">FotMob match ratings</a> · Unrated or unreported figures appear as —.</p>'+
+      '<h3>Match timeline</h3>'+(events?'<ol class="event-list">'+events+'</ol>':'<p>No events reported.</p>')+
+      '<h3>Team statistics</h3>'+table([escapeText(home),'Statistic',escapeText(away)],stats):'<p>Ratings, events and match statistics are awaiting a published report.</p>')+'</div>');
+  $('dialog').scrollTop=0;
+}
+
 function renderClubs() {
   if (!clubFeed) {
     content.innerHTML='<p class="empty">Loading club squads…</p>';
     return;
   }
   const club = clubFeed.clubs.find(c=>c.code===selectedClub) || clubFeed.clubs[0];
+  const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
   const match = club.matches.find(m=>m.id===selectedMatch) || club.matches[0];
   const options = (items, current) => items.map(([id, name])=>
     '<option value="'+escapeText(id)+'"'+(id===current?' selected':'')+'>'+escapeText(name)+'</option>').join('');
@@ -103,7 +143,7 @@ function renderClubs() {
     members.map(p=>'<li><span>'+escapeText(p.number ?? '–')+'</span>'+escapeText(p.name)+'</li>').join('')+'</ul></div>').join('');
   content.innerHTML='<section class="club-strip panel"><div class="club-id">'+clubLabel(club.name)+'</div><label>Club<select id="clubPick">'+
     options(clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</select></label></section>'+
-    '<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
+    recentResults(club,names)+'<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
     '<label class="fixture-pick">Recent league match<select id="fixturePick">'+options(club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</select></label>'+
     lineupPitch(match)+'</section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
     '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
@@ -113,6 +153,7 @@ function renderClubs() {
     '<p class="source-line">Premier League squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
   $('clubPick').onchange=e=>{selectedClub=Number(e.target.value);selectedMatch='';renderClubs();$('clubPick').focus();};
   $('fixturePick').onchange=e=>{selectedMatch=e.target.value;renderClubs();$('fixturePick').focus();};
+  content.querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>showMatch(club.form.find(m=>m.id===b.dataset.match),names));
 }
 
 async function startClubUpdates() {

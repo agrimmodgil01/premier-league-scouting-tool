@@ -9,13 +9,14 @@ from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from refresh_data import FPL, club_name
+from match_reports import fixture_index, match_report
 
 BASE = Path(__file__).resolve().parent
 OUTPUT = BASE / "dist" / "clubs-v1.json"
 PL = "https://sdp-prem-prod.premier-league-prod.pulselive.com"
 PERSONNEL = "https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League"
 SEASON = "2026/27"
-MATCH_COUNT = 3
+MATCH_COUNT = 5
 
 
 def fetch(url, *, markup=False):
@@ -184,6 +185,10 @@ def refresh():
         if members:
             c["squad"] = {"players": members, "verified": verified}
 
+    # FPL fixture team IDs are stable for the season, including during a roster outage.
+    team_codes = availability[0] if availability else dict(enumerate(
+        (3, 7, 91, 94, 36, 8, 9, 31, 11, 54, 88, 40, 2, 14, 43, 1, 4, 17, 6, 56), start=1))
+
     def recent_fixtures():
         fixtures = fetch(f"{FPL}/fixtures/")
         by_team = defaultdict(list)
@@ -191,32 +196,51 @@ def refresh():
             if not "2026-08" <= f["kickoff_time"][:7] <= "2027-06":
                 raise ValueError("Wrong fixture season")
             for team in ("team_a", "team_h"):
-                code = availability[0][f[team]]
+                code = team_codes[f[team]]
                 if len(by_team[code]) < MATCH_COUNT:
                     by_team[code].append(f)
         return by_team
 
-    schedule = attempt("Fixtures", recent_fixtures) if availability else None
+    schedule = attempt("Fixtures", recent_fixtures)
+    details = dict(previous.get("matchReports", {}))
+    indices, tried = {}, set()
     fetched = {}
     for code, fixtures in (schedule or {}).items():
         c = clubs[code]
         sheets = {m["id"]: m for m in c["matches"]}
+        c["form"] = []
         for i, f in enumerate(fixtures):
             mid = str(f["code"])
+            h, a = (team_codes[f[k]] for k in ("team_h", "team_a"))
+            date = f["kickoff_time"][:10]
+            scores = [f["team_h_score"], f["team_a_score"]]
+            c["form"].append(dict(id=mid, date=date, home=h, away=a, scores=scores))
+            if mid not in tried and (not details.get(mid, {}).get("version") or details[mid].get("scores") != scores or
+                                     i == 0 and details[mid].get("checked") != verified):
+                tried.add(mid)
+                week = f["event"]
+                if week not in indices:
+                    indices[week] = attempt(f"Report index GW{week}", lambda: fixture_index(week)) or {}
+                report_id = indices[week].get((h, a, date))
+                report = attempt(f"Report {mid}", lambda: match_report(report_id, date, scores)) if report_id else None
+                if report:
+                    details[mid] = dict(report, scores=scores, checked=verified)
+                elif mid in details and details[mid].get("scores") != scores:
+                    del details[mid]
             if i and mid in sheets:
                 continue
             if mid not in fetched:
                 fetched[mid] = attempt(f"Match {mid}", lambda: fetch(f"{PL}/api/v3/matches/{mid}/lineups"))
             if not fetched[mid]:
                 continue
-            home = code == availability[0][f["team_h"]]
+            home = code == team_codes[f["team_h"]]
             side = fetched[mid].get("home_team" if home else "away_team", {})
             if str(side.get("teamId")) != str(code):
                 problems.append(f"Wrong or missing team in match {mid}")
                 continue
             sheet = attempt(f"Team sheet {code}/{mid}", lambda: team_sheet(side))
             if sheet:
-                other = availability[0][f["team_a" if home else "team_h"]]
+                other = team_codes[f["team_a" if home else "team_h"]]
                 sheets[mid] = dict(sheet, id=mid, date=f["kickoff_time"][:10], home=home, opponent=clubs[other]["name"])
         c["matches"] = sorted(sheets.values(), key=lambda m: (m["date"], m["id"]), reverse=True)[:MATCH_COUNT]
 
@@ -226,6 +250,8 @@ def refresh():
     if any(not all(c.get(k) for k in ("manager", "medical", "squad", "matches")) for c in ready):
         raise ValueError("Initial feed needs a verified squad, lineup, manager and medical report for every club")
     result = dict(schema=1, season=SEASON, clubs=ready)
+    wanted = {f["id"] for c in ready for f in c.get("form", [])}
+    result["matchReports"] = {mid:r for mid,r in details.items() if mid in wanted}
     if table:
         result["standings"] = dict(table, verified=verified)
     elif "standings" in previous:

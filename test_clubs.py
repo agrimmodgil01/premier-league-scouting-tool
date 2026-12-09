@@ -9,6 +9,21 @@ import refresh_clubs as rc
 
 
 class ClubTests(unittest.TestCase):
+    def test_recent_fixture_reports(self):
+        data = json.loads(rc.OUTPUT.read_text(encoding="utf8"))
+        for c in data["clubs"]:
+            form = c["form"]
+            self.assertEqual(len(form), len({m["id"] for m in form}))
+            self.assertLessEqual(len(form), 5)
+            self.assertEqual([m["date"] for m in form], sorted((m["date"] for m in form), reverse=True))
+            for m in form:
+                self.assertIn(c["code"], [m["home"], m["away"]])
+                report = data["matchReports"].get(m["id"])
+                if report:
+                    self.assertEqual(report["scores"], m["scores"])
+                    for side in ("home", "away"):
+                        self.assertEqual(sum(map(len, report[side]["rows"])), 11)
+
     def test_table_keeps_official_points_and_requires_all_clubs(self):
         entries = [{"team":{"id":str(i)}, "overall":{"played":1, "won":0, "drawn":1, "lost":0,
                     "position":i, "points":1 if i < 20 else -2, "goalsFor":0, "goalsAgainst":0}}
