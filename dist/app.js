@@ -123,14 +123,14 @@ function playerPanel() {
   const picture = kitUrl(p);
   const fallback = p.fotmob ? ' data-fallback="'+escapeText(headshot)+'"' : '';
   return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('person')+'Reference player</h2><button class="small-btn" id="change">'+icon('switch')+'Change</button></div>'+
-    '<div class="player"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+clubLabel(p.club)+'<span class="playing-style">'+escapeText(p.style || (p.status==='u' ? 'Unavailable in FPL' : 'Season squad'))+'</span></span></div>'+
+    '<div class="player"><span class="player-portrait"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"></span><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+clubLabel(p.club)+'<span class="playing-style">'+escapeText(p.style || (p.status==='u' ? 'Unavailable in FPL' : 'Season squad'))+'</span></span></div>'+
     '<div class="facts"><div><small>Age</small><strong>'+ageText(p)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Sample</small>'+sampleSummary(p)+'</div></div></section>';
 }
 function chartLegend(other) {
   function entry(player, label) {
     const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
       .map(word => word[0]).join('');
-    const avatar = '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img alt="" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
+    const avatar = '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
     return '<div class="series-entry '+label.toLowerCase()+'">'+avatar+'<div>'+escapeText(player.name)+'<small>'+label+'</small></div></div>';
   }
   return '<div class="chart-legend">'+entry(reference,'Reference')+(other ? entry(other,'Comparison') : '')+'</div>';
