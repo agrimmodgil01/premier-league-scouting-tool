@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 ASSETS = Path(__file__).resolve().parent / "dist"
-st.set_page_config(page_title="Touchline · Premier League scouting", layout="wide")
+st.set_page_config(page_title="Touchline. · Premier League scouting", layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
@@ -36,6 +36,6 @@ st.html("""<style>
 [data-testid="stHeader"] { display: none; }
 [data-testid="stAppViewContainer"], [data-testid="stApp"] { background: #0f1214; }
 [data-testid="stMainBlockContainer"] { padding: 0; max-width: 100%; }
-iframe[title="Touchline scouting dashboard"] { display: block; height: 100dvh; border: 0; }
+iframe[title="Touchline. scouting dashboard"] { display: block; height: 100dvh; border: 0; }
 </style>""")
-st.iframe(dashboard(), height="stretch", alt="Touchline scouting dashboard")
+st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
