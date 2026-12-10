@@ -326,7 +326,7 @@ function renderIdealResults() {
   $('idealCount').textContent = ranked.length;
   const rows = ranked.slice(start, start + size).map(({p, fit}, i) =>
     '<li class="ideal-match"><span class="rank">' + (start + i + 1) + '</span><div><button class="ideal-name" data-fit-player="' + p.id + '">' +
-    escapeText(p.name) + '</button><span class="sub">' + clubLabel(p.club) + ' · Age ' + ageText(p) + ' · ' + money(p.value) + '</span>' + sampleSummary(p) +
+    playerAvatar(p) + '<span>' + escapeText(p.name) + '</span></button><span class="sub">' + clubLabel(p.club) + ' · Age ' + ageText(p) + ' · ' + money(p.value) + '</span>' + sampleSummary(p) +
     '</div><strong class="ideal-score">' + fit.toFixed(1) + '%</strong></li>').join('');
   $('idealRows').innerHTML = (rows ? '<ol class="ideal-list" start="' + (start + 1) + '">' + rows + '</ol>' :
     '<p class="empty">No players meet these filters. Try a higher age or budget limit, fewer minimum minutes, or another position.</p>') + pagination(idealPage, ranked.length, size);
