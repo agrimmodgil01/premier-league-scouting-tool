@@ -21,6 +21,12 @@ const paths = {
 };
 const icon = key => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
+const themeSelect = $('themeSelect');
+themeSelect.value = document.documentElement.dataset.theme || 'default';
+themeSelect.onchange = () => {
+  document.documentElement.dataset.theme = themeSelect.value;
+  try { localStorage.setItem('touchline-theme', themeSelect.value); } catch { /* Keep this session's selection. */ }
+};
 
 let {players, registry, published, stability} = bundledSnapshot;
 function setFlags() {
@@ -154,7 +160,7 @@ function radar(other) {
   }
   const series = [];
   if (other) series.push({...other, color:'#b7a2f8'});
-  series.push({...reference, color:'#c2fa68'});
+  series.push({...reference, color:'var(--accent)'});
   const description = 'Performance percentiles for ' + reference.name + (other ? ' and ' + other.name : '');
   return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('profile')+'Performance profile</h2>'+chartToggle+'</div>'+
     '<div class="chart-wrap">'+percentileRadar(metrics[reference.pos], series, description)+chartLegend(other)+'</div>'+rateTable+'</section>';
@@ -278,7 +284,8 @@ $('methods').onclick=()=>{
   '<h3>Playing-style similarity</h3><p>Each per-90 metric becomes a percentile among players in the same position. Cosine similarity compares the shape of those profiles. A score of 100% means their vectors point in the same direction. The radar shows how often a player records each action. For keepers, a higher goals-conceded percentile means more goals conceded.</p>'+
   '<h3>Roles and contracts</h3><p>Three k-means clusters per position are named from their characteristic actions. Market values and contracts come from dated Transfermarkt records linked by player and club in <a href="https://github.com/oladeeayo/pl-catalogue">pl-catalogue</a>. Values also use the <a href="https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11">November Transfermarkt export</a>. Details show the value date or observation date. The <a href="https://www.premierleague.com/en/news/4706139">official squad register</a> includes senior, under-21 and scholar registrations. Unavailable values and dates are excluded from filters that require them.</p>'+
   '<h3>Market value estimates</h3><p>Each position has a ridge regression on log market value using age, age squared, log minutes and per-90 performance. Each estimate is fitted with the player held out. The median absolute percentage error across the season is '+(median==null?'unavailable':Math.round(median*100)+'%')+'.</p>'+
-  '<h3>Reading the flags</h3><p>A model estimate at least 20% above the market value flags a player as undervalued. An estimate at least 20% below flags them as overvalued. Contracts, injuries and negotiating conditions can affect an actual transfer fee.</p>');
+  '<h3>Reading the flags</h3><p>A model estimate at least 20% above the market value flags a player as undervalued. An estimate at least 20% below flags them as overvalued. Contracts, injuries and negotiating conditions can affect an actual transfer fee.</p>'+
+  '<h3>Old Trafford photography</h3><p><a href="https://commons.wikimedia.org/wiki/File:Oldtrafford_1.jpg">Stadium panorama</a> by Pure-football (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>). <a href="https://commons.wikimedia.org/wiki/File:Old_Trafford_inside_20060726_1.jpg">Stadium interior</a> by André Zahn (<a href="https://creativecommons.org/licenses/by-sa/2.0/de/">CC BY-SA 2.0 DE</a>). Both photos are displayed with a crop and shading.</p>');
 };
 let registerQuery = '', registerClub = 'All clubs', registerGroup = 'All registrations', registerPage = 0;
 function renderRegister() {
@@ -339,7 +346,7 @@ function renderIdealResults() {
         '</td><td>' + (100 * p.percentiles[i]).toFixed(1) + '</td></tr>').join('');
       const chart = percentileRadar(metrics[p.pos], [
         {...p, color:'#b7a2f8'},
-        {name:'Your target', percentiles:targets.map(value => value / 100), color:'#c2fa68', dashed:true}
+        {name:'Your target', percentiles:targets.map(value => value / 100), color:'var(--accent)', dashed:true}
       ], p.name + ' compared with your target profile on a 0–100 percentile scale');
       openDialog(p.name, '<p>' + clubLabel(p.club) + ' · ' + fit.toFixed(1) + '% fit</p>' +
         '<figure class="ideal-radar">' + chart + '<figcaption><span>Your target</span><span>' + escapeText(p.name) + '</span></figcaption></figure>' +

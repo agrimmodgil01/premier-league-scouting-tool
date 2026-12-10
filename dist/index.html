@@ -4,6 +4,13 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101315"><meta name="description" content="Compare Premier League playing styles and estimate player market values.">
   <title>Touchline. · Premier League scouting</title>
+  <script>
+    try {
+      if (localStorage.getItem('touchline-theme') === 'manchester-united') {
+        document.documentElement.dataset.theme = 'manchester-united';
+      }
+    } catch { /* The selector also works when browser storage is unavailable. */ }
+  </script>
   <link rel="icon" type="image/png" href="touchline-icon.png">
   <link rel="stylesheet" href="style.css">
   <script defer src="players.js"></script><script defer src="clubs.js"></script><script defer src="app.js"></script>
@@ -47,7 +54,15 @@
 <header><div class="bar">
   <a class="brand" href="#similarity" aria-label="Touchline. scouting home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
   <nav aria-label="Scouting tools"><a href="#similarity" id="simNav"><span data-icon="radar"></span>Similarity finder</a><a href="#ideal" id="idealNav"><span data-icon="profile"></span>Ideal player</a><a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a><a href="#clubs" id="clubsNav"><span data-icon="pitch"></span>Current squads</a><a href="#table" id="tableNav"><span data-icon="table"></span>League table</a><a href="#register" id="registerNav"><span data-icon="person"></span>Squad register</a></nav>
-  <button class="info" id="methods" aria-label="Methodology"><span data-icon="info"></span><span>Methodology</span></button>
+  <div class="header-tools">
+    <label class="theme-picker"><span>Theme</span>
+      <select id="themeSelect">
+        <option value="default">Default</option>
+        <optgroup label="Team themes"><option value="manchester-united">Manchester United</option></optgroup>
+      </select>
+    </label>
+    <button class="info" id="methods" aria-label="Methodology"><span data-icon="info"></span><span>Methodology</span></button>
+  </div>
 </div></header>
 <main>
   <section class="hero"><div class="hero-content"><div class="eyebrow"><b></b> Premier League scouting</div><h1 id="heading"></h1><p id="subtitle"></p></div>

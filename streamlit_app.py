@@ -18,7 +18,8 @@ def dashboard():
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
     script = (ASSETS / "app.js").read_text(encoding="utf-8")
     for filename, mime in [("display.ttf", "font/ttf"), ("sans.ttf", "font/ttf"),
-                           ("stadium.jpg", "image/jpeg")]:
+                           ("stadium.jpg", "image/jpeg"), ("old-trafford-panorama.jpg", "image/jpeg"),
+                           ("old-trafford-stands.jpg", "image/jpeg")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
     # Both entry points serve the same fitted, validated season snapshot.
     snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
