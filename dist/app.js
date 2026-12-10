@@ -150,7 +150,16 @@ function radar(other) {
     const bars=metrics[reference.pos].map((label,i)=>'<div class="stat-bars"><b>'+label+'</b>'+series.map((p,j)=>'<div class="stat-bar"><span>'+escapeText(p.name)+'</span><progress class="series-'+j+'" max="100" value="'+(p.percentiles[i]*100)+'"></progress><span>'+Math.round(p.percentiles[i]*100)+'</span></div>').join('')+'</div>').join('');
     return '<section class="panel"><div class="panel-head"><h2>Position percentiles</h2>'+chartToggle+'</div><div class="bar-panel">'+bars+'</div>'+chartLegend(other)+rateTable+'</section>';
   }
-  const names = metrics[reference.pos], n = names.length, cx=151, cy=92, radius=65;
+  const series = [];
+  if (other) series.push({...other, color:'#b7a2f8'});
+  series.push({...reference, color:'#c2fa68'});
+  const description = 'Performance percentiles for ' + reference.name + (other ? ' and ' + other.name : '');
+  return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('profile')+'Performance profile</h2>'+chartToggle+'</div>'+
+    '<div class="chart-wrap">'+percentileRadar(metrics[reference.pos], series, description)+chartLegend(other)+'</div>'+rateTable+'</section>';
+}
+
+function percentileRadar(names, series, description) {
+  const n = names.length, cx=151, cy=92, radius=65;
   const point = (i,r) => [cx+Math.sin(i*2*Math.PI/n)*radius*r,cy-Math.cos(i*2*Math.PI/n)*radius*r];
   const polygon = values => values.map((v,i) => point(i,v).join(',')).join(' ');
   let drawing = [.25,.5,.75,1].map(r => '<polygon points="'+polygon(names.map(()=>r))+'" fill="none" stroke="#40494b"/>').join('');
@@ -158,13 +167,15 @@ function radar(other) {
     const [x,y] = point(i,1), [lx,ly]=point(i,1.14), align = Math.abs(lx-cx)<1?'middle':lx>cx?'start':'end';
     drawing += '<path d="M'+cx+' '+cy+'L'+x+' '+y+'" stroke="#373e41"/><text x="'+lx+'" y="'+(ly+(ly>cy?8:-1))+'" text-anchor="'+align+'">'+name+'</text>';
   });
-  for (const [p,color] of [[other,'#b7a2f8'],[reference,'#c2fa68']]) {
-    if (!p) continue;
-    drawing += '<polygon points="'+polygon(p.percentiles)+'" fill="'+color+'" fill-opacity=".14" stroke="'+color+'" stroke-width="2"/>';
-    drawing += p.percentiles.map((v,i) => {const [x,y]=point(i,v);return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+color+'"><title>'+escapeText(p.name)+' · '+names[i]+' adjusted per 90 · '+rateText(p.profileRates[i])+' ('+Math.round(100*v)+' percentile)</title></circle>';}).join('');
+  for (const {name, percentiles, color, profileRates, dashed} of series) {
+    drawing += '<polygon points="'+polygon(percentiles)+'" fill="'+color+'" fill-opacity=".14" stroke="'+color+'" stroke-width="2"'+(dashed?' stroke-dasharray="4 3"':'')+'/>';
+    drawing += percentiles.map((value, i) => {
+      const [x,y] = point(i,value);
+      const rate = profileRates ? ' · adjusted per 90 · '+rateText(profileRates[i]) : '';
+      return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+color+'"><title>'+escapeText(name)+' · '+names[i]+rate+' ('+(100*value).toFixed(1)+' percentile)</title></circle>';
+    }).join('');
   }
-  return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('profile')+'Performance profile</h2>'+chartToggle+'</div>'+
-    '<div class="chart-wrap"><svg class="radar" viewBox="0 0 302 185" role="img" aria-label="Performance percentiles for '+escapeText(reference.name)+(other?' and '+escapeText(other.name):'')+'">'+drawing+'</svg>'+chartLegend(other)+'</div>'+rateTable+'</section>';
+  return '<svg class="radar" viewBox="-22 0 346 185" role="img" aria-label="'+escapeText(description)+'">'+drawing+'</svg>';
 }
 function selectOptions(options, value) {
   return options.map(x => '<option'+(x===value?' selected':'')+'>'+escapeText(x)+'</option>').join('');
@@ -321,7 +332,12 @@ function renderIdealResults() {
       const {p, fit} = ranked.find(row => row.p.id === button.dataset.fitPlayer);
       const comparison = metrics[idealPosition].map((name, i) => '<tr><td>' + name + '</td><td>' + targets[i] +
         '</td><td>' + (100 * p.percentiles[i]).toFixed(1) + '</td></tr>').join('');
+      const chart = percentileRadar(metrics[p.pos], [
+        {...p, color:'#b7a2f8'},
+        {name:'Your target', percentiles:targets.map(value => value / 100), color:'#c2fa68', dashed:true}
+      ], p.name + ' compared with your target profile on a 0–100 percentile scale');
       openDialog(p.name, '<p>' + clubLabel(p.club) + ' · ' + fit.toFixed(1) + '% fit</p>' +
+        '<figure class="ideal-radar">' + chart + '<figcaption><span>Your target</span><span>' + escapeText(p.name) + '</span></figcaption></figure>' +
         table(['Attribute', 'Target percentile', 'Player percentile'], comparison));
     };
   });
@@ -379,7 +395,7 @@ function render(){
   const league = view === '#table';
   const ideal = view === '#ideal';
   if (ideal) {
-    $('heading').textContent = 'Build your ideal player';
+    $('heading').textContent = 'Find your ideal player';
     $('subtitle').textContent = 'Choose a position and shape a profile to find the closest Premier League players.';
   }
   if (league) {

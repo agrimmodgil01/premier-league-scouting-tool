@@ -127,4 +127,10 @@ dialog{width:min(540px,94%);max-height:85vh;padding:0;background:var(--panel);co
 .ideal-name{padding:0;text-align:left;font-size:16px}.ideal-name:hover{text-decoration:underline}
 .ideal-match .sample-summary{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:5px;font-size:12px;color:var(--soft)}
 .ideal-score{font-size:19px}
+.ideal-radar{margin:0 0 18px;padding:12px 6px;border:1px solid var(--line);border-radius:8px;background:#151a1c}
+.ideal-radar .radar{display:block;width:100%;height:auto}
+.ideal-radar figcaption{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;font-size:13px}
+.ideal-radar figcaption span{display:inline-flex;align-items:center;gap:6px}
+.ideal-radar figcaption span::before{content:"";width:21px;border-top:2px dashed var(--lime)}
+.ideal-radar figcaption span+span::before{border-top:2px solid var(--lilac)}
 @media(max-width:720px){.ideal-layout{grid-template-columns:minmax(0,1fr);gap:12px}.ideal-match,.ideal-controls,.ideal-help{padding-left:14px;padding-right:14px}}
