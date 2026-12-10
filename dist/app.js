@@ -169,8 +169,8 @@ function radar(other) {
 function selectOptions(options, value) {
   return options.map(x => '<option'+(x===value?' selected':'')+'>'+escapeText(x)+'</option>').join('');
 }
-function pagination(page,total) {
-  const size=pageSize(), pages=Math.max(1,Math.ceil(total/size));
+function pagination(page,total,size=pageSize()) {
+  const pages=Math.max(1,Math.ceil(total/size));
   return '<div class="list-foot"><span>'+ (total ? (page*size+1)+'–'+Math.min((page+1)*size,total)+' of '+total : '0 results')+'</span><div><button class="more" id="prev" '+(!page?'disabled':'')+'>Previous</button><button class="more" id="next" '+(page+1>=pages?'disabled':'')+'>Next</button></div></div>';
 }
 function setPagination(valueMode) {
@@ -288,22 +288,95 @@ function renderRegister() {
   $('regGroup').onchange=e=>{registerGroup=e.target.value;registerPage=0;rows();};
   rows();
 }
+let idealPosition = 'MF', idealPage = 0;
+const idealTargets = Object.fromEntries(Object.entries(metrics).map(([pos, names]) => [pos, names.map(() => 50)]));
+
+function idealFit(percentiles, targets) {
+  const totalGap = targets.reduce((sum, target, i) => sum + Math.abs(target - 100 * percentiles[i]), 0);
+  return 100 - totalGap / targets.length;
+}
+
+function renderIdealResults() {
+  const targets = idealTargets[idealPosition];
+  const ranked = players.filter(p => p.pos === idealPosition && p.status !== 'u' && p.percentiles && p.weightedMinutes >= minuteFloor)
+    .map(p => ({p, fit: idealFit(p.percentiles, targets)}))
+    .sort((a, b) => b.fit - a.fit || b.p.weightedMinutes - a.p.weightedMinutes || a.p.name.localeCompare(b.p.name));
+  const size = 8;
+  idealPage = Math.min(idealPage, Math.max(0, Math.ceil(ranked.length / size) - 1));
+  const start = idealPage * size;
+  $('idealCount').textContent = ranked.length;
+  const rows = ranked.slice(start, start + size).map(({p, fit}, i) =>
+    '<li class="ideal-match"><span class="rank">' + (start + i + 1) + '</span><div><button class="ideal-name" data-fit-player="' + p.id + '">' +
+    escapeText(p.name) + '</button><span class="sub">' + clubLabel(p.club) + ' · ' + money(p.value) + '</span>' + sampleSummary(p) +
+    '</div><strong class="ideal-score">' + fit.toFixed(1) + '%</strong></li>').join('');
+  $('idealRows').innerHTML = (rows ? '<ol class="ideal-list" start="' + (start + 1) + '">' + rows + '</ol>' :
+    '<p class="empty">No players qualify at this minutes setting. Lower the minimum or choose another position.</p>') + pagination(idealPage, ranked.length, size);
+  $('prev').onclick = () => { idealPage--; renderIdealResults(); };
+  $('next').onclick = () => { idealPage++; renderIdealResults(); };
+  $('idealRows').querySelectorAll('[data-fit-player]').forEach(button => {
+    button.onclick = () => {
+      const {p, fit} = ranked.find(row => row.p.id === button.dataset.fitPlayer);
+      const comparison = metrics[idealPosition].map((name, i) => '<tr><td>' + name + '</td><td>' + targets[i] +
+        '</td><td>' + (100 * p.percentiles[i]).toFixed(1) + '</td></tr>').join('');
+      openDialog(p.name, '<p>' + clubLabel(p.club) + ' · ' + fit.toFixed(1) + '% fit</p>' +
+        table(['Attribute', 'Target percentile', 'Player percentile'], comparison));
+    };
+  });
+}
+
+function renderIdeal() {
+  const targets = idealTargets[idealPosition];
+  const sliders = metrics[idealPosition].map((name, i) => `<div class="ideal-attribute">
+    <label for="ideal-stat-${i}">${name}</label><output for="ideal-stat-${i}">${targets[i]}</output>
+    <input type="range" id="ideal-stat-${i}" data-stat="${i}" min="0" max="100" value="${targets[i]}">
+  </div>`).join('');
+  const positions = Object.entries(role).map(([pos, name]) => '<option value="' + pos + '"' +
+    (pos === idealPosition ? ' selected' : '') + '>' + name + '</option>').join('');
+  content.innerHTML = `<div class="ideal-layout">
+    <section class="panel"><div class="panel-head"><h2 class="section-name">${icon('profile')}Target profile</h2>
+    <select class="filter" id="idealPosition" aria-label="Player position">${positions}</select></div>
+    <div class="ideal-controls"><p>Set each per-90 attribute to a percentile within this position. 50 is typical.${idealPosition === 'GK' ? ' Set goals conceded low to target keepers who concede fewer.' : ''}</p>
+    ${sliders}<button class="small-btn" id="idealReset">Reset to 50</button></div>
+    <div class="scout-filters">${minutesControl()}</div></section>
+    <section class="panel"><div class="panel-head"><h2 class="section-name">Closest matches <span class="count" id="idealCount"></span></h2></div>
+    <p class="ideal-help">Fit starts at 100% and falls by one point per percentile point of average difference. Select a player to compare attributes.</p>
+    <div id="idealRows"></div></section></div>`;
+  $('idealPosition').onchange = e => { idealPosition = e.target.value; idealPage = 0; renderIdeal(); $('idealPosition').focus(); };
+  content.querySelectorAll('[data-stat]').forEach(input => {
+    input.oninput = () => {
+      targets[Number(input.dataset.stat)] = Number(input.value);
+      input.parentElement.querySelector('output').value = input.value;
+      idealPage = 0;
+      renderIdealResults();
+    };
+  });
+  $('idealReset').onclick = () => { targets.fill(50); idealPage = 0; renderIdeal(); $('idealReset').focus(); };
+  bindMinutes(() => { idealPage = 0; renderIdeal(); });
+  renderIdealResults();
+}
+
 function render(){
   const view = embedded ? embeddedView : location.hash;
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';
   $('heading').textContent=clubs?'Current squads':register?'Squad register':value?'Transfer value estimator':'Player similarity finder';
   $('subtitle').textContent=clubs?'Explore each club’s recent starting lineups, squad and injury news.':register?'Senior players, under-21s and scholars on the published summer registration lists.':value?'Search the full season roster and compare recorded market values with available estimates.':'Find players with a similar playing style at a lower market value.';
   const league = view === '#table';
+  const ideal = view === '#ideal';
+  if (ideal) {
+    $('heading').textContent = 'Build your ideal player';
+    $('subtitle').textContent = 'Choose a position and shape a profile to find the closest Premier League players.';
+  }
   if (league) {
     $('heading').textContent='Premier League table';
     $('subtitle').textContent='Official standings from completed matches in the 2026/27 season.';
   }
   $('tableNav').setAttribute('aria-current',league?'page':'false');
-  $('simNav').setAttribute('aria-current',!register && !value && !clubs && !league?'page':'false');
+  $('idealNav').setAttribute('aria-current',ideal?'page':'false');
+  $('simNav').setAttribute('aria-current',!register && !value && !clubs && !league && !ideal?'page':'false');
   $('clubsNav').setAttribute('aria-current',clubs?'page':'false');
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
-  if(league)renderLeagueTable();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
+  if(ideal)renderIdeal();else if(league)renderLeagueTable();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
 }
 window.addEventListener('hashchange',render);render();
 
