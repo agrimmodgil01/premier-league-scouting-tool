@@ -289,6 +289,7 @@ function renderRegister() {
   rows();
 }
 let idealPosition = 'MF', idealPage = 0;
+let idealAgeLimit = null, idealBudget = null;
 const idealTargets = Object.fromEntries(Object.entries(metrics).map(([pos, names]) => [pos, names.map(() => 50)]));
 
 function idealFit(percentiles, targets) {
@@ -298,7 +299,9 @@ function idealFit(percentiles, targets) {
 
 function renderIdealResults() {
   const targets = idealTargets[idealPosition];
-  const ranked = players.filter(p => p.pos === idealPosition && p.status !== 'u' && p.percentiles && p.weightedMinutes >= minuteFloor)
+  const ranked = players.filter(p => p.pos === idealPosition && p.status !== 'u' && p.percentiles && p.weightedMinutes >= minuteFloor
+      && (idealAgeLimit === null || (Number.isFinite(p.age) && p.age < idealAgeLimit))
+      && (idealBudget === null || (Number.isFinite(p.value) && p.value < idealBudget)))
     .map(p => ({p, fit: idealFit(p.percentiles, targets)}))
     .sort((a, b) => b.fit - a.fit || b.p.weightedMinutes - a.p.weightedMinutes || a.p.name.localeCompare(b.p.name));
   const size = 8;
@@ -307,10 +310,10 @@ function renderIdealResults() {
   $('idealCount').textContent = ranked.length;
   const rows = ranked.slice(start, start + size).map(({p, fit}, i) =>
     '<li class="ideal-match"><span class="rank">' + (start + i + 1) + '</span><div><button class="ideal-name" data-fit-player="' + p.id + '">' +
-    escapeText(p.name) + '</button><span class="sub">' + clubLabel(p.club) + ' · ' + money(p.value) + '</span>' + sampleSummary(p) +
+    escapeText(p.name) + '</button><span class="sub">' + clubLabel(p.club) + ' · Age ' + ageText(p) + ' · ' + money(p.value) + '</span>' + sampleSummary(p) +
     '</div><strong class="ideal-score">' + fit.toFixed(1) + '%</strong></li>').join('');
   $('idealRows').innerHTML = (rows ? '<ol class="ideal-list" start="' + (start + 1) + '">' + rows + '</ol>' :
-    '<p class="empty">No players qualify at this minutes setting. Lower the minimum or choose another position.</p>') + pagination(idealPage, ranked.length, size);
+    '<p class="empty">No players meet these filters. Try a higher age or budget limit, fewer minimum minutes, or another position.</p>') + pagination(idealPage, ranked.length, size);
   $('prev').onclick = () => { idealPage--; renderIdealResults(); };
   $('next').onclick = () => { idealPage++; renderIdealResults(); };
   $('idealRows').querySelectorAll('[data-fit-player]').forEach(button => {
@@ -337,11 +340,24 @@ function renderIdeal() {
     <select class="filter" id="idealPosition" aria-label="Player position">${positions}</select></div>
     <div class="ideal-controls"><p>Set each per-90 attribute to a percentile within this position. 50 is typical.${idealPosition === 'GK' ? ' Set goals conceded low to target keepers who concede fewer.' : ''}</p>
     ${sliders}<button class="small-btn" id="idealReset">Reset to 50</button></div>
-    <div class="scout-filters">${minutesControl()}</div></section>
+    <div class="scout-filters">
+    <label>Age under<input id="idealAgeLimit" type="number" min="1" step="1" inputmode="numeric" placeholder="Any age" value="${idealAgeLimit ?? ''}"></label>
+    <label>Budget under (€m)<input id="idealBudget" type="number" min="0" step="any" inputmode="decimal" placeholder="Any budget" value="${idealBudget ?? ''}"></label>
+    ${minutesControl()}</div></section>
     <section class="panel"><div class="panel-head"><h2 class="section-name">Closest matches <span class="count" id="idealCount"></span></h2></div>
     <p class="ideal-help">Fit starts at 100% and falls by one point per percentile point of average difference. Select a player to compare attributes.</p>
     <div id="idealRows"></div></section></div>`;
   $('idealPosition').onchange = e => { idealPosition = e.target.value; idealPage = 0; renderIdeal(); $('idealPosition').focus(); };
+  function updateLimits() {
+    const age = $('idealAgeLimit'), budget = $('idealBudget');
+    if (!age.reportValidity() || !budget.reportValidity()) return;
+    idealAgeLimit = age.value === '' ? null : age.valueAsNumber;
+    idealBudget = budget.value === '' ? null : budget.valueAsNumber;
+    idealPage = 0;
+    renderIdealResults();
+  }
+  $('idealAgeLimit').oninput = updateLimits;
+  $('idealBudget').oninput = updateLimits;
   content.querySelectorAll('[data-stat]').forEach(input => {
     input.oninput = () => {
       targets[Number(input.dataset.stat)] = Number(input.value);
