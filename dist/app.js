@@ -126,12 +126,14 @@ function playerPanel() {
     '<div class="player"><span class="player-portrait"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"></span><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+clubLabel(p.club)+'<span class="playing-style">'+escapeText(p.style || (p.status==='u' ? 'Unavailable in FPL' : 'Season squad'))+'</span></span></div>'+
     '<div class="facts"><div><small>Age</small><strong>'+ageText(p)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Sample</small>'+sampleSummary(p)+'</div></div></section>';
 }
+function playerAvatar(player) {
+  const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
+    .map(word => word[0]).join('');
+  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
+}
 function chartLegend(other) {
   function entry(player, label) {
-    const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
-      .map(word => word[0]).join('');
-    const avatar = '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
-    return '<div class="series-entry '+label.toLowerCase()+'">'+avatar+'<div>'+escapeText(player.name)+'<small>'+label+'</small></div></div>';
+    return '<div class="series-entry '+label.toLowerCase()+'">'+playerAvatar(player)+'<div>'+escapeText(player.name)+'<small>'+label+'</small></div></div>';
   }
   return '<div class="chart-legend">'+entry(reference,'Reference')+(other ? entry(other,'Comparison') : '')+'</div>';
 }
@@ -223,8 +225,11 @@ function renderSimilarity() {
 }
 const normalized = str => str.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const contains = (p,q) => normalized(p.name+' '+p.alias+' '+p.club).includes(normalized(q.trim()));
-function openDialog(title,html) {
-  $('dialogTitle').textContent=title;$('dialogBody').innerHTML='<div class="modal-content">'+html+'</div>';
+function openDialog(title,html,player) {
+  const heading = $('dialogTitle');
+  heading.textContent = title;
+  if (player) heading.insertAdjacentHTML('afterbegin', playerAvatar(player));
+  $('dialogBody').innerHTML='<div class="modal-content">'+html+'</div>';
   $('dialog').showModal();
 }
 $('close').onclick=()=>$('dialog').close();
@@ -338,7 +343,7 @@ function renderIdealResults() {
       ], p.name + ' compared with your target profile on a 0–100 percentile scale');
       openDialog(p.name, '<p>' + clubLabel(p.club) + ' · ' + fit.toFixed(1) + '% fit</p>' +
         '<figure class="ideal-radar">' + chart + '<figcaption><span>Your target</span><span>' + escapeText(p.name) + '</span></figcaption></figure>' +
-        table(['Attribute', 'Target percentile', 'Player percentile'], comparison));
+        table(['Attribute', 'Target percentile', 'Player percentile'], comparison), p);
     };
   });
 }
