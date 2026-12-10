@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 ASSETS = Path(__file__).resolve().parent / "dist"
-st.set_page_config(page_title="Touchline. · Premier League scouting", layout="wide")
+st.set_page_config(page_title="Touchline. · Premier League scouting", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
@@ -24,6 +24,7 @@ def dashboard():
     snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
     club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
+    page = page.replace('href="touchline-icon.png"', f'href="{data_url(ASSETS / "touchline-icon.png", "image/png")}"')
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     page = page.replace('<script defer src="players.js"></script>', "")
     page = page.replace('<script defer src="clubs.js"></script>', "")

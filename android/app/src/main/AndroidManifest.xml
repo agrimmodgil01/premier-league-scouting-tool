@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <application android:label="Touchline." android:icon="@drawable/touchline"
+    <application android:label="Touchline." android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
         android:theme="@style/TouchlineTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">
