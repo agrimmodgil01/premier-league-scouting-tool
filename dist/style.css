@@ -146,6 +146,13 @@ dialog{width:min(540px,94%);max-height:85vh;padding:0;background:var(--panel);co
 :root[data-theme="manchester-united"]{
   --accent:#ff737c;--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
 }
+.club-signature{display:none}
+[data-theme="manchester-united"] .brand{--brand-lime:var(--accent);color:var(--accent)}
+[data-theme="manchester-united"] .hero .eyebrow{display:none}
+[data-theme="manchester-united"] .club-signature{display:flex;align-items:center;gap:8px;color:#fff4ef;font-size:13px;line-height:1.25}
+.club-signature::before{content:"";width:28px;height:28px;flex:none;background:url(manchester-united-crest.png) center/contain no-repeat}
+.club-signature span{padding-left:8px;border-left:1px solid #ffffff59;color:#e1d3d4;font-size:12px}
+@media(max-width:620px){.club-signature::before{width:24px;height:24px}}
 [data-theme="manchester-united"] .hero{border-color:#604047;background-color:#352027}
 [data-theme="manchester-united"] .hero::before{background:linear-gradient(90deg,#1a1013f7 0%,#281418ec 30%,#27141aaa 52%,#150d1126 88%)}
 [data-theme="manchester-united"] #launch-screen::before{background:linear-gradient(180deg,#1c0b10c9,#160d1191 40%,#1a0d12d9),var(--splash-image) center / cover}
