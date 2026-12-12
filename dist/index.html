@@ -54,22 +54,22 @@
 <header><div class="bar">
   <a class="brand" href="#similarity" aria-label="Touchline. scouting home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
   <nav aria-label="Scouting tools"><a href="#similarity" id="simNav"><span data-icon="radar"></span>Similarity finder</a><a href="#ideal" id="idealNav"><span data-icon="profile"></span>Ideal player</a><a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a><a href="#clubs" id="clubsNav"><span data-icon="pitch"></span>Current squads</a><a href="#table" id="tableNav"><span data-icon="table"></span>League table</a><a href="#register" id="registerNav"><span data-icon="person"></span>Squad register</a></nav>
-  <div class="header-tools">
-    <label class="theme-picker"><span>Theme</span>
-      <select id="themeSelect">
-        <option value="default">Default</option>
-        <optgroup label="Team themes"><option value="manchester-united">Manchester United</option></optgroup>
-      </select>
-    </label>
-    <button class="info" id="methods" aria-label="Methodology"><span data-icon="info"></span><span>Methodology</span></button>
-  </div>
+  <button class="info" id="methods" aria-label="Methodology"><span data-icon="info"></span><span>Methodology</span></button>
 </div></header>
 <main>
   <section class="hero"><div class="hero-content">
     <div class="eyebrow"><b></b> Premier League scouting</div>
     <div class="club-signature"><strong>Manchester United</strong><span>Old Trafford</span></div>
     <h1 id="heading"></h1><p id="subtitle"></p></div>
-    <div class="season"><span data-icon="calendar"></span>2026/27 season</div>
+    <div class="banner-tools">
+      <div class="season"><span data-icon="calendar"></span>2026/27 season</div>
+      <label class="theme-picker"><span>Theme</span>
+        <select id="themeSelect">
+          <option value="default">Default</option>
+          <optgroup label="Team themes"><option value="manchester-united">Manchester United</option></optgroup>
+        </select>
+      </label>
+    </div>
   </section>
   <div id="content"></div>
   <footer><span>Touchline. <b>/</b> Premier League</span><span id="coverage"></span></footer>

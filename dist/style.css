@@ -138,11 +138,18 @@ dialog{width:min(540px,94%);max-height:85vh;padding:0;background:var(--panel);co
 .ideal-radar figcaption span::before{content:"";width:21px;border-top:2px dashed var(--accent)}
 .ideal-radar figcaption span+span::before{border-top:2px solid var(--lilac)}
 .brand:hover{color:var(--brand-lime)}
-.header-tools{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none}
 .bar{column-gap:clamp(12px,2vw,28px)}
-.theme-picker{display:grid;grid-template-columns:1fr;align-content:center;gap:1px;min-height:43px}
-.theme-picker>span{color:var(--soft);font-size:10px;line-height:1.1}
-.theme-picker select{font-size:13px;font-weight:bold;color:var(--white);background:#212629;border:1px solid var(--line);border-radius:5px;padding:3px 5px}
+.hero{display:grid;align-content:space-between;align-items:stretch;--banner-inset:clamp(16px,2.4vw,32px)}
+.hero-content{padding:22px var(--banner-inset) 16px}
+.banner-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 var(--banner-inset);background:#0f1214bd;border-top:1px solid #ffffff24}
+.banner-tools .season{position:static;padding:0;border:0;background:transparent;font-size:12px;color:#d6d9d8}
+.banner-tools .season .ico{width:14px;height:14px}
+.theme-picker{display:inline-flex;align-items:center;gap:7px;position:relative;min-height:44px;padding:0 6px;cursor:pointer;font-size:13px;font-weight:bold;color:var(--white)}
+.theme-picker::before{content:"";width:8px;height:8px;background:var(--accent);border-radius:50%}
+.theme-picker::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
+.theme-picker select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.theme-picker:hover{color:var(--accent)}
+.theme-picker:focus-within{outline:2px solid var(--accent);outline-offset:-3px;border-radius:5px}
 :root[data-theme="manchester-united"]{
   --accent:#ff737c;--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
 }
@@ -157,10 +164,9 @@ dialog{width:min(540px,94%);max-height:85vh;padding:0;background:var(--panel);co
 [data-theme="manchester-united"] .hero::before{background:linear-gradient(90deg,#1a1013f7 0%,#281418ec 30%,#27141aaa 52%,#150d1126 88%)}
 [data-theme="manchester-united"] #launch-screen::before{background:linear-gradient(180deg,#1c0b10c9,#160d1191 40%,#1a0d12d9),var(--splash-image) center / cover}
 [data-theme="manchester-united"] .launch-caption::before,[data-theme="manchester-united"] .launch-caption::after{background:var(--accent)}
-[data-theme="manchester-united"] .season{background:#211419e6;border-color:#79575e}
 [data-theme="manchester-united"] .player{background:radial-gradient(ellipse at 85% 60%,#563038,#2b2024 45%,#1b2022 80%)}
 [data-theme="manchester-united"] .position{background:#45252d;border-color:#884551;color:#ffb8be}
 [data-theme="manchester-united"] .selected,[data-theme="manchester-united"] .league-table tbody tr:first-child{background:#302226}
 [data-theme="manchester-united"] .selected .row-btn{border-color:#8c4e59}
-@media(max-width:620px){.header-tools{order:1;gap:10px}.header-tools .info span:last-child{display:none}.bar{column-gap:4px}}
+@media(max-width:620px){.bar{column-gap:4px}}
 @media(max-width:720px){.ideal-layout{grid-template-columns:minmax(0,1fr);gap:12px}.ideal-match,.ideal-controls,.ideal-help{padding-left:14px;padding-right:14px}}
