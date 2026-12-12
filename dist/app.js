@@ -23,9 +23,29 @@ const icon = key => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="cu
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const themeSelect = $('themeSelect');
 themeSelect.value = document.documentElement.dataset.theme || 'default';
+const appIcon = $('appIcon');
+const defaultIcon = appIcon.href;
+const inDashboardFrame = location.href.startsWith('about:srcdoc') && window.parent !== window;
+if (inDashboardFrame) {
+  window.addEventListener('message', event => {
+    if (event.source === window.parent && event.data === 'touchline-read-theme') syncThemeIcon();
+  });
+}
+function syncThemeIcon() {
+  const theme = themeSelect.value;
+  appIcon.href = theme === 'manchester-united' ? appIcon.dataset.united : defaultIcon;
+  if (inDashboardFrame) {
+    window.parent.postMessage({type:'touchline-theme', theme}, '*');
+  }
+  if (location.origin === 'https://appassets.androidplatform.net') {
+    location.href = 'touchline-icon://launcher/' + theme;
+  }
+}
+syncThemeIcon();
 themeSelect.onchange = () => {
   document.documentElement.dataset.theme = themeSelect.value;
   try { localStorage.setItem('touchline-theme', themeSelect.value); } catch { /* Keep this session's selection. */ }
+  syncThemeIcon();
 };
 
 let {players, registry, published, stability} = bundledSnapshot;

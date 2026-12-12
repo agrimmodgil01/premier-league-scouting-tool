@@ -3,11 +3,22 @@
     <application android:label="Touchline." android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
         android:theme="@style/TouchlineTheme"
         android:usesCleartextTraffic="false">
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity android:name=".ScoutingActivity" android:exported="false"/>
+        <!-- Keep the original launcher component name for upgrades. -->
+        <activity-alias android:name=".MainActivity" android:targetActivity=".ScoutingActivity"
+            android:exported="true" android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias android:name=".UnitedLauncher" android:targetActivity=".ScoutingActivity"
+            android:exported="true" android:enabled="false" android:icon="@mipmap/touchline_united"
+            android:roundIcon="@mipmap/touchline_united">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 </manifest>

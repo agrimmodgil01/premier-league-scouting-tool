@@ -2,7 +2,9 @@ package com.agrimmodgil.touchline;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -16,8 +18,9 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.WebViewAssetLoader;
+import java.util.Arrays;
 
-public class MainActivity extends Activity {
+public class ScoutingActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private WebView dashboard;
 
@@ -50,12 +53,22 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
+                if ("touchline-icon".equals(url.getScheme())) {
+                    String page = view.getUrl();
+                    if (request.isForMainFrame() && page != null &&
+                            HOME.equals(Uri.parse(page).buildUpon().fragment(null).build().toString()) &&
+                            "launcher".equals(url.getHost())) {
+                        if ("/manchester-united".equals(url.getPath())) setLauncherIcon(true);
+                        else if ("/default".equals(url.getPath())) setLauncherIcon(false);
+                    }
+                    return true;
+                }
                 if (HOME.equals(url.buildUpon().fragment(null).build().toString())) return false;
                 if (request.isForMainFrame() && request.hasGesture() && "https".equals(url.getScheme())) {
                     try {
                         startActivity(new Intent(Intent.ACTION_VIEW, url));
                     } catch (ActivityNotFoundException ignored) {
-                        Toast.makeText(MainActivity.this, "No browser available", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(ScoutingActivity.this, "No browser available", Toast.LENGTH_SHORT).show();
                     }
                 }
                 return true;
@@ -72,6 +85,29 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         dashboard.saveState(state);
+    }
+
+    private void setLauncherIcon(boolean united) {
+        PackageManager manager = getPackageManager();
+        ComponentName original = new ComponentName(this, getPackageName() + ".MainActivity");
+        ComponentName red = new ComponentName(this, getPackageName() + ".UnitedLauncher");
+        ComponentName active = united ? red : original;
+        ComponentName inactive = united ? original : red;
+        int enable = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        int disable = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+        int flags = PackageManager.DONT_KILL_APP;
+        int activeState = manager.getComponentEnabledSetting(active);
+        int inactiveState = manager.getComponentEnabledSetting(inactive);
+        if ((activeState == enable || (!united && activeState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT))
+                && (inactiveState == disable || (!united && inactiveState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT))) return;
+        if (Build.VERSION.SDK_INT >= 33) {
+            manager.setComponentEnabledSettings(Arrays.asList(
+                    new PackageManager.ComponentEnabledSetting(active, enable, flags),
+                    new PackageManager.ComponentEnabledSetting(inactive, disable, flags)));
+        } else {
+            manager.setComponentEnabledSetting(active, enable, flags);
+            manager.setComponentEnabledSetting(inactive, disable, flags);
+        }
     }
 
     @Override
