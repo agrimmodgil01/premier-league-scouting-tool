@@ -4,13 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101315"><meta name="description" content="Compare Premier League playing styles and estimate player market values.">
   <title>Touchline. · Premier League scouting</title>
-  <script>
-    try {
-      if (localStorage.getItem('touchline-theme') === 'manchester-united') {
-        document.documentElement.dataset.theme = 'manchester-united';
-      }
-    } catch { /* The selector also works when browser storage is unavailable. */ }
-  </script>
+  <script src="themes.js"></script>
+  <script src="theme-appearance.js"></script>
   <link id="appIcon" rel="icon" href="touchline-icon.png" data-united="touchline-united.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="players.js"></script><script defer src="clubs.js"></script><script defer src="app.js"></script>
@@ -59,14 +54,14 @@
 <main>
   <section class="hero"><div class="hero-content">
     <div class="eyebrow"><b></b> Premier League scouting</div>
-    <div class="club-signature"><strong>Manchester United</strong><span>Old Trafford</span></div>
+    <div class="club-signature"><strong></strong><span></span></div>
     <h1 id="heading"></h1><p id="subtitle"></p></div>
     <div class="banner-tools">
       <div class="season"><span data-icon="calendar"></span>2026/27 season</div>
       <label class="theme-picker"><span>Theme</span>
         <select id="themeSelect">
           <option value="default">Default</option>
-          <optgroup label="Team themes"><option value="manchester-united">Manchester United</option></optgroup>
+          <optgroup label="Team themes"></optgroup>
         </select>
       </label>
     </div>

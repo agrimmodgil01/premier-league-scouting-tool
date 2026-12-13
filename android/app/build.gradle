@@ -2,6 +2,39 @@ plugins {
     id 'com.android.application' version '9.2.1'
 }
 
+def generatedThemes = layout.buildDirectory.dir('generated/touchlineThemes')
+def launcherTemplate = file('src/main/AndroidManifest.xml')
+def teamCatalog = file('../../dist/themes.js')
+def generateClubLaunchers = tasks.register('generateClubLaunchers') {
+    inputs.files(teamCatalog, launcherTemplate, file('src/main/res/drawable/united_mark.xml'),
+        file('src/main/res/mipmap-anydpi-v26/touchline_united.xml'),
+        file('src/main/res/mipmap-anydpi-v33/touchline_united.xml'))
+    outputs.dir(generatedThemes)
+    doLast {
+        def root = generatedThemes.get().asFile
+        def json = teamCatalog.getText('UTF-8').trim().substring('const teamThemes = '.length()).dropRight(1)
+        def clubs = new groovy.json.JsonSlurper().parseText(json)
+        def aliases = []
+        clubs.findAll { it.code != 1 }.each { club ->
+            def icon = "club_${club.code}"
+            def mark = new File(root, "res/drawable/${icon}_mark.xml")
+            mark.parentFile.mkdirs()
+            mark.text = file('src/main/res/drawable/united_mark.xml').text.replace('#FF737C', club.accent)
+            ['v26','v33'].each { version ->
+                def directory = "mipmap-anydpi-${version}"
+                def resource = new File(root, "res/${directory}/${icon}.xml")
+                resource.parentFile.mkdirs()
+                resource.text = file("src/main/res/${directory}/touchline_united.xml").text.replace('drawable/united_mark', "drawable/${icon}_mark")
+            }
+            aliases << """<activity-alias android:name=".Club${club.code}Launcher" android:targetActivity=".ScoutingActivity"
+                android:exported="true" android:enabled="false" android:icon="@mipmap/${icon}" android:roundIcon="@mipmap/${icon}">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            </activity-alias>"""
+        }
+        new File(root, 'AndroidManifest.xml').text = launcherTemplate.text.replace('<!-- Additional club launchers -->', aliases.join('\n'))
+    }
+}
+
 android {
     namespace 'com.agrimmodgil.touchline'
     compileSdk {
@@ -11,11 +44,15 @@ android {
         applicationId 'com.agrimmodgil.touchline'
         minSdk 26
         targetSdk 36
-        versionCode 23
-        versionName '1.9.3'
+        versionCode 24
+        versionName '1.10.0'
     }
-    sourceSets.main.assets.srcDirs = ['../../dist']
+    sourceSets.main.assets.srcDirs = ['../../dist', '../../static']
+    sourceSets.main.res.srcDir(generatedThemes.get().dir('res').asFile)
+    sourceSets.main.manifest.srcFile(generatedThemes.get().file('AndroidManifest.xml').asFile)
 }
+
+tasks.named('preBuild').configure { dependsOn(generateClubLaunchers) }
 
 dependencies {
     implementation 'androidx.webkit:webkit:1.15.0'

@@ -151,22 +151,23 @@ dialog{width:min(540px,94%);max-height:85vh;padding:0;background:var(--panel);co
 .theme-picker:hover{color:var(--accent)}
 .theme-picker:focus-within{outline:2px solid var(--accent);outline-offset:-3px;border-radius:5px}
 :root[data-theme="manchester-united"]{
-  --accent:#ff737c;--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
+  --crest-image:url(manchester-united-crest.png);--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
 }
 .club-signature{display:none}
-[data-theme="manchester-united"] .brand{--brand-lime:var(--accent);color:var(--accent)}
-[data-theme="manchester-united"] .hero .eyebrow{display:none}
-[data-theme="manchester-united"] .club-signature{display:flex;align-items:center;gap:8px;color:#fff4ef;font-size:13px;line-height:1.25}
-.club-signature::before{content:"";width:28px;height:28px;flex:none;background:url(manchester-united-crest.png) center/contain no-repeat}
+[data-club-theme] .brand{--brand-lime:var(--accent);color:var(--accent)}
+[data-club-theme] .club-signature span{border-left:2px solid var(--club-secondary)}
+[data-club-theme] .hero .eyebrow{display:none}
+[data-club-theme] .club-signature{display:flex;align-items:center;gap:8px;color:#fff4ef;font-size:13px;line-height:1.25}
+.club-signature::before{content:"";width:28px;height:28px;flex:none;background:var(--crest-image) center/contain no-repeat}
 .club-signature span{padding-left:8px;border-left:1px solid #ffffff59;color:#e1d3d4;font-size:12px}
 @media(max-width:620px){.club-signature::before{width:24px;height:24px}}
-[data-theme="manchester-united"] .hero{border-color:#604047;background-color:#352027}
-[data-theme="manchester-united"] .hero::before{background:linear-gradient(90deg,#1a1013f7 0%,#281418ec 30%,#27141aaa 52%,#150d1126 88%)}
-[data-theme="manchester-united"] #launch-screen::before{background:linear-gradient(180deg,#1c0b10c9,#160d1191 40%,#1a0d12d9),var(--splash-image) center / cover}
-[data-theme="manchester-united"] .launch-caption::before,[data-theme="manchester-united"] .launch-caption::after{background:var(--accent)}
-[data-theme="manchester-united"] .player{background:radial-gradient(ellipse at 85% 60%,#563038,#2b2024 45%,#1b2022 80%)}
-[data-theme="manchester-united"] .position{background:#45252d;border-color:#884551;color:#ffb8be}
-[data-theme="manchester-united"] .selected,[data-theme="manchester-united"] .league-table tbody tr:first-child{background:#302226}
-[data-theme="manchester-united"] .selected .row-btn{border-color:#8c4e59}
+[data-club-theme] .hero{border-color:color-mix(in srgb,var(--accent) 32%,#26292d);background-color:color-mix(in srgb,var(--club-secondary) 18%,#17191b)}
+[data-club-theme] .hero::before{background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 8%,#111215) 0%,#18191be8 30%,#15171a99 58%,transparent 92%)}
+[data-club-theme] #launch-screen::before{background:linear-gradient(180deg,#0e1216d1,#12151a91 40%,#0d1016d9),var(--splash-image) center / cover}
+[data-club-theme] .launch-caption::before,[data-club-theme] .launch-caption::after{background:var(--accent)}
+[data-club-theme] .player{background:radial-gradient(ellipse at 85% 60%,color-mix(in srgb,var(--club-secondary) 38%,#25282b),color-mix(in srgb,var(--accent) 8%,#1c2023) 45%,#1b2022 80%)}
+[data-club-theme] .position{background:color-mix(in srgb,var(--accent) 15%,#202125);border-color:color-mix(in srgb,var(--accent) 45%,#34363b);color:var(--accent)}
+[data-club-theme] .selected,[data-club-theme] .league-table tbody tr:first-child{background:color-mix(in srgb,var(--accent) 10%,#1b1f23)}
+[data-club-theme] .selected .row-btn{border-color:color-mix(in srgb,var(--accent) 45%,#33363b)}
 @media(max-width:620px){.bar{column-gap:4px}}
 @media(max-width:720px){.ideal-layout{grid-template-columns:minmax(0,1fr);gap:12px}.ideal-match,.ideal-controls,.ideal-help{padding-left:14px;padding-right:14px}}

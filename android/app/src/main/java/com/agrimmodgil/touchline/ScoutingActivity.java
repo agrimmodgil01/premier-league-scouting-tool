@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.ActivityInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -18,7 +19,8 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.WebViewAssetLoader;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 
 public class ScoutingActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
@@ -58,8 +60,7 @@ public class ScoutingActivity extends Activity {
                     if (request.isForMainFrame() && page != null &&
                             HOME.equals(Uri.parse(page).buildUpon().fragment(null).build().toString()) &&
                             "launcher".equals(url.getHost())) {
-                        if ("/manchester-united".equals(url.getPath())) setLauncherIcon(true);
-                        else if ("/default".equals(url.getPath())) setLauncherIcon(false);
+                        setLauncherIcon(url.getLastPathSegment());
                     }
                     return true;
                 }
@@ -87,26 +88,42 @@ public class ScoutingActivity extends Activity {
         dashboard.saveState(state);
     }
 
-    private void setLauncherIcon(boolean united) {
+    private void setLauncherIcon(String theme) {
         PackageManager manager = getPackageManager();
-        ComponentName original = new ComponentName(this, getPackageName() + ".MainActivity");
-        ComponentName red = new ComponentName(this, getPackageName() + ".UnitedLauncher");
-        ComponentName active = united ? red : original;
-        ComponentName inactive = united ? original : red;
+        String alias;
+        if ("default".equals(theme)) alias = ".MainActivity";
+        else if ("1".equals(theme) || "manchester-united".equals(theme)) alias = ".UnitedLauncher";
+        else if (theme != null && theme.matches("[0-9]+")) alias = ".Club" + theme + "Launcher";
+        else return;
+        ComponentName active = new ComponentName(this, getPackageName() + alias);
+        List<ComponentName> disableList = new ArrayList<>();
+        boolean found = false, needsEnable = false;
+        try {
+            for (ActivityInfo info : manager.getPackageInfo(getPackageName(),
+                    PackageManager.GET_ACTIVITIES | PackageManager.MATCH_DISABLED_COMPONENTS).activities) {
+                if (!ScoutingActivity.class.getName().equals(info.targetActivity)) continue;
+                ComponentName component = new ComponentName(this, info.name);
+                int state = manager.getComponentEnabledSetting(component);
+                boolean enabled = state == PackageManager.COMPONENT_ENABLED_STATE_ENABLED ||
+                        (state == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && info.enabled);
+                if (component.equals(active)) {
+                    found = true;
+                    needsEnable = !enabled;
+                } else if (enabled) disableList.add(component);
+            }
+        } catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
+        if (!found || (!needsEnable && disableList.isEmpty())) return;
         int enable = PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
         int disable = PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
         int flags = PackageManager.DONT_KILL_APP;
-        int activeState = manager.getComponentEnabledSetting(active);
-        int inactiveState = manager.getComponentEnabledSetting(inactive);
-        if ((activeState == enable || (!united && activeState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT))
-                && (inactiveState == disable || (!united && inactiveState == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT))) return;
         if (Build.VERSION.SDK_INT >= 33) {
-            manager.setComponentEnabledSettings(Arrays.asList(
-                    new PackageManager.ComponentEnabledSetting(active, enable, flags),
-                    new PackageManager.ComponentEnabledSetting(inactive, disable, flags)));
+            List<PackageManager.ComponentEnabledSetting> changes = new ArrayList<>();
+            if (needsEnable) changes.add(new PackageManager.ComponentEnabledSetting(active, enable, flags));
+            for (ComponentName component : disableList) changes.add(new PackageManager.ComponentEnabledSetting(component, disable, flags));
+            manager.setComponentEnabledSettings(changes);
         } else {
-            manager.setComponentEnabledSetting(active, enable, flags);
-            manager.setComponentEnabledSetting(inactive, disable, flags);
+            if (needsEnable) manager.setComponentEnabledSetting(active, enable, flags);
+            for (ComponentName component : disableList) manager.setComponentEnabledSetting(component, disable, flags);
         }
     }
 

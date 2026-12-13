@@ -22,6 +22,7 @@ const paths = {
 const icon = key => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const themeSelect = $('themeSelect');
+themeSelect.querySelector('optgroup').append(...teamThemes.map(club => new Option(club.name, club.id)));
 themeSelect.value = document.documentElement.dataset.theme || 'default';
 const appIcon = $('appIcon');
 const defaultIcon = appIcon.href;
@@ -33,17 +34,20 @@ if (inDashboardFrame) {
 }
 function syncThemeIcon() {
   const theme = themeSelect.value;
-  appIcon.href = theme === 'manchester-united' ? appIcon.dataset.united : defaultIcon;
+  const club = themesById.get(theme);
+  document.querySelector('.club-signature strong').textContent = club?.name || '';
+  document.querySelector('.club-signature span').textContent = club?.ground || '';
+  appIcon.href = club ? (club.code === 1 ? appIcon.dataset.united : themeAssetBase + 'team-assets/' + club.code + '.svg') : defaultIcon;
   if (inDashboardFrame) {
     window.parent.postMessage({type:'touchline-theme', theme}, '*');
   }
   if (location.origin === 'https://appassets.androidplatform.net') {
-    location.href = 'touchline-icon://launcher/' + theme;
+    location.href = 'touchline-icon://launcher/' + (club ? club.code : 'default');
   }
 }
 syncThemeIcon();
 themeSelect.onchange = () => {
-  document.documentElement.dataset.theme = themeSelect.value;
+  applyClubTheme(themeSelect.value);
   try { localStorage.setItem('touchline-theme', themeSelect.value); } catch { /* Keep this session's selection. */ }
   syncThemeIcon();
 };
@@ -305,7 +309,9 @@ $('methods').onclick=()=>{
   '<h3>Roles and contracts</h3><p>Three k-means clusters per position are named from their characteristic actions. Market values and contracts come from dated Transfermarkt records linked by player and club in <a href="https://github.com/oladeeayo/pl-catalogue">pl-catalogue</a>. Values also use the <a href="https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11">November Transfermarkt export</a>. Details show the value date or observation date. The <a href="https://www.premierleague.com/en/news/4706139">official squad register</a> includes senior, under-21 and scholar registrations. Unavailable values and dates are excluded from filters that require them.</p>'+
   '<h3>Market value estimates</h3><p>Each position has a ridge regression on log market value using age, age squared, log minutes and per-90 performance. Each estimate is fitted with the player held out. The median absolute percentage error across the season is '+(median==null?'unavailable':Math.round(median*100)+'%')+'.</p>'+
   '<h3>Reading the flags</h3><p>A model estimate at least 20% above the market value flags a player as undervalued. An estimate at least 20% below flags them as overvalued. Contracts, injuries and negotiating conditions can affect an actual transfer fee.</p>'+
-  '<h3>Old Trafford photography</h3><p><a href="https://commons.wikimedia.org/wiki/File:Oldtrafford_1.jpg">Stadium panorama</a> by Pure-football (<a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>). <a href="https://commons.wikimedia.org/wiki/File:Old_Trafford_inside_20060726_1.jpg">Stadium interior</a> by André Zahn (<a href="https://creativecommons.org/licenses/by-sa/2.0/de/">CC BY-SA 2.0 DE</a>). Both photos are displayed with a crop and shading.</p>');
+  '<details><summary>Stadium photography credits</summary><p>Photos are resized, cropped and shaded for display. Each image retains its linked license.</p><ul>' +
+  teamThemes.filter(club => club.credit).map(({ground,credit}) => '<li><a href="'+escapeText(credit.source)+'">'+escapeText(ground)+'</a> · '+escapeText(credit.author)+' · <a href="'+escapeText(credit.licenseUrl)+'">'+escapeText(credit.license)+'</a></li>').join('') +
+  '<li><a href="https://commons.wikimedia.org/wiki/File:Oldtrafford_1.jpg">Old Trafford panorama</a> · Pure-football · <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a></li><li><a href="https://commons.wikimedia.org/wiki/File:Old_Trafford_inside_20060726_1.jpg">Old Trafford interior</a> · André Zahn · <a href="https://creativecommons.org/licenses/by-sa/2.0/de/">CC BY-SA 2.0 DE</a></li></ul></details>');
 };
 let registerQuery = '', registerClub = 'All clubs', registerGroup = 'All registrations', registerPage = 0;
 function renderRegister() {

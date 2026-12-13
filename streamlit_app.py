@@ -1,10 +1,13 @@
 """Serve the original Touchline interface with the current season's fitted models."""
 import base64
+import json
 from pathlib import Path
 
 import streamlit as st
 
 ASSETS = Path(__file__).resolve().parent / "dist"
+THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
+THEMES = {club["id"]: club for club in json.loads(THEME_SCRIPT.strip().removeprefix("const teamThemes = ").removesuffix(";"))}
 st.set_page_config(page_title="Touchline. · Premier League scouting", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
 
 
@@ -15,6 +18,9 @@ def data_url(path: Path, mime_type: str) -> str:
 
 def dashboard():
     page = (ASSETS / "index.html").read_text(encoding="utf-8")
+    page = page.replace('<script src="themes.js"></script>', f"<script>{THEME_SCRIPT}</script>")
+    appearance = (ASSETS / "theme-appearance.js").read_text(encoding="utf-8")
+    page = page.replace('<script src="theme-appearance.js"></script>', f"<script>{appearance}</script>")
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
     script = (ASSETS / "app.js").read_text(encoding="utf-8")
     for filename, mime in [("display.ttf", "font/ttf"), ("sans.ttf", "font/ttf"),
@@ -48,7 +54,7 @@ export default function({data, setStateValue}) {
     const receive = event => {
         if (event.source !== dashboardWindow() || event.data?.type !== 'touchline-theme') return;
         const theme = event.data.theme;
-        if (['default', 'manchester-united'].includes(theme) && theme !== data) setStateValue('theme', theme);
+        if (data.choices.includes(theme) && theme !== data.current) setStateValue('theme', theme);
     };
     window.addEventListener('message', receive);
     dashboardWindow()?.postMessage('touchline-read-theme', '*');
@@ -60,9 +66,14 @@ export default function({data, setStateValue}) {
 @st.fragment
 def browser_icon():
     current = st.session_state.get("icon_listener", {}).get("theme", "default")
-    theme_listener(key="icon_listener", data=current, default={"theme": "default"}, on_theme_change=lambda: None)
-    filename = "touchline-united.svg" if current == "manchester-united" else "touchline-icon.png"
-    st.set_page_config(page_icon=str(ASSETS / filename))
+    theme_listener(key="icon_listener", data={"current": current, "choices": ["default", *THEMES]},
+                   default={"theme": "default"}, on_theme_change=lambda: None)
+    club = THEMES.get(current)
+    icon = ASSETS / "touchline-icon.png"
+    if club:
+        icon = (ASSETS / "touchline-united.svg" if club["code"] == 1 else
+                ASSETS.parent / "static" / "team-assets" / f"{club['code']}.svg")
+    st.set_page_config(page_icon=str(icon))
 
 
 st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
