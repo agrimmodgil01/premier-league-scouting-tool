@@ -132,7 +132,8 @@ def load_players(source_path=BASE / "season.csv"):
                                 contract=row["contract_end"] or None, marketDate=row["market_asof"] or None,
                                 kit=row["kit_code"], fotmob=row["fotmob_id"] or None, clubCode=int(row["club_code"]),
                                 stats=stats, percentiles=None, estimate=None, style=None, status=row["status"],
-                                news=row["news"], asof=row["asof"], gw=int(row["gw"]),
+                                news=row["news"], asof=row["asof"], gw=int(row["gw"]), clubMatches=int(row["club_matches"]),
+                                reportMinutes=float(row["report_minutes"]),
                                 starts=int(row["starts"]), goals=int(row["goals_scored"]), assists=int(row["assists"])))
     build_profiles(players, json.loads((BASE / "profile_history.json").read_text(encoding="utf-8")))
     return players

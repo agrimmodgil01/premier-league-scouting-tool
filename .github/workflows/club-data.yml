@@ -20,7 +20,7 @@ jobs:
   update:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +48,32 @@ jobs:
             git commit -m 'Refresh Premier League club squads and team news'
             git push origin HEAD:main
           fi
+      - name: Rebuild the model when full-time results outpace the player snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          pending=$(python - <<'PY'
+          import json
+          from pathlib import Path
+          feed = json.loads(Path("dist/clubs-v1.json").read_text())
+          players = json.loads(Path("dist/season-v1.json").read_text())["players"]
+          played = {p["clubCode"]: p["clubMatches"] for p in players}
+          pending = any(r["played"] > played[r["code"]] for r in feed["standings"]["rows"])
+          print("yes" if pending else "no")
+          PY
+          )
+          if [ "$pending" != yes ]; then exit 0; fi
+          python refresh_data.py --scheduled
+          if git diff --quiet -- season.csv registrations.json; then exit 0; fi
+          python -m pip install scikit-learn==1.9.1
+          python -m unittest -v test_scouting
+          python build_data.py
+          node --check dist/players.js
+          git add -- season.csv registrations.json dist/players.js dist/season-v1.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Update scouting profiles after completed Premier League fixtures'
+          git push origin HEAD:main
       - name: Flag incomplete refresh
         if: steps.refresh.outcome == 'failure'
         run: exit 1

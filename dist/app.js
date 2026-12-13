@@ -53,6 +53,10 @@ themeSelect.onchange = () => {
 };
 
 let {players, registry, published, stability} = bundledSnapshot;
+let modelPlayers = players;
+let modelMatches = players.reduce((n,p)=>n+p.starts,0)/22;
+let latestMatches = modelMatches;
+let livePlayers = new Map();
 function setFlags() {
   for (const player of players) {
     if (player.value == null || player.estimate == null) {
@@ -72,7 +76,11 @@ function similarity(a,b) {
 let reference = players.find(p => p.name === 'Declan Rice' && p.percentiles) || players.find(p => p.percentiles) || players[0];
 let snapshotDate = players[0].asof;
 function updateCoverage() {
-$('coverage').textContent = '2026/27 · '+players.length+' roster entries · Match data through '+snapshotDate;
+  const newest = [...livePlayers.values()].map(p=>p.liveDate).sort().pop();
+  const pending = latestMatches>modelMatches;
+  $('coverage').textContent = '2026/27 · '+players.length+' roster entries · '+
+    (pending ? (newest?'Latest player totals · '+newest:'Player totals pending')+' · Models updating' :
+      'Match data through '+snapshotDate)+' · '+modelMatches+' matches in model';
 }
 updateCoverage();
 const ageText = p => p.age == null ? '—' : Math.floor(p.age);
@@ -256,11 +264,12 @@ function renderSimilarity() {
 const normalized = str => str.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const contains = (p,q) => normalized(p.name+' '+p.alias+' '+p.club).includes(normalized(q.trim()));
 function openDialog(title,html,player) {
+  delete $('dialog').dataset.playerId;
   const heading = $('dialogTitle');
   heading.textContent = title;
   if (player) heading.insertAdjacentHTML('afterbegin', playerAvatar(player));
   $('dialogBody').innerHTML='<div class="modal-content">'+html+'</div>';
-  $('dialog').showModal();
+  if (!$('dialog').open) $('dialog').showModal();
 }
 $('close').onclick=()=>$('dialog').close();
 $('dialog').onclick=e=>{if(e.target===$('dialog')){const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)e.target.close();}};
@@ -286,7 +295,10 @@ function renderValueTable(){
 function showPlayerDetails(id){
     const p=players.find(x=>x.id===id);
     const cells=[['FPL status',({a:'Available',u:'Unavailable',i:'Injured',s:'Suspended',d:'Doubtful'})[p.status]||'Unknown'],['Style profile',p.style||'Unrated'],['Starts',p.starts],['Goals',p.goals],['FPL assists',p.assists],['Value date / snapshot',p.marketDate||'Unknown'],['Contract expiry',p.contract||'Unknown'],['Market value',money(p.value)],['Model estimate',money(p.estimate)],['Model flag',p.flag],['Minutes this season',formatMinutes(p.minutes)],['Comparable 2025/26 minutes',formatMinutes(p.previousMinutes)],['Weighted minutes',formatMinutes(p.weightedMinutes)],['Sample',p.confidence],...metrics[p.pos].map((k,i)=>[k+' · current / adjusted',rateText(p.stats[i])+' / '+rateText(p.profileRates?.[i])])];
-    openDialog(p.name,'<p>'+clubLabel(p.club)+' · '+role[p.pos]+' · Age '+ageText(p)+'</p>'+(p.news?'<p>'+escapeText(p.news)+'</p>':'')+'<div class="metric-grid">'+cells.map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>');
+    const timing = p.liveDate ? '<p class="source-line">Full-time totals · '+clubDate(p.liveDate)+' · '+
+      (p.advanced?'Adjusted rates':'Advanced actions and adjusted rates')+' through '+clubDate(snapshotDate)+'</p>' : '';
+    openDialog(p.name,'<p>'+clubLabel(p.club)+' · '+role[p.pos]+' · Age '+ageText(p)+'</p>'+timing+(p.news?'<p>'+escapeText(p.news)+'</p>':'')+'<div class="metric-grid">'+cells.map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>');
+    $('dialog').dataset.playerId=p.id;
 }
 function renderValuation(){
   const cohort=fullRoster?players:players.filter(p=>p.percentiles && p.weightedMinutes>=minuteFloor);
@@ -427,7 +439,6 @@ function renderIdeal() {
 
 function render(){
   const view = embedded ? embeddedView : location.hash;
-  if (view !== '#clubs') checkResults();
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';
   $('heading').textContent=clubs?'Current squads':register?'Squad register':value?'Transfer value estimator':'Player similarity finder';
   $('subtitle').textContent=clubs?'Explore each club’s recent starting lineups, squad and injury news.':register?'Senior players, under-21s and scholars on the published summer registration lists.':value?'Search the full season roster and compare recorded market values with available estimates.':'Find players with a similar playing style at a lower market value.';
@@ -439,7 +450,7 @@ function render(){
   }
   if (league) {
     $('heading').textContent='Premier League table';
-    $('subtitle').textContent='Official standings from completed matches in the 2026/27 season.';
+    $('subtitle').textContent='Standings from completed matches in the 2026/27 season.';
   }
   $('tableNav').setAttribute('aria-current',league?'page':'false');
   $('idealNav').setAttribute('aria-current',ideal?'page':'false');
@@ -455,6 +466,49 @@ const feedUrl = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-
 const cacheKey = 'touchline-season-2026-27-v1';
 const android = location.hostname === 'appassets.androidplatform.net';
 
+function displayPlayers() {
+  players = livePlayers.size ? modelPlayers.map(p=>livePlayers.has(p.id)?{...p,...livePlayers.get(p.id)}:p) : modelPlayers;
+  reference = players.find(p=>p.id===reference.id) || players.find(p=>p.percentiles) || players[0];
+  setFlags();
+  updateCoverage();
+  const view = embedded ? embeddedView : location.hash;
+  if (!['#clubs','#table'].includes(view)) {
+    const focused = document.activeElement;
+    const cursor = focused?.selectionStart;
+    render();
+    const input = focused?.id && $(focused.id);
+    if (input && input!==focused) {
+      input.focus({preventScroll:true});
+      if (cursor!=null && input.setSelectionRange) input.setSelectionRange(cursor,cursor);
+    }
+  }
+  const dialog = $('dialog');
+  if (dialog.open && players.some(p=>p.id===dialog.dataset.playerId)) showPlayerDetails(dialog.dataset.playerId);
+}
+
+function refreshTotals(finals, roster, week, fetchReports=true) {
+  if (finals.length < modelMatches || finals.length < latestMatches) return;
+  latestMatches = finals.length;
+  if (latestMatches === modelMatches) return;
+  const updates = playerUpdates(modelPlayers,finals,clubFeed.fplTeams,roster,week);
+  let changed = false;
+  for (const [id,values] of updates) {
+    if (JSON.stringify(livePlayers.get(id))===JSON.stringify(values)) continue;
+    livePlayers.set(id,values);
+    changed = true;
+  }
+  if (changed) displayPlayers();
+  else updateCoverage();
+  checkSeason();
+  if (fetchReports) {
+    const before = matchReports.size, version = published;
+    loadReports(finals,clubFeed.fplTeams,modelPlayers).then(()=>{
+      if (before!==matchReports.size && version===published && latestMatches===finals.length)
+        refreshTotals(finals,roster,week,false);
+    });
+  }
+}
+
 function applySnapshot(data) {
   if (data?.schema !== 1 || data.season !== '2026/27' ||
       !(Date.parse(data.published) > Date.parse(published)) ||
@@ -468,17 +522,23 @@ function applySnapshot(data) {
   if (!data.stability || ![300,600,900,1200].includes(data.stability.default) || !data.players.every(p=>Number.isFinite(p.weightedMinutes) && Number.isFinite(p.previousMinutes) && typeof p.confidence==='string' && (!p.percentiles || Array.isArray(p.profileRates) && p.profileRates.length===p.stats?.length && p.profileRates.every(Number.isFinite)))) return false;
   if (!data.players.every(validPlayer) || !data.registry.every(r=>r && typeof r.name==='string' &&
       typeof r.club==='string' && ['Senior','Under-21'].includes(r.group) && (r.player===null || /^\d+$/.test(r.player)))) return false;
-  players = data.players;
+  const count = data.players.reduce((n,p)=>n+p.starts,0)/22;
+  if (!Number.isInteger(count) || count<modelMatches ||
+      !data.players.every(p=>Number.isInteger(p.clubMatches) && p.clubMatches>=0 && p.clubMatches<=38)) return false;
+  modelPlayers = data.players;
+  modelMatches = count;
+  latestMatches = Math.max(latestMatches,count);
+  if (count>=latestMatches) livePlayers.clear();
+  else for (const p of modelPlayers) {
+    const live = livePlayers.get(p.id);
+    if (live && p.minutes>=live.minutes) livePlayers.delete(p.id);
+  }
   registry = data.registry;
   published = data.published;
   stability = data.stability;
-  snapshotDate = players[0].asof;
-  clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
-  reference = players.find(p=>p.id===reference.id) || players.find(p=>p.percentiles) || players[0];
-  setFlags();
-  simPage=valPage=registerPage=0;
-  updateCoverage();
-  render();
+  snapshotDate = modelPlayers[0].asof;
+  clubCodes = new Map(modelPlayers.map(p=>[p.club,p.clubCode]));
+  displayPlayers();
   return true;
 }
 
@@ -487,7 +547,7 @@ if (android) {
 }
 let lastCheck = 0;
 async function checkSeason() {
-  if (document.hidden || Date.now()-lastCheck < 10*60*1000) return;
+  if (document.hidden || Date.now()-lastCheck < (latestMatches>modelMatches?60000:5*60*1000)) return;
   lastCheck = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(), 15000);
@@ -502,5 +562,5 @@ async function checkSeason() {
 checkSeason();
 document.addEventListener('visibilitychange',checkSeason);
 window.addEventListener('online',()=>{lastCheck=0;checkSeason();});
-setInterval(checkSeason,30*60*1000);
+setInterval(checkSeason,5*60*1000);
 startClubUpdates();

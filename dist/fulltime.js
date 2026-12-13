@@ -1,0 +1,183 @@
+// Shared web and Android updates. Always work from a fixed snapshot, never add a game twice.
+function isFinal(f) {
+  return f?.finished === true || (f?.finished_provisional === true && f.started === true && f.minutes === 90);
+}
+
+function finalTable(finals, feed, official) {
+  const base = feed.standings;
+  const byCode = new Map(base.rows.map(r=>[r.code, {
+    code:r.code, played:0, won:0, drawn:0, lost:0, goalsFor:0, goalsAgainst:0,
+    points:r.points - 3*r.won - r.drawn // retain league adjustments until official positions arrive
+  }]));
+  let matchweek = 0;
+  for (const f of finals) {
+    matchweek = Math.max(matchweek,f.event || 0);
+    const home = byCode.get(feed.fplTeams[f.team_h]), away = byCode.get(feed.fplTeams[f.team_a]);
+    for (const [team,gf,ga] of [[home,f.team_h_score,f.team_a_score],[away,f.team_a_score,f.team_h_score]]) {
+      team.played++;
+      team.goalsFor+=gf;
+      team.goalsAgainst+=ga;
+      team[gf>ga?'won':gf<ga?'lost':'drawn']++;
+      team.points+=gf>ga?3:gf===ga?1:0;
+    }
+  }
+  const matches = r=>r && ['played','won','drawn','lost','goalsFor','goalsAgainst'].every(k=>byCode.get(r.code)?.[k]===r[k]);
+  const entries = official?.tables?.[0]?.entries;
+  if (official?.season?.id==='2026' && official.competition?.id==='8' && official.live===false &&
+      Number.isInteger(official.matchweek) && Array.isArray(entries) && entries.length===byCode.size) {
+    const rows = entries.map(e=>({...e?.overall,code:Number(e?.team?.id)}));
+    if (new Set(rows.map(r=>r.code)).size===byCode.size && rows.every(r=>byCode.has(r.code) && matches(r) &&
+        Number.isInteger(r.points) && Number.isInteger(r.position) && r.position>=1 && r.position<=byCode.size)) {
+      return {matchweek:official.matchweek,rows:rows.sort((a,b)=>a.position-b.position),verified:new Date().toISOString()};
+    }
+  }
+  if (base.rows.every(matches)) return base;
+  if (base.rows.some(r=>r.played>byCode.get(r.code).played)) return null;
+  const names = new Map(feed.clubs.map(c=>[c.code,c.name]));
+  const rows = [...byCode.values()].sort((a,b)=>b.points-a.points ||
+    (b.goalsFor-b.goalsAgainst)-(a.goalsFor-a.goalsAgainst) || b.goalsFor-a.goalsFor ||
+    names.get(a.code).localeCompare(names.get(b.code)));
+  rows.forEach((r,i)=>r.position=i+1);
+  return {rows,matchweek,provisional:true,verified:new Date().toISOString()};
+}
+
+const liveActions = {
+  GK:['saves','goals_conceded','clean_sheets'],
+  DF:['tackles',null,null,null,'recoveries'],
+  MF:[null,null,'expected_assists',null,'tackles','recoveries'],
+  FW:['goals_scored','assists','expected_goals']
+};
+
+const reportActions = {
+  GK:[null,null,null,'gk_accurate_passes','gk_accurate_long_balls'],
+  DF:[null,'interceptions','clearances','blocks',null,'accurate_passes'],
+  MF:['accurate_passes','chances_created',null,'interceptions'],
+  FW:[null,null,null,'shots_on_target','chances_created','successful_dribbles']
+};
+const matchReports = new Map(), lastReportCheck = new Map();
+
+function numericRows(text, limit) {
+  // The source columns used here contain only identifiers, dates and numbers.
+  // Ignore trailing descriptive columns, which can contain commas.
+  const [heading,...lines] = text.trim().split(/\r?\n/);
+  const columns = heading.split(',').slice(0,limit);
+  return lines.map(line=>{
+    const values = line.split(',',limit);
+    if (values.length!==columns.length || values.some(v=>v.includes('"'))) throw new Error('Unexpected columns');
+    return Object.fromEntries(columns.map((key,i)=>[key,values[i]]));
+  });
+}
+
+function indexReports(games,codes,fixturesText,statsText) {
+  const fixtures = numericRows(fixturesText,10), rows = numericRows(statsText,45);
+  for (const f of games) {
+    const match = fixtures.find(r=>r.finished==='True' && Number(r.gameweek)===f.event &&
+      Number(r.home_team)===codes[f.team_h] && Number(r.away_team)===codes[f.team_a] &&
+      r.kickoff_time.slice(0,10)===f.kickoff_time.slice(0,10) && r.home_score && r.away_score &&
+      Number(r.home_score)===f.team_h_score && Number(r.away_score)===f.team_a_score);
+    if (!match?.match_id?.startsWith('26-27-prem-')) continue;
+    const records = rows.filter(r=>r.match_id===match.match_id);
+    const minutes = records.reduce((total,r)=>total+Number(r.minutes_played),0);
+    if (!(minutes>=1600 && minutes<=1980) || new Set(records.map(r=>r.player_id)).size!==records.length) continue;
+    matchReports.set(f.code,new Map(records.map(r=>[r.player_id,r])));
+  }
+}
+
+async function loadReports(finals,codes,base) {
+  const played = new Map(base.map(p=>[p.clubCode,p.clubMatches]));
+  const pending = new Map();
+  for (const f of [...finals].sort((a,b)=>a.kickoff_time.localeCompare(b.kickoff_time))) {
+    const club = codes[f.team_h];
+    played.set(club,played.get(club)-1);
+    const away = codes[f.team_a];
+    played.set(away,played.get(away)-1);
+    if (played.get(club)>=0 || matchReports.has(f.code) || !Number.isInteger(f.event)) continue;
+    if (!pending.has(f.event)) pending.set(f.event,[]);
+    pending.get(f.event).push(f);
+  }
+  await Promise.all([...pending].map(async ([week,games])=>{
+    const key = games.map(f=>f.code).join();
+    if (Date.now()-(lastReportCheck.get(key)||0)<60000) return;
+    lastReportCheck.set(key,Date.now());
+    const root = 'https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/main/data/2026-2027/By%20Tournament/Premier%20League/GW'+week+'/';
+    async function csv(name) {
+      const response = await fetch(root+name+'.csv',{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(15000)});
+      if (!response.ok) throw new Error('Report not ready');
+      return response.text();
+    }
+    try {
+      const files = await Promise.all([csv('fixtures'),csv('playermatchstats')]);
+      indexReports(games,codes,...files);
+    } catch { /* Retry independently of full-time totals. */ }
+  }));
+}
+
+function advancedRates(p,stats,minutes,games) {
+  if (!games.every(f=>matchReports.has(f.code))) return false;
+  const rows = games.map(f=>matchReports.get(f.code).get(p.id)).filter(r=>Number(r?.minutes_played)>0);
+  const exposure = p.reportMinutes + rows.reduce((n,r)=>n+Number(r.minutes_played),0);
+  if (!exposure || Math.abs(exposure-minutes)>Math.max(10,minutes*.05)) return false;
+  for (const [i,key] of reportActions[p.pos].entries()) {
+    if (!key) continue;
+    if (p.reportMinutes && p.stats[i]==null) return false;
+    const old = Math.round((p.stats[i] || 0)*p.reportMinutes/90);
+    const value = rows.reduce((n,r)=>n+Number(r[key]),old);
+    if (!Number.isFinite(value) || value<0) return false;
+    stats[i] = Math.round(value*90000/exposure)/1000;
+  }
+  return true;
+}
+
+function playerUpdates(base, finals, codes, roster, week) {
+  const groups = new Map(), updates = new Map();
+  for (const p of base) {
+    if (!groups.has(p.clubCode)) groups.set(p.clubCode,[]);
+    groups.get(p.clubCode).push(p);
+  }
+  const index = data=>new Map((Array.isArray(data?.elements)?data.elements:[]).map(p=>[String(p.id),p]));
+  const totals = index(roster), weekly = index(week);
+  const counts = ['minutes','starts','goals_scored','assists'];
+  const valid = s=>s && counts.every(k=>Number.isSafeInteger(s[k]) && s[k]>=0);
+  for (const [code,group] of groups) {
+    const games = finals.filter(f=>codes[f.team_h]===code || codes[f.team_a]===code)
+      .sort((a,b)=>b.kickoff_time.localeCompare(a.kickoff_time));
+    const missing = games.length-group[0].clubMatches;
+    if (!(missing>0)) continue;
+    const last = games[0];
+    const candidates = group.map(p=>[p,totals.get(p.id)]).filter(([p,s])=>valid(s) &&
+      String(s.code)===p.kit && codes[s.team]===code && s.minutes>=p.minutes && s.starts>=p.starts);
+    const sum = (pairs,k)=>pairs.reduce((n,[p,s])=>n+s[k]-p[k],0);
+    const ready = candidates.length===group.length && sum(candidates,'starts')===11*missing &&
+      sum(candidates,'minutes')>=800*missing && sum(candidates,'minutes')<=990*missing;
+    let pairs = candidates;
+    if (!ready) {
+      // Event totals can precede the season roster. Reject aggregated double gameweeks.
+      if (missing!==1 || !last.id) continue;
+      pairs = [];
+      for (const p of group) {
+        const row = weekly.get(p.id);
+        if (row?.explain?.length!==1 || row.explain[0].fixture!==last.id || !valid(row.stats)) continue;
+        pairs.push([p,row.stats]);
+      }
+      const minutes = pairs.reduce((n,[,s])=>n+s.minutes,0);
+      if (pairs.reduce((n,[,s])=>n+s.starts,0)!==11 || minutes<800 || minutes>990) continue;
+    }
+    for (const [p,s] of pairs) {
+      const add = (prev,value)=>ready?value:prev+value;
+      const minutes = add(p.minutes,s.minutes);
+      if (!minutes) continue;
+      const stats = p.stats.slice();
+      liveActions[p.pos].forEach((key,i)=>{
+        if (!key || s[key]==null || !Number.isFinite(Number(s[key])) || Number(s[key])<0) return;
+        const total = add((p.stats[i] || 0)*p.minutes/90,Number(s[key]));
+        stats[i] = Math.round(total*90000/minutes)/1000;
+      });
+      const advanced = advancedRates(p,stats,minutes,games.slice(0,missing));
+      const weightedMinutes = minutes+p.previousMinutes/2;
+      const confidence = !p.percentiles?'Unrated':weightedMinutes<600?'Low sample':weightedMinutes<1200?'Moderate sample':'Larger sample';
+      updates.set(p.id,{minutes,weightedMinutes,confidence,advanced,starts:add(p.starts,s.starts),
+        goals:add(p.goals,s.goals_scored),assists:add(p.assists,s.assists),stats,liveDate:last.kickoff_time.slice(0,10)});
+    }
+  }
+  return updates;
+}

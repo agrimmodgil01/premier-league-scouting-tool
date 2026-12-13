@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
-from refresh_data import FPL, club_name
+from refresh_data import FPL, club_name, full_time
 from match_reports import fixture_index, match_report
 
 BASE = Path(__file__).resolve().parent
@@ -153,8 +153,7 @@ def recent_fixtures(fixtures, team_codes, previous):
     # FPL often leaves finished false until fantasy points are settled.
     by_team = defaultdict(list)
     for f in fixtures:
-        if not (f.get("finished") is True or
-                (f.get("finished_provisional") is True and f.get("started") is True and f.get("minutes") == 90)):
+        if not full_time(f):
             continue
         if not "2026-08" <= f["kickoff_time"][:7] <= "2027-06":
             raise ValueError("Wrong fixture season")
@@ -217,8 +216,7 @@ def refresh(results_only=False):
     # FPL fixture team IDs are stable for the season, including during a roster outage.
     team_codes = availability[0] if availability else TEAM_CODES
     schedule = attempt("Fixtures", lambda: recent_fixtures(fetch(f"{FPL}/fixtures/"), team_codes, clubs))
-    if not results_only or any(games and str(games[0]["code"]) != clubs[code]["form"][0]["id"]
-                               for code, games in (schedule or {}).items()):
+    if not results_only or schedule:
         table = attempt("Standings", lambda: standings(clubs))
     details = dict(previous.get("matchReports", {}))
     indices, tried = {}, set()

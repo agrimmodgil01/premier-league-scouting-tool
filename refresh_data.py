@@ -47,6 +47,21 @@ class AwaitingMatchData(Exception):
     """The next consistent snapshot is not available yet."""
 
 
+def full_time(f):
+    return f.get("finished") is True or (
+        f.get("finished_provisional") is True and f.get("started") is True and f.get("minutes") == 90)
+
+
+def completed_games(fixtures, players):
+    played = [f for f in fixtures if full_time(f)]
+    # A live roster can include starts from a match still in progress, or lag the final whistle.
+    if not played or sum(p["starts"] for p in players) != 22 * len(played):
+        raise AwaitingMatchData("Waiting for official player totals to match completed fixtures.")
+    if any(f.get("started") and not full_time(f) for f in fixtures):
+        raise AwaitingMatchData("The fitted model needs a consistent whole-league snapshot.")
+    return played
+
+
 def csv_rows(text):
     return csv.DictReader(io.StringIO(text))
 
@@ -124,14 +139,14 @@ def refresh(folder=None):
     players = roster["elements"]
     if len(clubs) != 20 or {p["team"] for p in players} != set(clubs) or len({p["id"] for p in players}) != len(players):
         raise ValueError("Incomplete or duplicate roster.")
-    played = [f for f in fixtures if f["finished"]]
-    if any(f["started"] and not f["finished"] for f in fixtures):
-        raise AwaitingMatchData("A fixture is in progress. Refresh after it finishes.")
+    played = completed_games(fixtures, players)
+    games = Counter(f[side] for f in played for side in ("team_h","team_a"))
     asof = max(f["kickoff_time"] for f in played)[:10]
     if (BASE / "season.csv").exists():
         with (BASE / "season.csv").open(encoding="utf-8-sig", newline="") as previous:
-            published = next(csv.DictReader(previous), {}).get("asof", "")
-        if asof < published:
+            old = list(csv.DictReader(previous))
+            published = old[0]["asof"] if old else ""
+        if asof < published or 22 * len(played) < sum(int(p["starts"]) for p in old):
             raise ValueError(f"Match feed regressed from {published} to {asof}.")
     totals = defaultdict(Counter)
     match_minutes = Counter()
@@ -206,7 +221,8 @@ def refresh(folder=None):
                    pos=pos, age=age, minutes=minutes, market_m=value or None, contract_end=tm.get("contract_until"),
                    market_asof=value_date, transfermarkt_id=tm_id, club_code=club["code"],
                    kit_code=p["code"], fotmob_id=profile.get("key_fotmob"), status=p["status"], news=p["news"],
-                   asof=asof, gw=max(f["event"] for f in played))
+                   asof=asof, gw=max(f["event"] for f in played), club_matches=games[p["team"]],
+                   report_minutes=match_minutes[pid])
         for k in ("starts","goals_scored","assists","expected_goals","expected_assists","clean_sheets","saves","recoveries","tackles"):
             rec[k] = p[k]
         for i, key in enumerate(ACTIONS[pos], 1):

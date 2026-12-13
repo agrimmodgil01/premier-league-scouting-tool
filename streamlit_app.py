@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 import streamlit as st
-from refresh_clubs import fetch, FPL
+from refresh_clubs import fetch, FPL, PL
+from refresh_data import full_time
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
@@ -32,6 +33,8 @@ def dashboard():
     snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
     club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
+    page = page.replace('<script defer src="fulltime.js"></script>', "")
+    club_script = (ASSETS / "fulltime.js").read_text(encoding="utf-8") + "\n" + club_script
     page = page.replace('href="touchline-icon.png"', f'href="{data_url(ASSETS / "touchline-icon.png", "image/png")}"')
     page = page.replace('data-united="touchline-united.svg"', f'data-united="{data_url(ASSETS / "touchline-united.svg", "image/svg+xml")}"')
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
@@ -80,7 +83,7 @@ def browser_icon():
 @st.cache_data(ttl=25, show_spinner=False)
 def live_fixtures():
     # Share a single league request across open dashboards. Omit fantasy player statistics.
-    fields = ("code", "kickoff_time", "team_h", "team_a", "team_h_score", "team_a_score",
+    fields = ("id", "event", "code", "kickoff_time", "team_h", "team_a", "team_h_score", "team_a_score",
               "started", "minutes", "finished", "finished_provisional")
     try:
         return [{key: f.get(key) for key in fields} for f in fetch(f"{FPL}/fixtures/")]
@@ -88,12 +91,34 @@ def live_fixtures():
         return []
 
 
+@st.cache_data(ttl=25, max_entries=8, show_spinner=False)
+def live_source(source, match_count):
+    # Key by completed games so a final whistle invalidates the pre-match response.
+    try:
+        if source == "table":
+            return fetch(f"{PL}/api/v5/competitions/8/seasons/2026/standings?live=false")
+        if source == "players":
+            data = fetch(f"{FPL}/bootstrap-static/")
+            if not data["events"][0]["deadline_time"].startswith("2026-08"):
+                return None
+            fields = ("id", "code", "team", "minutes", "starts", "goals_scored", "assists", "saves",
+                      "goals_conceded", "clean_sheets", "recoveries", "tackles", "expected_assists", "expected_goals")
+            return {"elements": [{k: p[k] for k in fields} for p in data["elements"]]}
+        if isinstance(source, int) and 1 <= source <= 38:
+            data = fetch(f"{FPL}/event/{source}/live/")
+            return {"elements": [p for p in data["elements"] if p["stats"]["minutes"]]}
+    except (OSError, KeyError, IndexError, ValueError, TypeError, AttributeError):
+        return None
+
+
 results_listener = st.components.v2.component("touchline_results", js="""
 export default function({data, setStateValue}) {
     const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-results' &&
-            Number.isSafeInteger(event.data.request)) setStateValue('request', event.data.request);
+            Number.isSafeInteger(event.data.request)) setStateValue('request', {
+                time:event.data.request, matches:event.data.matches
+            });
     };
     window.addEventListener('message', receive);
     dashboard()?.postMessage({type:'touchline-results', ...data}, '*');
@@ -104,9 +129,17 @@ export default function({data, setStateValue}) {
 
 @st.fragment
 def result_updates():
-    request = st.session_state.get("results_listener", {}).get("request", 0)
-    results_listener(key="results_listener", data={"request": request, "fixtures": live_fixtures() if request else []},
-                     default={"request": 0}, on_request_change=lambda: None)
+    request = st.session_state.get("results_listener", {}).get("request") or {}
+    fixtures = live_fixtures() if request else []
+    data = {"request": request.get("time", 0), "fixtures": fixtures}
+    if fixtures:
+        finals = [f for f in fixtures if full_time(f)]
+        count = len(finals)
+        data["table"] = live_source("table", count)
+        if count and count > request.get("matches", 0):
+            data["roster"] = live_source("players", count)
+            data["week"] = live_source(max(finals, key=lambda f: f["kickoff_time"])["event"], count)
+    results_listener(key="results_listener", data=data, default={"request": None}, on_request_change=lambda: None)
 
 
 st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")

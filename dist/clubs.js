@@ -5,6 +5,7 @@ const clubCache = 'touchline-current-squads-2026-27-v1';
 const resultsCache = clubCache + '-results';
 let resultsRequest = 0, resultsTimer = null, resultsChecked = 0;
 let liveForm = new Map();
+let liveStandings = null;
 const clubRemote = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/clubs-v1.json';
 const clubDate = date => new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}).format(new Date(date));
 
@@ -39,6 +40,8 @@ function acceptClubs(data) {
     if (latest && club.form?.[0]?.date >= latest.date && Date.parse(data.published) >= resultsChecked)
       liveForm.delete(club.code);
   }
+  if (liveStandings && standings && standings.rows.every(r=>r.played>=liveStandings.rows.find(s=>s.code===r.code).played)
+      && Date.parse(data.published)>resultsChecked) liveStandings = null;
   clubFeed = data;
   const view = embedded ? embeddedView : location.hash;
   if (view === '#clubs') renderClubs();
@@ -47,7 +50,7 @@ function acceptClubs(data) {
 }
 
 function renderLeagueTable() {
-  const standings = clubFeed?.standings;
+  const standings = liveStandings || clubFeed?.standings;
   if (!standings) {
     content.innerHTML='<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
     return;
@@ -61,7 +64,8 @@ function renderLeagueTable() {
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
   content.innerHTML='<section class="panel league-table"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
-    '</h2><small>Verified '+clubDate(standings.verified)+'</small></div>'+
+    '</h2><small>'+(standings.provisional?'Provisional · ':'')+
+    (liveStandings?escapeText(resultsStatus()):'Verified '+clubDate(standings.verified))+'</small></div>'+
     table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+'</section>';
 }
 
@@ -114,7 +118,7 @@ function fixtureResults(fixtures, feed) {
   if (!Array.isArray(fixtures) || !feed?.fplTeams) return null;
   const games = new Map(), teams = new Map(feed.clubs.map(c=>[c.code, []]));
   for (const f of fixtures) {
-    if (f?.finished !== true && !(f?.finished_provisional === true && f.started === true && f.minutes === 90)) continue;
+    if (!isFinal(f)) continue;
     const home = feed.fplTeams[f.team_h], away = feed.fplTeams[f.team_a];
     const id = String(f.code), scores = [f.team_h_score, f.team_a_score];
     if (!teams.has(home) || !teams.has(away) || home === away || !Number.isSafeInteger(f.code) || games.has(id) ||
@@ -151,7 +155,7 @@ function scheduleResults(delay) {
   resultsTimer = setTimeout(()=>checkResults(true),delay);
 }
 
-function receiveResults(request, fixtures) {
+function receiveResults(request, fixtures, extra={}) {
   if (request !== resultsRequest || !request) return;
   const teams = fixtureResults(fixtures, clubFeed);
   if (!teams) return;
@@ -161,12 +165,21 @@ function receiveResults(request, fixtures) {
   resultsChecked = Date.now();
   const active = fixtures.some(f=>f && !f.finished && !f.finished_provisional &&
     (f.started || Math.abs(Date.parse(f.kickoff_time)-resultsChecked)<3*3600000));
-  if (!active) scheduleResults(300000);
+  const finals = fixtures.filter(isFinal);
+  const tableUpdate = finalTable(finals,liveStandings?{...clubFeed,standings:liveStandings}:clubFeed,extra.table);
+  if (tableUpdate && (!liveStandings || tableUpdate.rows.every(r=>r.played>=liveStandings.rows.find(s=>s.code===r.code).played))) {
+    liveStandings = tableUpdate;
+    if ((embedded ? embeddedView : location.hash)==='#table') renderLeagueTable();
+  }
+  refreshTotals(finals, extra.roster, extra.week);
+  const recent = finals.some(f=>Math.abs(resultsChecked-Date.parse(f.kickoff_time))<3*3600000);
+  if (!active && !recent) scheduleResults(300000);
   if (location.hostname === 'appassets.androidplatform.net') {
-    const finals = fixtures.filter(f=>f.finished || f.finished_provisional).map(
-      ({code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional})=>
-        ({code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional}));
-    try { localStorage.setItem(resultsCache, JSON.stringify({checked:resultsChecked, finals})); } catch {}
+    const saved = finals.map(
+      ({id,event,code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional})=>
+        ({id,event,code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional}));
+    try { localStorage.setItem(resultsCache, JSON.stringify({checked:resultsChecked, finals:saved,
+      table:extra.table, published, updates:[...livePlayers]})); } catch {}
   }
   if ((embedded ? embeddedView : location.hash) !== '#clubs') return;
   if (changed) renderClubs();
@@ -174,7 +187,7 @@ function receiveResults(request, fixtures) {
 }
 
 async function checkResults(force=false) {
-  if (document.hidden || !clubFeed || (embedded ? embeddedView : location.hash) !== '#clubs') {
+  if (document.hidden || !clubFeed) {
     clearTimeout(resultsTimer);
     resultsTimer = null;
     return;
@@ -184,12 +197,16 @@ async function checkResults(force=false) {
   resultsRequest = request;
   scheduleResults(30000);
   if (embedded) {
-    window.parent.postMessage({type:'touchline-check-results', request}, '*');
+    window.parent.postMessage({type:'touchline-check-results', request, matches:modelMatches}, '*');
   } else if (location.hostname === 'appassets.androidplatform.net') {
-    try {
-      const response = await fetch('/live/fixtures', {cache:'no-store'});
-      if (response.ok) receiveResults(request, await response.json());
-    } catch { /* Keep the last verified results. */ }
+    const read = path=>fetch('/live/'+path,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+    const fixtures = await read('fixtures');
+    if (!Array.isArray(fixtures) || request!==resultsRequest) return;
+    const finals = fixtures.filter(isFinal).sort((a,b)=>b.kickoff_time.localeCompare(a.kickoff_time));
+    const pending = finals.length>modelMatches;
+    const [table,roster,week] = await Promise.all([read('table'),pending && read('players'),
+      pending && read('week/'+finals[0].event)]);
+    receiveResults(request,fixtures,{table,roster,week});
   }
 }
 
@@ -285,17 +302,27 @@ async function startClubUpdates() {
         if (!teams) throw new Error('Invalid cached results');
         liveForm = teams;
         resultsChecked = saved.checked;
+        if (saved.finals.every(f=>Number.isInteger(f.event))) {
+          liveStandings = finalTable(saved.finals,clubFeed,saved.table);
+          if (location.hash==='#table') renderLeagueTable();
+          if (saved.published===published && saved.finals.length>modelMatches && Array.isArray(saved.updates)) {
+            latestMatches = saved.finals.length;
+            livePlayers = new Map(saved.updates);
+            displayPlayers();
+          }
+        }
         if (location.hash==='#clubs') renderClubs();
       }
     } catch { /* Use the bundled results. */ }
   }
   if (embedded) window.addEventListener('message', event=>{
     if (event.source !== window.parent || event.data?.type !== 'touchline-results') return;
-    if (event.data.request) receiveResults(event.data.request,event.data.fixtures);
+    if (event.data.request) receiveResults(event.data.request,event.data.fixtures,event.data);
     else checkResults(true);
   });
   document.addEventListener('visibilitychange',()=>checkResults(true));
   window.addEventListener('online',()=>checkResults(true));
+  checkResults();
   let checked = 0;
   async function refreshClubFeed(force=false) {
     if (document.hidden || (!force && Date.now()-checked < 5*60*1000)) return;

@@ -30,11 +30,17 @@ public class ScoutingActivity extends Activity {
     private WebView dashboard;
 
     // Fixed same-origin resource for the dashboard. Never proxy a caller-supplied URL.
-    private static WebResourceResponse fixtures(String path) {
-        if (!"fixtures".equals(path)) return null;
+    private static WebResourceResponse liveData(String path) {
+        String endpoint;
+        String fpl = "https://fantasy.premierleague.com/api/";
+        if ("fixtures".equals(path)) endpoint = fpl + "fixtures/";
+        else if ("players".equals(path)) endpoint = fpl + "bootstrap-static/";
+        else if (path.matches("week/([1-9]|[12][0-9]|3[0-8])")) endpoint = fpl + "event/" + path.substring(5) + "/live/";
+        else if ("table".equals(path)) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v5/competitions/8/seasons/2026/standings?live=false";
+        else return null;
         try {
-            HttpURLConnection connection = (HttpURLConnection)
-                    new URL("https://fantasy.premierleague.com/api/fixtures/").openConnection();
+            HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
+            if ("table".equals(path)) connection.setRequestProperty("Origin", "https://www.premierleague.com");
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(10000);
             connection.setUseCaches(false);
@@ -64,7 +70,7 @@ public class ScoutingActivity extends Activity {
         frame.addView(dashboard);
         setContentView(frame);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/live/", ScoutingActivity::fixtures)
+                .addPathHandler("/live/", ScoutingActivity::liveData)
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         dashboard.getSettings().setJavaScriptEnabled(true);
         dashboard.getSettings().setDomStorageEnabled(true);

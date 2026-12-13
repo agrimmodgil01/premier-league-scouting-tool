@@ -3,9 +3,21 @@ import unittest
 
 from build_data import BASE, METRICS, adjusted_rate, load_players
 from scouting import replacements, valuation_flag
+from refresh_data import AwaitingMatchData, completed_games
 
 
 class ScoutingTests(unittest.TestCase):
+    def test_model_matches_official_starts(self):
+        game = dict(finished=False, finished_provisional=True, minutes=90, started=True)
+        players = [dict(starts=1)]*22
+        self.assertEqual(completed_games([game], players), [game])
+        with self.assertRaises(AwaitingMatchData):
+            completed_games([game], players[:-1])
+        with self.assertRaises(AwaitingMatchData):
+            completed_games([game,dict(game,finished_provisional=False)], players)
+        club_counts = {p["clubCode"]:p["clubMatches"] for p in self.players}
+        self.assertEqual(sum(club_counts.values())*11,sum(p["starts"] for p in self.players))
+
     @classmethod
     def setUpClass(cls):
         cls.players = load_players()

@@ -4,8 +4,54 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({});
+vm.runInContext(fs.readFileSync(__dirname+'/dist/fulltime.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
+test('advanced actions use the matching full-time report and its own minutes',()=>{
+  const game = {event:15,code:1234567,team_h:1,team_a:2,team_h_score:0,team_a_score:1,kickoff_time:'2026-12-12T15:00:00Z'};
+  const fixtures = 'gameweek,kickoff_time,home_team,home_score,away_score,away_team,finished,match_id\n'+
+    '15,2026-12-12,54,0,1,94,True,26-27-prem-test';
+  const stats = 'player_id,match_id,minutes_played,shots_on_target,chances_created,successful_dribbles\n'+
+    Array.from({length:22},(_,i)=>i+',26-27-prem-test,90,2,3,1').join('\n');
+  const p = {id:'0',pos:'FW',reportMinutes:90,stats:[0,0,0,0,1,1]};
+  const rates = p.stats.slice();
+  context.indexReports([game],feed.fplTeams,fixtures,stats);
+  assert.equal(context.advancedRates(p,rates,180,[game]),true);
+  assert.deepEqual(rates,[0,0,0,1,2,1]);
+  assert.equal(context.advancedRates(p,rates,180,[{...game,code:1234568}]),false);
+});
+test('provisional standings keep deductions, then adopt the official table',()=>{
+  const initial = code=>({code,played:0,won:0,drawn:0,lost:0,goalsFor:0,goalsAgainst:0,points:code===94?-1:0});
+  const clubs = {...feed,standings:{rows:[initial(54),initial(94)]}};
+  const finals = [{team_h:1,team_a:2,team_h_score:1,team_a_score:3,event:1}];
+  const table = context.finalTable(finals,clubs,null);
+  assert.equal(table.provisional,true);
+  assert.equal(table.rows[0].code,94);
+  assert.equal(table.rows[0].points,2);
+  const entries = table.rows.map(r=>({team:{id:r.code},overall:{...r,points:r.won*3}}));
+  const official = {season:{id:'2026'},competition:{id:'8'},live:false,matchweek:1,tables:[{entries}]};
+  assert.equal(context.finalTable(finals,clubs,official).rows[0].points,3);
+  official.live=true;
+  assert.equal(context.finalTable(finals,clubs,official).provisional,true);
+});
+
+test('only the completed teams update and repeated polling never adds the same minutes twice',()=>{
+  const base = Array.from({length:22},(_,i)=>({id:String(i),kit:String(100+i),clubCode:i<11?54:94,
+    starts:0,goals:0,assists:0,minutes:0,previousMinutes:0,clubMatches:0,pos:'FW',stats:[null,null,null,null,null,null]}));
+  const rows = base.map((p,i)=>({id:i,code:Number(p.kit),team:i<11?1:2,minutes:90,starts:1,goals_scored:i===0?1:0,assists:0}));
+  const finals = [{team_h:1,team_a:3,id:1,kickoff_time:'2026-12-12T15:00:00Z'}];
+  const week = {elements:rows.map(s=>({id:s.id,stats:s,explain:[{fixture:s.team}]}))};
+  for (const [totals,live] of [[{elements:rows},null],[null,week]]) {
+    const run = ()=>context.playerUpdates(base,finals,feed.fplTeams,totals,live);
+    assert.equal(run().size,11);
+    assert.equal(run().get('0').goals,1);
+    assert.equal(run().get('0').stats[0],1);
+    assert.equal(run().get('0').minutes,90);
+    assert.equal(run().has('11'),false);
+  }
+  week.elements[0].explain.push({fixture:3});
+  assert.equal(context.playerUpdates(base,finals,feed.fplTeams,null,week).size,0);
+});
 const fixtures = Array.from({length:6},(_,i)=>({
   code:100+i, kickoff_time:'2026-12-0'+(i+1)+'T15:00:00Z', team_h:1, team_a:2,
   team_h_score:0, team_a_score:2, started:true, minutes:90, finished:i<5, finished_provisional:false
