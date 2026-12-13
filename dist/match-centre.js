@@ -177,11 +177,15 @@ function paintMatch() {
   const {game:g,names,report,tab,pending,delayed,checked,benches}=openGame;
   const home=names.get(g.home), away=names.get(g.away), scroll=$('dialog').scrollTop;
   const fresh=Date.now()<fixtureValidUntil && navigator.onLine!==false;
-  const status=!g.live?'Full time':!fresh?'Last score':'Live'+(g.minute?' · '+g.minute+'′':'');
+  const status=!g.live?'Full time':!fresh?'Last score':liveLabel(g);
   const scores=g.scores || report?.scores;
-  $('dialogTitle').textContent='Premier League · '+clubDate(g.date);
+  const title='Premier League · '+clubDate(g.date)+(g.live?bellButton(g,names):'');
+  if (openGame.title!==title) {
+    openGame.title=title;
+    $('dialogTitle').innerHTML=title;
+  }
   const header=$('dialog').querySelector('.match-scoreboard');
-  const banner=clubLabel(home)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small class="'+
+  const banner=clubLabel(home)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+clubLabel(away);
   if (header.innerHTML!==banner) header.innerHTML=banner;
   $('dialog').querySelectorAll('[data-match-view]').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.matchView)));
@@ -204,7 +208,7 @@ function paintMatch() {
         '</strong><span>'+escapeText(e.detail)+'</span></div>'+(team?clubLabel(team):'')+'</li>';
     }).join('')+'</ol>':'<p class="empty">'+(pending?'Checking events…':'No events reported yet.')+'</p>';
   } else {
-    const rows=Object.entries(report?.stats || {});
+    const rows=Object.entries({...report?.stats,...(g.live?scoreFeeds.get(g.id)?.stats:{})});
     html=rows.length?'<div class="match-stats">'+rows.map(([key,[a,b]])=>{
       const left=parseFloat(a)||0,right=parseFloat(b)||0,share=left+right>0?100*left/(left+right):50;
       return '<div><b>'+escapeText(a??'–')+'</b><span>'+escapeText(key)+'</span><b>'+escapeText(b??'–')+

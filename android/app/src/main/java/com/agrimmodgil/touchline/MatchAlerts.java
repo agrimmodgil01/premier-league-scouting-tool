@@ -1,0 +1,205 @@
+package com.agrimmodgil.touchline;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.HashMap;
+import java.util.Set;
+
+/** A single network-constrained background job for all opted-in fixtures. */
+public class MatchAlerts extends JobService {
+    static final int REQUEST = 343;
+    private static final String CHANNEL = "match-events";
+    private static final long HOUR = 3600000L;
+    private volatile Thread worker;
+
+    private static SharedPreferences store(Context c) {
+        return c.getSharedPreferences("match-alerts-2026", MODE_PRIVATE);
+    }
+
+    static void handle(Activity activity, String json) {
+        try {
+            JSONObject data = new JSONObject(json);
+            String id = data.getString("id");
+            if (!id.matches("[0-9]{7}")) return;
+            SharedPreferences prefs = store(activity);
+            switch (data.getString("type")) {
+                case "watch":
+                    NotificationManager manager = activity.getSystemService(NotificationManager.class);
+                    manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
+                    prefs.edit().putString(id, data.toString()).remove("seen"+id).apply();
+                    if (Build.VERSION.SDK_INT>=33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                            !=PackageManager.PERMISSION_GRANTED) {
+                        activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},REQUEST);
+                    } else if (!manager.areNotificationsEnabled()) {
+                        Toast.makeText(activity,"Phone notifications are disabled. In-app alerts are on.",Toast.LENGTH_LONG).show();
+                    }
+                    schedule(activity);
+                    break;
+                case "off":
+                    prefs.edit().remove(id).remove("seen"+id).apply();
+                    schedule(activity);
+                    break;
+                case "event":
+                    send(activity,id,data.getString("key"),data.getString("title"),data.getString("body"));
+                    break;
+                case "reschedule":
+                    if (prefs.contains(id)) {
+                        JSONObject watch=new JSONObject(prefs.getString(id,"{}"));
+                        watch.put("kickoff",data.getLong("kickoff"));
+                        prefs.edit().putString(id,watch.toString()).apply();
+                        schedule(activity);
+                    }
+                    break;
+            }
+        } catch (JSONException ignored) { /* Reject incomplete messages. */ }
+    }
+
+    private static synchronized void send(Context c,String id,String key,String title,String body) {
+        SharedPreferences prefs=store(c);
+        if (!prefs.contains(id)) return;
+        Set<String> seen=new HashSet<>(prefs.getStringSet("seen"+id,new HashSet<>()));
+        if (!seen.add(key)) return;
+        prefs.edit().putStringSet("seen"+id,seen).apply();
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
+        Intent open=new Intent(c,ScoutingActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra("fixture",id);
+        PendingIntent tap=PendingIntent.getActivity(c,Integer.parseInt(id),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification notice=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.alert_icon)
+            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(tap)
+            .setGroup("fixture-"+id).setTimeoutAfter(4*HOUR).build();
+        try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
+    }
+
+    private static void schedule(Context c) {
+        SharedPreferences prefs=store(c);
+        long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
+        for (String id:prefs.getAll().keySet()) {
+            if (!id.matches("[0-9]{7}")) continue;
+            try {
+                long kickoff=new JSONObject(prefs.getString(id,"{}")).optLong("kickoff");
+                if (kickoff==0) continue;
+                if (now>kickoff+4*HOUR) {
+                    prefs.edit().remove(id).remove("seen"+id).apply();
+                } else next=Math.min(next,Math.max(30000L,kickoff-now));
+            } catch (JSONException ignored) {}
+        }
+        JobScheduler jobs=c.getSystemService(JobScheduler.class);
+        if (next==Long.MAX_VALUE) { jobs.cancel(REQUEST); return; }
+        jobs.schedule(new JobInfo.Builder(REQUEST,new ComponentName(c,MatchAlerts.class))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(next)
+            .setOverrideDeadline(next+30000L).setPersisted(true).build());
+    }
+
+    private static String label(String type) {
+        switch (type) {
+            case "FIRST_HALF_START": return "Kickoff";
+            case "FIRST_HALF_END": return "Half time";
+            case "SECOND_HALF_START": return "Second half";
+            case "SECOND_HALF_END": return "Full time";
+            case "GOAL": return "Goal";
+            case "OWN_GOAL": return "Own goal";
+            case "PENALTY_SCORED": return "Penalty scored";
+            case "PENALTY_WON": case "PENALTY_AWARDED": case "VAR_PENALTY_AWARDED": return "Penalty awarded";
+            case "PENALTY_MISSED": return "Penalty missed";
+            case "PENALTY_SAVED": return "Penalty saved";
+            case "RED_CARD": return "Red card";
+            case "SECOND_YELLOW": case "SECOND_YELLOW_CARD": return "Second yellow · red card";
+            case "GOAL_DISALLOWED": case "VAR_GOAL_DISALLOWED": return "Goal disallowed";
+            case "VAR_GOAL_AWARDED": return "Goal confirmed by VAR";
+            case "VAR_PENALTY_OVERTURNED": return "Penalty overturned";
+            case "VAR_RED_CARD_OVERTURNED": return "Red card overturned";
+            case "MATCH_SUSPENDED": return "Match suspended";
+            default: return null;
+        }
+    }
+
+    private void check(String id,JSONObject watch) throws Exception {
+        long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
+        if (now<kickoff || now>kickoff+4*HOUR) return;
+        URL url=new URL("https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v1/matches/"+id+"/timeline");
+        HttpURLConnection conn=(HttpURLConnection)url.openConnection();
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(6000);
+        conn.setRequestProperty("Origin","https://www.premierleague.com");
+        StringBuilder text=new StringBuilder();
+        try (BufferedReader reader=new BufferedReader(new InputStreamReader(conn.getInputStream(),"UTF-8"))) {
+            String line;
+            while ((line=reader.readLine())!=null) text.append(line);
+        } finally { conn.disconnect(); }
+        JSONArray events=new JSONArray(text.toString());
+        HashMap<String,Long> previous=new HashMap<>();
+        boolean ended=false;
+        for (int i=0;i<events.length();i++) {
+            JSONObject event=events.getJSONObject(i);
+            String type=event.optString("eventType"),title=label(type);
+            if (title==null) continue;
+            if ("SECOND_HALF_END".equals(type)) ended=true;
+            long at=Instant.parse(event.getString("isoTimestampUtc")).toEpochMilli();
+            if (at<watch.getLong("since") || now-at>900000 || at>now+60000) continue;
+            String signature=title+"|"+event.optString("teamId")+"|"+event.optString("playerId");
+            if (Math.abs(at-previous.getOrDefault(signature,0L))<10000) continue;
+            previous.put(signature,at);
+            String key=title+"|"+event.optString("periodId")+"|"+event.optString("minutes")+"|"+
+                event.optString("teamId")+"|"+event.optString("playerId");
+            String team=event.optString("teamId");
+            if (!team.isEmpty() && watch.has(team)) title+=" · "+watch.getString(team);
+            send(this,id,key,title,watch.getString("title"));
+        }
+        if (ended) store(this).edit().remove(id).remove("seen"+id).apply();
+    }
+
+    @Override public boolean onStartJob(JobParameters params) {
+        worker=new Thread(()->{
+            SharedPreferences prefs=store(this);
+            for (String id:prefs.getAll().keySet()) {
+                if (worker!=Thread.currentThread()) return;
+                if (id.matches("[0-9]{7}")) {
+                    try { check(id,new JSONObject(prefs.getString(id,"{}"))); }
+                    catch (Exception ignored) { /* Next network job retries. */ }
+                }
+            }
+            Thread completed=Thread.currentThread();
+            new Handler(Looper.getMainLooper()).post(()->{
+                if (worker!=completed) return;
+                worker=null;
+                jobFinished(params,false);
+                schedule(this);
+            });
+        },"Touchline match alerts");
+        worker.start();
+        return true;
+    }
+
+    @Override public boolean onStopJob(JobParameters params) {
+        Thread running=worker;
+        worker=null;
+        if (running!=null) running.interrupt();
+        return true;
+    }
+}

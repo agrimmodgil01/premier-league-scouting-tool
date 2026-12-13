@@ -270,6 +270,7 @@ function renderClubs() {
 
 async function startClubUpdates() {
   bindMatchUpdates();
+  bindLiveAlerts();
   setTimeout(()=>{
     fixtureWaiting=false;
     if (onFixturePage() && !fixtureChecked) drawSchedule();

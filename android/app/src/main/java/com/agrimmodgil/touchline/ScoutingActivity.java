@@ -19,6 +19,9 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.util.Collections;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -79,7 +82,21 @@ public class ScoutingActivity extends Activity {
         dashboard.getSettings().setDomStorageEnabled(true);
         dashboard.getSettings().setAllowFileAccess(false);
         dashboard.getSettings().setAllowContentAccess(false);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(dashboard, "TouchlineAlerts",
+                    Collections.singleton("https://appassets.androidplatform.net"),
+                    (view, message, origin, mainFrame, reply) -> {
+                        if (mainFrame && view.getUrl()!=null && HOME.equals(Uri.parse(view.getUrl())
+                                .buildUpon().fragment(null).build().toString())) {
+                            MatchAlerts.handle(this, message.getData());
+                        }
+                    });
+        }
         dashboard.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView view, String url) {
+                openNotification(getIntent());
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 return loader.shouldInterceptRequest(request.getUrl());
@@ -112,6 +129,28 @@ public class ScoutingActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openNotification(intent);
+    }
+
+    private void openNotification(Intent intent) {
+        String id=intent.getStringExtra("fixture");
+        if (id==null || !id.matches("[0-9]{7}")) return;
+        intent.removeExtra("fixture");
+        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:'"+id+"'}))",null);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == MatchAlerts.REQUEST && (results.length==0 || results[0]!=PackageManager.PERMISSION_GRANTED)) {
+            Toast.makeText(this,"Phone notifications are off. Alerts will still appear inside Touchline.",Toast.LENGTH_LONG).show();
         }
     }
 

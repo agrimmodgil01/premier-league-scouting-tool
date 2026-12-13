@@ -35,11 +35,11 @@ function updateFixtures(fixtures) {
         clubFeed.fplTeams[f.team_a] && f.team_h!==f.team_a && (f.event==null ||
         (Number.isInteger(f.event) && f.event>=1 && f.event<=38)) && (f.kickoff_time==null ||
         (Number.isFinite(Date.parse(f.kickoff_time)) && f.kickoff_time>='2026-08' && f.kickoff_time<'2027-07')))) return;
-  fixtureList = fixtures;
+  fixtureList = applyLatestScores(fixtures);
   fixtureChecked = Date.now();
-  const count = fixtures.filter(f=>f.started===true && !isFinal(f)).length;
+  const count = fixtureList.filter(f=>f.started===true && !isFinal(f)).length;
   fixtureValidUntil=fixtureChecked+(count?90000:360000);
-  syncOpenMatch(fixtures);
+  syncOpenMatch(fixtureList);
   $('liveCount').hidden=!count;
   $('liveCount').textContent=count?count+' live':'';
   clearTimeout(fixtureExpiry);
@@ -101,12 +101,13 @@ function drawSchedule(filterChanged=false) {
     const time=Number.isFinite(game.time)?fixtureTime.format(game.time):'TBC';
     const centre=scheduled?time:game.scores?game.scores.join(' – '):'—';
     const label=scheduled?(game.time<now?'Awaiting start':game.provisional?'Provisional':''):
-      ended?'FT':!fresh?'Last score':'Live'+(game.minute?' · '+game.minute+'′':'');
+      ended?'FT':!fresh?'Last score':liveLabel(game);
     const tag=scheduled?'div':'button';
-    return '<'+tag+' class="fixture-row '+kind+'"'+(!scheduled?' data-result="'+game.id+'"':'')+'>'+
+    const match='<'+tag+' class="fixture-row '+kind+'"'+(!scheduled?' data-result="'+game.id+'"':'')+'>'+
       '<span class="fixture-home">'+clubLabel(names.get(game.home))+'</span>'+
-      '<span class="fixture-centre"><b>'+centre+'</b>'+(label?'<small>'+label+'</small>':'')+'</span>'+
+      '<span class="fixture-centre"><b>'+centre+'</b>'+(label?'<small'+(game.live?' data-clock="'+game.id+'"':'')+'>'+label+'</small>':'')+'</span>'+
       '<span class="fixture-away">'+clubLabel(names.get(game.away))+'</span></'+tag+'>';
+    return ended?match:'<div class="watch-row">'+match+bellButton(game,names)+'</div>';
   }
   function block(title,games,kind) {
     const weeks=[...new Set(games.map(m=>m.round).filter(Number.isInteger))];

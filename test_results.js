@@ -5,10 +5,64 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fulltime.js','utf8'),context);
+vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fixtures.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
+test('a bell persists per fixture, forwards one notification and stops on disable',()=>{
+  const saved=new Map(),out=[];
+  const fixture={code:2645337,team_h:1,team_a:2,kickoff_time:new Date().toISOString()};
+  const app=vm.createContext({
+    clubFeed:{...feed,clubs:[{code:54,name:'Fulham'},{code:94,name:'Brentford'}]},
+    fixtureList:[fixture],openGame:null,players:[],onFixturePage:()=>false,isFinal:context.isFinal,
+    window:{TouchlineAlerts:{postMessage:s=>out.push(JSON.parse(s))}},
+    navigator:{onLine:false},document:{querySelectorAll:()=>[],addEventListener:()=>{}},
+    localStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k)}
+  });
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
+  app.announce=()=>{};
+  app.toggleBell('2645337');
+  const timeline=[{eventType:'GOAL',teamId:'94',minutes:7,isoTimestampUtc:new Date().toISOString()}];
+  for(const id of ['2645338','2645337','2645337']) app.handleIncidents(id,{timeline,scores:[0,1]});
+  assert.equal(JSON.parse([...saved.values()][0]).length,1);
+  app.toggleBell('2645337');
+  app.handleIncidents('2645337',{timeline:[{...timeline[0],eventType:'RED_CARD'}]});
+  assert.deepEqual(out.map(e=>e.type),['watch','event','off']);
+  assert.equal(out[1].body,'Fulham 0–1 Brentford');
+  assert.equal(JSON.parse([...saved.values()][0]).length,0);
+});
+test('match alerts only fire once and skip events from before opting in',()=>{
+  const now=Date.now();
+  const events=['FIRST_HALF_START','GOAL','RED_CARD','FIRST_HALF_END','SECOND_HALF_START',
+    'PENALTY_AWARDED','PENALTY_SCORED','PENALTY_SAVED','PENALTY_MISSED','SECOND_HALF_END'].map(
+    (eventType,i)=>({eventType,minutes:i,isoTimestampUtc:new Date(now-10000+i*1000).toISOString()}));
+  const watch={since:now-11000,seen:[]};
+  assert.equal(context.newIncidents(watch,events,now).length,events.length);
+  assert.equal(context.newIncidents(watch,events,now).length,0);
+  assert.equal(context.newIncidents({since:now-1500,seen:[]},events,now)[0].label,'Full time');
+  assert.equal(context.newIncidents({since:now,seen:[]},events,now).length,0);
+  const varEvent={eventType:'VAR_GOAL_DISALLOWED',teamId:'9',minutes:30,playerId:'8',isoTimestampUtc:new Date(now-3000).toISOString()};
+  assert.equal(context.newIncidents(watch,[varEvent,{...varEvent,minutes:31,eventType:'GOAL_DISALLOWED',
+    isoTimestampUtc:new Date(now-2000).toISOString()}],now).length,1);
+});
+
+test('clock follows half start timestamps, pauses at half time and does not invent scores',()=>{
+  const now=Date.now();
+  const source={period:'SecondHalf',checked:now,scores:[0,3],minute:55,
+    timeline:[{eventType:'SECOND_HALF_START',isoTimestampUtc:new Date(now-600000).toISOString()}]};
+  vm.runInContext('scoreFeeds',context).set('2645337',source);
+  assert.equal(context.liveLabel({id:'2645337'},now),'Live · 55:00');
+  assert.equal(context.liveLabel({id:'2645337'},now+1000),'Live · 55:01');
+  source.period='HalfTime';
+  assert.equal(context.liveLabel({id:'2645337'},now+1000),'Half time');
+  assert.equal(context.applyLatestScores([{code:2645337}])[0].team_a_score,3);
+  const final={code:2645337,finished:true,team_a_score:4};
+  assert.equal(context.applyLatestScores([final])[0].team_a_score,4);
+  const rows=[{teamId:'7',stats:{totalScoringAtt:9}},{teamId:'9',stats:{totalScoringAtt:4}}];
+  assert.equal(context.statsForGame(rows,9,7).Shots.join(),'4,9');
+  assert.equal(context.statsForGame(rows,8,7),null);
+});
 test('the season archive covers every round and retains old scores in date order',()=>{
   const data = require('./dist/clubs-v1.json');
   const all=[...data.completed,...data.upcoming];

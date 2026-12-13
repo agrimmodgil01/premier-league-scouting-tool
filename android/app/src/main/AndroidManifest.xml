@@ -1,9 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application android:label="Touchline." android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
         android:theme="@style/TouchlineTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".ScoutingActivity" android:exported="false"/>
+        <service android:name=".MatchAlerts" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <!-- Keep the original launcher component name for upgrades. -->
         <activity-alias android:name=".MainActivity" android:targetActivity=".ScoutingActivity"
             android:exported="true" android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline">
