@@ -3,11 +3,27 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <application android:label="Touchline." android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
         android:theme="@style/TouchlineTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".ScoutingActivity" android:exported="false"/>
         <service android:name=".MatchAlerts" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name=".MatchTracker" android:exported="false" android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled live football event alerts for selected fixtures from kickoff until full time, with an ongoing notification and stop control."/>
+        </service>
+        <receiver android:name=".MatchTracker$Kickoff" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
         <!-- Keep the original launcher component name for upgrades. -->
         <activity-alias android:name=".MainActivity" android:targetActivity=".ScoutingActivity"
             android:exported="true" android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline">

@@ -33,18 +33,24 @@ import java.util.Set;
 /** A single network-constrained background job for all opted-in fixtures. */
 public class MatchAlerts extends JobService {
     static final int REQUEST = 343;
-    private static final String CHANNEL = "match-events";
-    private static final long HOUR = 3600000L;
+    static final String CHANNEL = "match-events";
+    static final long HOUR = 3600000L;
     private volatile Thread worker;
 
-    private static SharedPreferences store(Context c) {
+    static SharedPreferences store(Context c) {
         return c.getSharedPreferences("match-alerts-2026", MODE_PRIVATE);
     }
 
-    static void handle(Activity activity, String json) {
+    static void handle(Activity activity, String json,androidx.webkit.JavaScriptReplyProxy reply) {
         try {
             JSONObject data = new JSONObject(json);
             SharedPreferences prefs = store(activity);
+            String type=data.optString("type");
+            if ("tracker".equals(type) || "tracker-status".equals(type)) {
+                if ("tracker".equals(type)) MatchTracker.configure(activity,data.getBoolean("enabled"));
+                reply.postMessage(MatchTracker.status(activity));
+                return;
+            }
             if ("batch".equals(data.optString("type"))) {
                 SharedPreferences.Editor edit = prefs.edit();
                 JSONArray add = data.getJSONArray("add"), remove = data.getJSONArray("remove");
@@ -89,7 +95,7 @@ public class MatchAlerts extends JobService {
         } catch (JSONException ignored) { /* Reject incomplete messages. */ }
     }
 
-    private static void enableNotifications(Activity activity) {
+    static void enableNotifications(Activity activity) {
         NotificationManager manager = activity.getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
         if (Build.VERSION.SDK_INT>=33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
@@ -117,7 +123,8 @@ public class MatchAlerts extends JobService {
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
 
-    private static void schedule(Context c) {
+    static void schedule(Context c) {
+        MatchTracker.plan(c);
         SharedPreferences prefs=store(c);
         long now=System.currentTimeMillis(),next=Long.MAX_VALUE;
         for (String id:prefs.getAll().keySet()) {
@@ -160,11 +167,12 @@ public class MatchAlerts extends JobService {
         }
     }
 
-    private void check(String id,JSONObject watch) throws Exception {
+    static void check(Context context,String id,JSONObject watch) throws Exception {
         long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
         if (now<kickoff || now>kickoff+4*HOUR) return;
         URL url=new URL("https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v1/matches/"+id+"/timeline");
         HttpURLConnection conn=(HttpURLConnection)url.openConnection();
+        conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(6000);
         conn.setRequestProperty("Origin","https://www.premierleague.com");
@@ -190,9 +198,9 @@ public class MatchAlerts extends JobService {
                 event.optString("teamId")+"|"+event.optString("playerId");
             String team=event.optString("teamId");
             if (!team.isEmpty() && watch.has(team)) title+=" · "+watch.getString(team);
-            send(this,id,key,title,watch.getString("title"));
+            send(context,id,key,title,watch.getString("title"));
         }
-        if (ended) store(this).edit().remove(id).remove("seen"+id).apply();
+        if (ended) store(context).edit().remove(id).remove("seen"+id).apply();
     }
 
     @Override public boolean onStartJob(JobParameters params) {
@@ -201,7 +209,8 @@ public class MatchAlerts extends JobService {
             for (String id:prefs.getAll().keySet()) {
                 if (worker!=Thread.currentThread()) return;
                 if (id.matches("[0-9]{7}")) {
-                    try { check(id,new JSONObject(prefs.getString(id,"{}"))); }
+                    if (MatchTracker.running) break;
+                    try { check(this,id,new JSONObject(prefs.getString(id,"{}"))); }
                     catch (Exception ignored) { /* Next network job retries. */ }
                 }
             }

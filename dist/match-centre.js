@@ -25,7 +25,8 @@ function reportFromPage(page, source, game) {
       kind=e.ownGoal?'Own goal':'Goal';
       detail=[detail,e.goalDescription!==kind && e.goalDescription,e.assistStr].filter(Boolean).join(' · ');
     } else if (kind==='MissedPenalty') kind='Missed penalty';
-    events.push({time,kind,detail,home:e.isHome,player:e.player?.id,on:e.swap?.[0]?.id,off:e.swap?.[1]?.id});
+    events.push({time,kind,detail,home:e.isHome,player:e.player?.id ?? e.playerId,assist:e.assistPlayerId,
+      on:e.swap?.[0]?.id,off:e.swap?.[1]?.id});
   }
   const labels={BallPossesion:'Possession (%)',expected_goals:'Expected goals',total_shots:'Shots',
     ShotsOnTarget:'Shots on target',big_chance:'Big chances',corners:'Corners',Offsides:'Offsides',
@@ -105,7 +106,6 @@ function matchSheet(sheet,home,events,timeline) {
     if (!on || !off || on===off) return;
     off.subOff=time;
     on.subOn=time;
-    off.replacement=on;
   }
   for (const e of events) {
     if (e.home!=null && e.home!==home) continue;
@@ -114,32 +114,37 @@ function matchSheet(sheet,home,events,timeline) {
       swap(byPlayer(e.on,on),byPlayer(e.off,off?.replace(/ off$/,'')),e.time);
     } else if (e.kind.endsWith(' card')) card(byPlayer(e.player,e.detail),e.kind);
   }
-  // The league emits paired off/on records, sometimes before the ratings report.
-  const offByTime=new Map();
+  // Each player keeps their original spot, even if a substitute later comes off.
   const cards={YELLOW_CARD:'Yellow card',RED_CARD:'Red card',SECOND_YELLOW:'Second yellow card',SECOND_YELLOW_CARD:'Second yellow card'};
   for (const e of timeline) {
     const p=byOpta(e.playerId);
     if (!p) continue;
-    const key=[e.periodId,e.minutes,e.seconds].join('/');
     if (cards[e.eventType]) card(p,cards[e.eventType]);
-    if (e.eventType==='PLAYER_SUBSTITUTE_OFF') {
-      p.subOff ||= leagueMinute(e);
-      if (!offByTime.has(key)) offByTime.set(key,[]);
-      offByTime.get(key).push(p);
-    }
-  }
-  for (const e of timeline) {
-    if (e.eventType!=='PLAYER_SUBSTITUTE_ON') continue;
-    const on=byOpta(e.playerId);
-    if (!on) continue;
-    on.subOn ||= leagueMinute(e);
-    const off=offByTime.get([e.periodId,e.minutes,e.seconds].join('/'))?.shift();
-    if (off && !off.replacement && !roster.some(p=>p.replacement===on)) swap(on,off,on.subOn);
+    if (e.eventType==='PLAYER_SUBSTITUTE_OFF') p.subOff ||= leagueMinute(e);
+    if (e.eventType==='PLAYER_SUBSTITUTE_ON') p.subOn ||= leagueMinute(e);
   }
   return {...sheet,rows,bench};
 }
 
-function scoringSummary(game,report,timeline,roster) {
+function creditGoals(sheet,goals) {
+  if (!sheet) return;
+  const team=[...sheet.rows.flat(),...sheet.bench];
+  for (const p of team) {p.goals=0;p.assists=0;}
+  function find(id,name) {
+    if (id!=null) return team.find(p=>String(p.fotmob)===String(id));
+    const matches=team.filter(p=>p.name===name);
+    return matches.length===1?matches[0]:null;
+  }
+  for (const e of goals) {
+    if (e.kind!=='Goal') continue;
+    const scorer=e.opta?team.find(p=>p.opta===e.opta):find(e.player,e.detail.split(' · ')[0]);
+    const assistant=find(e.assist,e.detail.split(' · assist by ')[1]);
+    if (scorer) scorer.goals++;
+    if (assistant && assistant!==scorer) assistant.assists++;
+  }
+}
+
+function scoringSummary(game,report,timeline,roster,sheets=[]) {
   const goals=(report?.events || []).filter(e=>['Goal','Own goal'].includes(e.kind));
   const league=[];
   for (const e of timeline) {
@@ -147,15 +152,21 @@ function scoringSummary(game,report,timeline,roster) {
     const own=e.eventType==='OWN_GOAL',id=String(e.playerId);
     const name=roster.find(p=>String(p.opta)===id)?.name || players.find(p=>p.kit===id)?.name;
     if (!name || ![game.home,game.away].includes(Number(e.teamId))) continue;
-    league.push({home:(Number(e.teamId)===game.home)!==own,time:leagueMinute(e),
+    league.push({home:(Number(e.teamId)===game.home)!==own,time:leagueMinute(e),opta:id,
       kind:own?'Own goal':'Goal',detail:name+(e.eventType==='PENALTY_SCORED'?' · Penalty':'')});
   }
   return [true,false].map((home,i)=>{
     const total=(game.scores || report?.scores)?.[i];
     const published=goals.filter(e=>e.home===home),latest=league.filter(e=>e.home===home);
     // Avoid showing a rescinded goal while the two feeds catch up.
-    const list=published.length===total?published:latest.length===total?latest:
+    const list=published.length===total?published:latest.length===total?latest.map(goal=>{
+      // Keep published assists when a new goal reaches the league timeline first.
+      const player=roster.find(p=>p.opta===goal.opta);
+      return published.find(e=>e.time===goal.time && e.kind===goal.kind &&
+        (e.player!=null?String(e.player)===player?.fotmob:e.detail.split(' · ')[0]===player?.name)) || goal;
+    }):
       published.length<total?published:[];
+    creditGoals(sheets[i],list);
     return list.sort((a,b)=>eventMinute(a)-eventMinute(b)).map(e=>{
       const tag=e.kind==='Own goal'?' (OG)':/penalty/i.test(e.detail)?' (pen)':'';
       return '<span>'+escapeText(e.detail.split(' · ')[0])+tag+' <time>'+escapeText(e.time)+'′</time></span>';
@@ -275,7 +286,7 @@ function paintMatch() {
     return matchSheet(sheet,!i,report?.events || [],timeline);
   });
   const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
-  const scorers=scoringSummary(g,report,timeline,roster);
+  const scorers=scoringSummary(g,report,timeline,roster,sheets);
   const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+'<div class="scorers">'+scorers[i]+'</div></div>';
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);

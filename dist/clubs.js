@@ -79,11 +79,19 @@ function subMarker(minute, on) {
 }
 
 function matchBadges(p) {
+  const boot='<svg class="assist-boot" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">'+
+    '<path d="M2 6q0-2 2-1l4 3 4-2 3 4 6 2q2 1 2 4v1H2zM3 18h3v3H3zm6 0h3v3H9zm8 0h3v3h-3z"/>'+
+    '<path d="m12 8-2 2m4 0-2 2m4 0-2 2" fill="none" stroke="#192726" stroke-width="1.5"/></svg>';
+  const marks=[['goal',p.goals,'⚽'],['assist',p.assists,boot]].map(([kind,n,icon])=>{
+    if (!n) return '';
+    const label=n+' '+kind+(n===1?'':'s');
+    return '<span class="player-marks" role="img" title="'+label+'" aria-label="'+label+'">'+icon.repeat(n)+'</span>';
+  }).join('');
   const card=p.card?'<span class="player-card '+(p.card==='Yellow card'?'yellow':p.card==='Red card'?'red':'second')+
     '" role="img" title="'+escapeText(p.card)+'" aria-label="'+escapeText(p.card)+'"></span>':'';
   const rating=Number.isFinite(p.rating)?'<span class="match-rating '+(p.rating>=7?'high':p.rating<6?'low':'mid')+
     '" aria-label="Rating '+p.rating.toFixed(1)+'">'+p.rating.toFixed(1)+'</span>':'';
-  return card || rating?'<span class="player-badges">'+card+rating+'</span>':'';
+  return marks || card || rating?'<span class="player-badges">'+marks+card+rating+'</span>':'';
 }
 
 function benchList(sheet, showChanges=false) {
@@ -97,19 +105,11 @@ function benchList(sheet, showChanges=false) {
 }
 
 function lineupPitch(match, showChanges=false) {
-  function position(starter) {
-    let p=starter,departed='';
-    const seen=new Set([p]);
-    while (showChanges && p.replacement && !seen.has(p.replacement)) {
-      departed+='<div class="pitch-out" title="'+escapeText(p.name)+'">'+subMarker(p.subOn,true)+subMarker(p.subOff,false)+
-        '<span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+matchBadges(p)+'</div>';
-      p=p.replacement;
-      seen.add(p);
-    }
-    const arrow=showChanges?(p.subOff?subMarker(p.subOff,false):subMarker(p.subOn,true)):'';
+  function position(p) {
+    const arrow=showChanges?subMarker(p.subOff,false):'';
     return '<div class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+arrow+escapeText(p.number ?? '–')+
       (p.captain?'<small aria-label="Captain">C</small>':'')+'</span><span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+
-      (showChanges?matchBadges(p):'')+departed+'</div>';
+      (showChanges?matchBadges(p):'')+'</div>';
   }
   const rows = match.rows.slice().reverse().map((row, index) =>
     '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(position).join('')+'</div>').join('');

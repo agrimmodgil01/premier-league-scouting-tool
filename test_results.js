@@ -145,7 +145,7 @@ test('live reports show actual ratings, stoppage time, substitutions, cards and 
   assert.equal(parse(),null);
 });
 
-test('the pitch pairs subs, preserves cards and ratings, and leaves the standalone XI untouched',()=>{
+test('starters stay on the pitch and changes, cards and ratings follow substitutes on the bench',()=>{
   const app=vm.createContext({escapeText:String});
   for(const file of ['clubs','match-centre']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   const base={rows:[[{name:'A',opta:'10',rating:6.7}]],bench:[{name:'B',opta:'11',rating:7.2},{name:'C',opta:'12'}]};
@@ -156,10 +156,39 @@ test('the pitch pairs subs, preserves cards and ratings, and leaves the standalo
     {eventType:'RED_CARD',playerId:'12',minutes:94,periodId:'2'}];
   const sheet=app.matchSheet(base,true,events,timeline);
   const html=app.lineupPitch(sheet,true);
-  for (const marker of ['→ 66′','← 66′','→ 90+3′','← 90+3′','Yellow card','Red card','6.7','7.2']) assert.ok(html.includes(marker),marker);
-  assert.match(app.benchList(sheet,true),/→ 90\+3′/);
+  const bench=app.benchList(sheet,true);
+  for (const marker of ['← 66′','Yellow card','6.7','>A<']) assert.ok(html.includes(marker),marker);
+  for (const marker of ['→ 66′','→ 90+3′','← 90+3′','Red card','7.2','>B<','>C<']) {
+    assert.ok(bench.includes(marker),marker);
+    assert.ok(!html.includes(marker),marker);
+  }
   assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|player-card|match-rating/);
-  assert.equal(base.rows[0][0].replacement,undefined);
+  assert.equal(base.rows[0][0].subOff,undefined);
+});
+
+test('one ball or boot for each confirmed contribution, including substitutes and late corrections',()=>{
+  const app=vm.createContext({escapeText:String,players:[]});
+  for(const file of ['clubs','match-centre']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  const sheet={rows:[[{name:'A',opta:'10',fotmob:'1'}]],bench:[{name:'B',opta:'11',fotmob:'2',subOn:'5'}]};
+  const roster=[...sheet.rows[0],...sheet.bench];
+  const game={home:3,away:7,scores:[4,0]};
+  const report={events:[
+    {home:true,kind:'Goal',time:'10',detail:'B · assist by A'},
+    {home:true,kind:'Goal',time:'15',detail:'B',player:2,assist:1},
+    {home:true,kind:'Goal',time:'20',detail:'A · Penalty'},
+    {home:true,kind:'Own goal',time:'25',detail:'A'}]};
+  const refresh=()=>app.scoringSummary(game,report,[],roster,[sheet]);
+  refresh();refresh();
+  const pitch=app.lineupPitch(sheet,true),bench=app.benchList(sheet,true);
+  assert.equal(pitch.match(/⚽/g).length,1);
+  assert.equal(pitch.match(/assist-boot/g).length,2);
+  assert.equal(bench.match(/⚽/g).length,2);
+  assert.doesNotMatch(bench,/assist-boot/);
+  game.scores=[0,0];refresh();
+  assert.doesNotMatch(app.lineupPitch(sheet,true)+app.benchList(sheet,true),/⚽|assist-boot/);
+  game.scores=[1,0];
+  app.scoringSummary(game,null,[{teamId:'3',eventType:'GOAL',minutes:9,playerId:'11'}],roster,[sheet]);
+  assert.equal(sheet.bench[0].goals,1);
 });
 
 test('scoreboard sorts scorers, credits own goals to the opponent and hides stale goals',()=>{

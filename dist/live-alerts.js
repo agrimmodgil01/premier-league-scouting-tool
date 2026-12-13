@@ -67,11 +67,25 @@ function bellIcon(on) {
     '<path d="M10 20q2 2 4 0M12 2v1"/>'+(on?'<path d="M2 8q0-3 2-5m18 5q0-3-2-5"/>':'')+'</svg>';
 }
 
+let trackerState='off';
+function trackerControl() {
+  const state=trackerState;
+  const info={off:'Start at kickoff, even after you swipe Touchline away. Checks every 5 seconds during play, uses extra battery and data, and shows a quiet notification.',
+    notifications:'Allow Touchline notifications in Android settings to get match alerts.',
+    alarms:'Allow Alarms & reminders for Touchline so tracking can start at kickoff.',
+    ready:'Enabled for your match and team bells. Tracking stops at full time. Android may delay updates while asleep.'};
+  return '<span><strong>Live alerts when closed</strong><small>'+info[state]+'</small></span>'+
+    '<button type="button" class="small-btn" data-tracker="'+(state==='ready'?'off':'on')+'">'+
+    (state==='ready'?'Turn off':state==='off'?'Enable':'Finish setup')+'</button>'+
+    (state==='notifications'||state==='alarms'?'<button type="button" data-tracker="off">Cancel</button>':'');
+}
+
 function teamAlertPanel() {
   return '<details class="panel team-alerts"><summary><span class="match-bell">'+bellIcon(followedClubs.size)+'</span>Team alerts'+
     '<small>'+(followedClubs.size?followedClubs.size+' followed':'Choose teams')+'</small></summary>'+
     '<p>Follow a club for every remaining league match this season. Use a match bell to mute just that game.'+
-    (window.TouchlineAlerts?'':' Keep Touchline open to receive alerts.')+'</p><div>'+
+    (window.TouchlineAlerts?'':' Keep Touchline open to receive alerts.')+'</p>'+
+    (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':'')+'<div>'+
     clubFeed.clubs.map(c=>'<button type="button" class="match-bell" data-follow="'+c.code+'" aria-pressed="'+
       followedClubs.has(c.code)+'">'+clubLabel(c.name)+bellIcon(followedClubs.has(c.code))+'</button>').join('')+'</div></details>';
 }
@@ -333,6 +347,11 @@ function restoreWatches() {
 function bindLiveAlerts() {
   restoreWatches();
   document.addEventListener('click',event=>{
+    const tracker=event.target.closest('[data-tracker]');
+    if (tracker) {
+      nativeAlert({type:'tracker',enabled:tracker.dataset.tracker==='on'});
+      return;
+    }
     const team=event.target.closest('[data-follow]');
     if (team) {
       const result=toggleTeam(Number(team.dataset.follow));
@@ -349,7 +368,17 @@ function bindLiveAlerts() {
     const button=event.target.closest('[data-watch]');
     if (button) toggleBell(button.dataset.watch);
   });
-  if (window.TouchlineAlerts) window.TouchlineAlerts.onmessage=e=>announce('Match alerts',e.data);
+  if (window.TouchlineAlerts) {
+    window.TouchlineAlerts.onmessage=e=>{
+      if (!['off','ready','alarms','notifications'].includes(e.data)) return;
+      trackerState=e.data;
+      if ($('trackerControl')) $('trackerControl').innerHTML=trackerControl();
+    };
+    const refreshTracker=()=>nativeAlert({type:'tracker-status'});
+    window.addEventListener('touchline-resume',refreshTracker);
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshTracker();});
+    refreshTracker();
+  }
   window.addEventListener('touchline-fixture',e=>{
     if (!/^\d{7}$/.test(e.detail)) return;
     pendingFixture=e.detail;

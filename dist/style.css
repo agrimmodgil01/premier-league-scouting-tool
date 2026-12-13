@@ -221,10 +221,11 @@ button.fixture-row:hover{background:#ffffff07}
 .shirt-num>.sub-marker{position:absolute;left:50%;bottom:calc(100% + 2px);transform:translateX(-50%);z-index:1}
 .pitch-row:has(.shirt-num>.sub-marker){padding-top:18px}
 .match-sides .pitch-player{grid-template-columns:minmax(0,1fr)}
-.pitch-out{display:grid;justify-items:center;gap:2px;max-width:100%;margin-top:3px;padding-top:5px;border-top:1px solid #ffffff40}
-.pitch-out .pitch-name{color:#d4ded9;background:#10281fb3;font-size:11px}
-.player-badges{display:inline-flex;gap:5px;align-items:center}
-.match-bench .player-badges{margin-left:auto}
+.player-badges,.player-marks{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:100%}
+.player-marks{gap:1px;font-size:13px;line-height:1.15;overflow-wrap:anywhere}
+.assist-boot{width:16px;height:16px;color:#ffda84;transform:rotate(-12deg)}
+.match-bench .player-badges{margin-left:auto;justify-content:flex-end;max-width:44%}
+.match-bench li>div{min-width:0;overflow-wrap:anywhere}
 .player-badges .match-rating{font:800 12px/1.35 DM,sans-serif;font-variant-numeric:tabular-nums}
 .match-rating.mid{background:#ffcf75;color:#2a210c}
 .match-rating.low{background:#ff9687;color:#381611}
@@ -244,6 +245,10 @@ button.fixture-row:hover{background:#ffffff07}
 .team-alerts [data-follow] svg{flex:none;width:17px;height:17px}
 .team-alerts [data-follow][aria-pressed=true]{border-color:var(--accent)}
 .team-alerts .club-label{color:var(--white)}
+#trackerControl{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 16px 14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#101617;font-size:13px}
+#trackerControl span{flex:1 1 180px;display:grid;gap:4px}
+#trackerControl small{color:var(--soft);line-height:1.4;font-size:12px}
+#trackerControl button{color:var(--accent);min-height:40px}
 .match-bench{padding:0 12px}.match-bench summary{cursor:pointer;font-weight:700;padding:10px 0}
 .match-bench ul{margin:0;padding:0;list-style:none}.match-bench li{display:flex;align-items:center;gap:9px;min-height:42px;border-top:1px solid var(--line);padding:6px 0}
 .match-bench img{flex:none;object-fit:contain;background:#283331;border-radius:50%}.match-bench li div>span:last-child{display:block;font-size:14px}.match-bench li .sub-marker{margin-right:3px}

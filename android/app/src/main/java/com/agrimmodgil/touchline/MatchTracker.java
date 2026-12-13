@@ -1,0 +1,196 @@
+package com.agrimmodgil.touchline;
+
+import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.IBinder;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.widget.Toast;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/** One visible, opt-in tracker for concurrent live fixtures. No WebView is needed. */
+public final class MatchTracker extends Service {
+    private static final String ENABLED="liveTracker", CHANNEL="tracking-status";
+    private static final String START="com.agrimmodgil.touchline.KICKOFF";
+    private static final String STOP="com.agrimmodgil.touchline.STOP_TRACKING";
+    private static final int NOTICE=346;
+    static volatile boolean running;
+    private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    private volatile int latestStart;
+    private PowerManager.WakeLock activePoll;
+    private String display="";
+
+    static boolean enabled(Context c) {
+        return MatchAlerts.store(c).getBoolean(ENABLED,false);
+    }
+
+    static String status(Context c) {
+        if (!enabled(c)) return "off";
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        NotificationChannel events=manager.getNotificationChannel(MatchAlerts.CHANNEL);
+        if (!manager.areNotificationsEnabled() || (events!=null && events.getImportance()==NotificationManager.IMPORTANCE_NONE))
+            return "notifications";
+        if (Build.VERSION.SDK_INT>=31 && !c.getSystemService(AlarmManager.class).canScheduleExactAlarms())
+            return "alarms";
+        return "ready";
+    }
+
+    static void configure(Activity activity,boolean enable) {
+        MatchAlerts.store(activity).edit().putBoolean(ENABLED,enable).apply();
+        if (enable) {
+            MatchAlerts.enableNotifications(activity);
+            try {
+                if (status(activity).equals("alarms")) {
+                    activity.startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        Uri.parse("package:"+activity.getPackageName())));
+                } else if (status(activity).equals("notifications") && (Build.VERSION.SDK_INT<33 ||
+                        activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)==
+                            android.content.pm.PackageManager.PERMISSION_GRANTED)) {
+                    activity.startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE,activity.getPackageName()));
+                }
+            } catch (android.content.ActivityNotFoundException ignored) {
+                Toast.makeText(activity,"Allow notifications and Alarms & reminders in Android settings.",Toast.LENGTH_LONG).show();
+            }
+        }
+        MatchAlerts.schedule(activity);
+    }
+
+    private static final class Fixtures {
+        final Map<String,JSONObject> active=new LinkedHashMap<>();
+        long next=Long.MAX_VALUE;
+        Fixtures(Context c) {
+            long now=System.currentTimeMillis();
+            for (Map.Entry<String,?> item:MatchAlerts.store(c).getAll().entrySet()) {
+                if (!item.getKey().matches("[0-9]{7}") || !(item.getValue() instanceof String)) continue;
+                try {
+                    JSONObject watch=new JSONObject((String)item.getValue());
+                    long kickoff=watch.optLong("kickoff");
+                    if (kickoff>now) next=Math.min(next,kickoff);
+                    else if (kickoff>0 && now<kickoff+4*MatchAlerts.HOUR) active.put(item.getKey(),watch);
+                } catch (JSONException ignored) { /* Discard malformed saved fixtures. */ }
+            }
+        }
+    }
+
+    // Only the next kickoff needs an alarm. Reschedule on edits, reboot and permission changes.
+    static void plan(Context c) {
+        if (enabled(c)) c.getSystemService(NotificationManager.class).createNotificationChannel(
+            new NotificationChannel(MatchAlerts.CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
+        AlarmManager alarms=c.getSystemService(AlarmManager.class);
+        PendingIntent alarm=PendingIntent.getBroadcast(c,NOTICE,new Intent(c,Kickoff.class).setAction(START),
+            PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Intent service=new Intent(c,MatchTracker.class);
+        if (!status(c).equals("ready")) {
+            alarms.cancel(alarm);
+            if (running) c.stopService(service);
+            return;
+        }
+        Fixtures fixtures=new Fixtures(c);
+        long next=fixtures.next;
+        if (!fixtures.active.isEmpty() && !running) {
+            if (c instanceof Activity) launch(c);
+            else next=Math.min(next,System.currentTimeMillis()+1000);
+        } else if (fixtures.active.isEmpty() && running) c.stopService(service);
+        if (next==Long.MAX_VALUE) alarms.cancel(alarm);
+        else try {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,alarm);
+        } catch (SecurityException ignored) { /* Access revoked. The regular job remains scheduled. */ }
+    }
+
+    private static void launch(Context c) {
+        try { c.startForegroundService(new Intent(c,MatchTracker.class)); }
+        catch (IllegalStateException | SecurityException ignored) { /* Scheduled job fallback. */ }
+    }
+
+    public static final class Kickoff extends BroadcastReceiver {
+        @Override public void onReceive(Context c,Intent intent) {
+            if (STOP.equals(intent.getAction())) {
+                MatchAlerts.store(c).edit().putBoolean(ENABLED,false).apply();
+                MatchAlerts.schedule(c);
+            } else if (START.equals(intent.getAction()) && status(c).equals("ready") && !new Fixtures(c).active.isEmpty()) {
+                launch(c);
+            } else MatchAlerts.schedule(c);
+        }
+    }
+
+    private Notification notice(String text) {
+        PendingIntent stop=PendingIntent.getBroadcast(this,NOTICE,new Intent(this,Kickoff.class).setAction(STOP),
+            PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent open=PendingIntent.getActivity(this,NOTICE,new Intent(this,ScoutingActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.alert_icon)
+            .setContentTitle("Touchline. · Live match alerts").setContentText(text).setContentIntent(open)
+            .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
+            .addAction(new Notification.Action.Builder(null,"Turn off live tracking",stop).build()).build();
+    }
+
+    @Override public int onStartCommand(Intent intent,int flags,int startId) {
+        latestStart=startId;
+        NotificationManager manager=getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Live tracking",NotificationManager.IMPORTANCE_LOW));
+        startForeground(NOTICE,notice("Checking followed matches…"));
+        display="";
+        if (!running) {
+            running=true;
+            activePoll=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
+                "com.agrimmodgil.touchline:LiveMatch");
+            activePoll.setReferenceCounted(false);
+            worker.scheduleWithFixedDelay(this::poll,0,5,TimeUnit.SECONDS);
+        }
+        plan(this);
+        return START_STICKY;
+    }
+
+    private void poll() {
+        int start=latestStart;
+        Fixtures fixtures=new Fixtures(this);
+        if (!status(this).equals("ready") || fixtures.active.isEmpty()) {
+            stopSelf(start);
+            return;
+        }
+        // Screen-off polling is opt-in. A stalled worker cannot leave the CPU awake indefinitely.
+        synchronized (this) {
+            if (worker.isShutdown()) return;
+            activePoll.acquire(20000L);
+        }
+        String text=fixtures.active.size()==1?fixtures.active.values().iterator().next().optString("title"):
+            fixtures.active.size()+" followed matches";
+        if (!text.equals(display)) {
+            display=text;
+            try { getSystemService(NotificationManager.class).notify(NOTICE,notice(text)); }
+            catch (SecurityException ignored) { stopSelf(start); return; }
+        }
+        for (Map.Entry<String,JSONObject> entry:fixtures.active.entrySet()) {
+            if (worker.isShutdown() || !enabled(this)) return;
+            try { MatchAlerts.check(this,entry.getKey(),entry.getValue()); }
+            catch (Exception ignored) { /* Retry after the interval. */ }
+        }
+    }
+
+    @Override public synchronized void onDestroy() {
+        running=false;
+        worker.shutdownNow();
+        if (activePoll!=null && activePoll.isHeld()) activePoll.release();
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}

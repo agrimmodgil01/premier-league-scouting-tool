@@ -88,7 +88,7 @@ public class ScoutingActivity extends Activity {
                     (view, message, origin, mainFrame, reply) -> {
                         if (mainFrame && view.getUrl()!=null && HOME.equals(Uri.parse(view.getUrl())
                                 .buildUpon().fragment(null).build().toString())) {
-                            MatchAlerts.handle(this, message.getData());
+                            if (message.getData()!=null) MatchAlerts.handle(this, message.getData(),reply);
                         }
                     });
         }
@@ -147,10 +147,19 @@ public class ScoutingActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        MatchTracker.plan(this);
+        if (dashboard!=null) dashboard.evaluateJavascript("window.dispatchEvent(new Event('touchline-resume'))",null);
+    }
+
+    @Override
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == MatchAlerts.REQUEST && (results.length==0 || results[0]!=PackageManager.PERMISSION_GRANTED)) {
             Toast.makeText(this,"Phone notifications are off. Alerts will still appear inside Touchline.",Toast.LENGTH_LONG).show();
+        } else if (code==MatchAlerts.REQUEST && MatchTracker.enabled(this)) {
+            MatchTracker.configure(this,true);
         }
     }
 
