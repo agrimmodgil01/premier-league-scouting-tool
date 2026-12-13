@@ -25,7 +25,7 @@ function reportFromPage(page, source, game) {
       kind=e.ownGoal?'Own goal':'Goal';
       detail=[detail,e.goalDescription!==kind && e.goalDescription,e.assistStr].filter(Boolean).join(' · ');
     } else if (kind==='MissedPenalty') kind='Missed penalty';
-    events.push({time,kind,detail,home:e.isHome});
+    events.push({time,kind,detail,home:e.isHome,player:e.player?.id,on:e.swap?.[0]?.id,off:e.swap?.[1]?.id});
   }
   const labels={BallPossesion:'Possession (%)',expected_goals:'Expected goals',total_shots:'Shots',
     ShotsOnTarget:'Shots on target',big_chance:'Big chances',corners:'Corners',Offsides:'Offsides',
@@ -44,7 +44,7 @@ function reportFromPage(page, source, game) {
     if (shape.some(n=>!Number.isInteger(n)||n<1) || shape.reduce((a,b)=>a+b,0)!==11) return null;
     function player(p) {
       const rating=p.performance?.rating;
-      return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),captain:p.isCaptain===true,
+      return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),opta:String(content.playerStats?.[p.id]?.optaId || ''),captain:p.isCaptain===true,
         rating:Number.isFinite(rating) && rating>0 && rating<=10?rating:null,...changes.get(String(p.id))};
     }
     const starters=side.starters.map(player);
@@ -78,6 +78,89 @@ function fixtureActions(game) {
     }
   }
   return events;
+}
+
+function eventMinute(e) {
+  const [m,a=0]=String(e.time).split('+').map(Number);
+  return m*100+a;
+}
+
+function leagueMinute(e) {
+  const minute=Number(e.minutes)+1, end=String(e.periodId)==='1'?45:90;
+  return minute>end?end+'+'+(minute-end):String(minute);
+}
+
+// Annotate a copy on every refresh so corrections also remove old markers.
+function matchSheet(sheet,home,events,timeline) {
+  if (!sheet) return null;
+  const copy=p=>({...p});
+  const rows=sheet.rows.map(row=>row.map(copy)),bench=(sheet.bench || []).map(copy);
+  const roster=[...rows.flat(),...bench];
+  const byOpta=id=>roster.find(p=>p.opta && String(p.opta)===String(id));
+  const byPlayer=(id,name)=>roster.find(p=>id!=null?String(p.fotmob)===String(id):p.name===name);
+  function card(p,kind) {
+    if (p && (!p.card || kind!=='Yellow card')) p.card=kind;
+  }
+  function swap(on,off,time) {
+    if (!on || !off || on===off) return;
+    off.subOff=time;
+    on.subOn=time;
+    off.replacement=on;
+  }
+  for (const e of events) {
+    if (e.home!=null && e.home!==home) continue;
+    if (e.kind==='Substitution') {
+      const [on,off]=e.detail.split(' on · ');
+      swap(byPlayer(e.on,on),byPlayer(e.off,off?.replace(/ off$/,'')),e.time);
+    } else if (e.kind.endsWith(' card')) card(byPlayer(e.player,e.detail),e.kind);
+  }
+  // The league emits paired off/on records, sometimes before the ratings report.
+  const offByTime=new Map();
+  const cards={YELLOW_CARD:'Yellow card',RED_CARD:'Red card',SECOND_YELLOW:'Second yellow card',SECOND_YELLOW_CARD:'Second yellow card'};
+  for (const e of timeline) {
+    const p=byOpta(e.playerId);
+    if (!p) continue;
+    const key=[e.periodId,e.minutes,e.seconds].join('/');
+    if (cards[e.eventType]) card(p,cards[e.eventType]);
+    if (e.eventType==='PLAYER_SUBSTITUTE_OFF') {
+      p.subOff ||= leagueMinute(e);
+      if (!offByTime.has(key)) offByTime.set(key,[]);
+      offByTime.get(key).push(p);
+    }
+  }
+  for (const e of timeline) {
+    if (e.eventType!=='PLAYER_SUBSTITUTE_ON') continue;
+    const on=byOpta(e.playerId);
+    if (!on) continue;
+    on.subOn ||= leagueMinute(e);
+    const off=offByTime.get([e.periodId,e.minutes,e.seconds].join('/'))?.shift();
+    if (off && !off.replacement && !roster.some(p=>p.replacement===on)) swap(on,off,on.subOn);
+  }
+  return {...sheet,rows,bench};
+}
+
+function scoringSummary(game,report,timeline,roster) {
+  const goals=(report?.events || []).filter(e=>['Goal','Own goal'].includes(e.kind));
+  const league=[];
+  for (const e of timeline) {
+    if (!['GOAL','OWN_GOAL','PENALTY_SCORED'].includes(e.eventType)) continue;
+    const own=e.eventType==='OWN_GOAL',id=String(e.playerId);
+    const name=roster.find(p=>String(p.opta)===id)?.name || players.find(p=>p.kit===id)?.name;
+    if (!name || ![game.home,game.away].includes(Number(e.teamId))) continue;
+    league.push({home:(Number(e.teamId)===game.home)!==own,time:leagueMinute(e),
+      kind:own?'Own goal':'Goal',detail:name+(e.eventType==='PENALTY_SCORED'?' · Penalty':'')});
+  }
+  return [true,false].map((home,i)=>{
+    const total=(game.scores || report?.scores)?.[i];
+    const published=goals.filter(e=>e.home===home),latest=league.filter(e=>e.home===home);
+    // Avoid showing a rescinded goal while the two feeds catch up.
+    const list=published.length===total?published:latest.length===total?latest:
+      published.length<total?published:[];
+    return list.sort((a,b)=>eventMinute(a)-eventMinute(b)).map(e=>{
+      const tag=e.kind==='Own goal'?' (OG)':/penalty/i.test(e.detail)?' (pen)':'';
+      return '<span>'+escapeText(e.detail.split(' · ')[0])+tag+' <time>'+escapeText(e.time)+'′</time></span>';
+    }).join('');
+  });
 }
 
 function syncOpenMatch(fixtures) {
@@ -185,21 +268,28 @@ function paintMatch() {
     $('dialogTitle').innerHTML=title;
   }
   const header=$('dialog').querySelector('.match-scoreboard');
-  const banner=clubLabel(home)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
-    (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+clubLabel(away);
+  const timeline=scoreFeeds.get(g.id)?.timeline || [];
+  const sheets=['home','away'].map((side,i)=>{
+    const code=i?g.away:g.home;
+    const sheet=report?.[side] || openGame[side] || clubFeed.clubs.find(c=>c.code===code)?.matches.find(m=>m.id===g.id);
+    return matchSheet(sheet,!i,report?.events || [],timeline);
+  });
+  const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
+  const scorers=scoringSummary(g,report,timeline,roster);
+  const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+'<div class="scorers">'+scorers[i]+'</div></div>';
+  const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
+    (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);
   if (header.innerHTML!==banner) header.innerHTML=banner;
   $('dialog').querySelectorAll('[data-match-view]').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.matchView)));
   function side(code,sheet) {
-    sheet=sheet || clubFeed.clubs.find(c=>c.code===code)?.matches.find(m=>m.id===g.id);
     return '<section><h3>'+escapeText(names.get(code))+'<small>'+escapeText(sheet?.formation || '')+'</small></h3>'+
       (sheet?lineupPitch(sheet,true)+benchList(sheet,true):'<p>'+(pending?'Loading lineup…':'Confirmed lineup unavailable.')+'</p>')+'</section>';
   }
   let html='';
   if (tab==='lineups') {
-    html='<div class="match-sides">'+side(g.home,report?.home || openGame.home)+side(g.away,report?.away || openGame.away)+'</div>';
+    html='<div class="match-sides">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
   } else if (tab==='events') {
-    const minute=e=>{const [m,a=0]=String(e.time).split('+').map(Number);return m*100+a;};
-    const events=report?.events?.length?[...report.events].sort((a,b)=>minute(a)-minute(b)):fixtureActions(g);
+    const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
     html=events.length?'<ol class="match-log">'+events.map(e=>{
       const tone=e.kind==='Substitution'?'swap':e.kind.includes('yellow') || e.kind==='Yellow card'?'yellow':
         e.kind==='Red card'?'red':e.kind.toLowerCase().includes('goal')?'goal':'other';

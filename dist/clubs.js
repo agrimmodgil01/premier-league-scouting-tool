@@ -43,6 +43,7 @@ function acceptClubs(data) {
   if (liveStandings && standings && standings.rows.every(r=>r.played>=liveStandings.rows.find(s=>s.code===r.code).played)
       && Date.parse(data.published)>resultsChecked) liveStandings = null;
   clubFeed = data;
+  syncTeamWatches();
   const view = embedded ? embeddedView : location.hash;
   if (view === '#clubs') renderClubs();
   if (view === '#fixtures') renderFixtures();
@@ -77,24 +78,42 @@ function subMarker(minute, on) {
     (on?'→':'←')+' '+escapeText(minute)+'′</span>';
 }
 
+function matchBadges(p) {
+  const card=p.card?'<span class="player-card '+(p.card==='Yellow card'?'yellow':p.card==='Red card'?'red':'second')+
+    '" role="img" title="'+escapeText(p.card)+'" aria-label="'+escapeText(p.card)+'"></span>':'';
+  const rating=Number.isFinite(p.rating)?'<span class="match-rating '+(p.rating>=7?'high':p.rating<6?'low':'mid')+
+    '" aria-label="Rating '+p.rating.toFixed(1)+'">'+p.rating.toFixed(1)+'</span>':'';
+  return card || rating?'<span class="player-badges">'+card+rating+'</span>':'';
+}
+
 function benchList(sheet, showChanges=false) {
   if (!sheet?.bench?.length) return '';
   const items=sheet.bench.map(p=>{
     const portrait=/^\d+$/.test(p.fotmob)?'<img alt="" width="32" height="32" loading="lazy" src="https://images.fotmob.com/image_resources/playerimages/'+p.fotmob+'.png" onerror="this.hidden=true">':'';
     return '<li>'+portrait+'<div>'+(showChanges?subMarker(p.subOn,true)+subMarker(p.subOff,false):'')+'<span>'+escapeText(p.name)+'</span></div>'+
-      (showChanges && Number.isFinite(p.rating)?'<span class="match-rating">'+p.rating.toFixed(1)+'</span>':'')+'</li>';
+      (showChanges?matchBadges(p):'')+'</li>';
   }).join('');
   return '<details class="match-bench"><summary>Bench ('+sheet.bench.length+')</summary><ul>'+items+'</ul></details>';
 }
 
 function lineupPitch(match, showChanges=false) {
-  const rows = match.rows.slice().reverse().map((row, index) =>
-    '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(p=>
-      '<div class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+(showChanges?subMarker(p.subOff,false):'')+escapeText(p.number ?? '–')+
+  function position(starter) {
+    let p=starter,departed='';
+    const seen=new Set([p]);
+    while (showChanges && p.replacement && !seen.has(p.replacement)) {
+      departed+='<div class="pitch-out" title="'+escapeText(p.name)+'">'+subMarker(p.subOn,true)+subMarker(p.subOff,false)+
+        '<span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+matchBadges(p)+'</div>';
+      p=p.replacement;
+      seen.add(p);
+    }
+    const arrow=showChanges?(p.subOff?subMarker(p.subOff,false):subMarker(p.subOn,true)):'';
+    return '<div class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+arrow+escapeText(p.number ?? '–')+
       (p.captain?'<small aria-label="Captain">C</small>':'')+'</span><span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+
-      (Number.isFinite(p.rating)?'<span class="match-rating">'+p.rating.toFixed(1)+'</span>':'')+'</div>'
-    ).join('')+'</div>').join('');
-  return '<div class="squad-pitch" role="group" aria-label="Starting eleven in a '+escapeText(match.formation)+' formation">'+
+      (showChanges?matchBadges(p):'')+departed+'</div>';
+  }
+  const rows = match.rows.slice().reverse().map((row, index) =>
+    '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(position).join('')+'</div>').join('');
+  return '<div class="squad-pitch" role="group" aria-label="'+(showChanges?'Lineup':'Starting eleven')+' in a '+escapeText(match.formation)+' formation">'+
     '<div class="pitch-lines" aria-hidden="true"><i></i><i></i></div>'+rows+'</div>';
 }
 

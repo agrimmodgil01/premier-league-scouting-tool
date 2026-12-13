@@ -44,20 +44,30 @@ public class MatchAlerts extends JobService {
     static void handle(Activity activity, String json) {
         try {
             JSONObject data = new JSONObject(json);
+            SharedPreferences prefs = store(activity);
+            if ("batch".equals(data.optString("type"))) {
+                SharedPreferences.Editor edit = prefs.edit();
+                JSONArray add = data.getJSONArray("add"), remove = data.getJSONArray("remove");
+                for (int i=0; i<remove.length(); i++) {
+                    String key = remove.getString(i);
+                    if (key.matches("[0-9]{7}")) edit.remove(key).remove("seen"+key);
+                }
+                for (int i=0; i<add.length(); i++) {
+                    JSONObject watch = add.getJSONObject(i);
+                    String key = watch.getString("id");
+                    if (key.matches("[0-9]{7}")) edit.putString(key,watch.toString());
+                }
+                edit.apply();
+                if (add.length()>0) enableNotifications(activity);
+                schedule(activity);
+                return;
+            }
             String id = data.getString("id");
             if (!id.matches("[0-9]{7}")) return;
-            SharedPreferences prefs = store(activity);
             switch (data.getString("type")) {
                 case "watch":
-                    NotificationManager manager = activity.getSystemService(NotificationManager.class);
-                    manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
                     prefs.edit().putString(id, data.toString()).remove("seen"+id).apply();
-                    if (Build.VERSION.SDK_INT>=33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-                            !=PackageManager.PERMISSION_GRANTED) {
-                        activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},REQUEST);
-                    } else if (!manager.areNotificationsEnabled()) {
-                        Toast.makeText(activity,"Phone notifications are disabled. In-app alerts are on.",Toast.LENGTH_LONG).show();
-                    }
+                    enableNotifications(activity);
                     schedule(activity);
                     break;
                 case "off":
@@ -77,6 +87,17 @@ public class MatchAlerts extends JobService {
                     break;
             }
         } catch (JSONException ignored) { /* Reject incomplete messages. */ }
+    }
+
+    private static void enableNotifications(Activity activity) {
+        NotificationManager manager = activity.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
+        if (Build.VERSION.SDK_INT>=33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                !=PackageManager.PERMISSION_GRANTED) {
+            activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},REQUEST);
+        } else if (!manager.areNotificationsEnabled()) {
+            Toast.makeText(activity,"Phone notifications are disabled. In-app alerts are on.",Toast.LENGTH_LONG).show();
+        }
     }
 
     private static synchronized void send(Context c,String id,String key,String title,String body) {

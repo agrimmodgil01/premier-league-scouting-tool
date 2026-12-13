@@ -36,6 +36,7 @@ function updateFixtures(fixtures) {
         (Number.isInteger(f.event) && f.event>=1 && f.event<=38)) && (f.kickoff_time==null ||
         (Number.isFinite(Date.parse(f.kickoff_time)) && f.kickoff_time>='2026-08' && f.kickoff_time<'2027-07')))) return;
   fixtureList = applyLatestScores(fixtures);
+  syncTeamWatches();
   fixtureChecked = Date.now();
   const count = fixtureList.filter(f=>f.started===true && !isFinal(f)).length;
   fixtureValidUntil=fixtureChecked+(count?90000:360000);
@@ -64,7 +65,7 @@ function renderFixtures() {
     '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(zone)+' · <span id="fixtureChecked"></span></small></div>'+
     '<label>Club<select id="fixtureClub">'+options([[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</select></label>'+
     '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:38},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
-    '<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
+    teamAlertPanel()+'<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
     '<div id="fixtureBoard"></div>';
   $('upcomingList').onclick=()=>{fixtureHistory=false;fixtureLimit=12;drawSchedule();};
   $('resultsList').onclick=()=>{fixtureHistory=true;fixtureLimit=12;drawSchedule();};

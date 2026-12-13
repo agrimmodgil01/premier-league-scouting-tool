@@ -32,6 +32,42 @@ test('a bell persists per fixture, forwards one notification and stops on disabl
   assert.equal(out[1].body,'Fulham 0–1 Brentford');
   assert.equal(JSON.parse([...saved.values()][0]).length,0);
 });
+test('team alerts cover home and away, persist mutes and preserve shared and independent bells',()=>{
+  const saved=new Map(),out=[];
+  const fixtures=[[1,2],[3,1],[3,2],[1,3]].map(([team_h,team_a],i)=>({
+    code:2645337+i,team_h,team_a,finished:i===3,kickoff_time:'2026-12-16T15:00:00Z'}));
+  function start() {
+    const app=vm.createContext({
+      clubFeed:{fplTeams:{1:54,2:94,3:8},clubs:[{code:54,name:'Fulham'},{code:94,name:'Brentford'},{code:8,name:'Chelsea'}]},
+      fixtureList:fixtures,openGame:null,onFixturePage:()=>false,isFinal:context.isFinal,
+      window:{TouchlineAlerts:{postMessage:s=>out.push(JSON.parse(s))}},
+      navigator:{onLine:false},document:{querySelectorAll:()=>[]},
+      localStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k)}
+    });
+    vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
+    app.announce=()=>{};
+    app.restoreWatches();
+    return app;
+  }
+  let app=start();
+  const ids=()=>Array.from(vm.runInContext('subscriptions.keys()',app)).sort();
+  app.toggleBell('2645339');
+  app.toggleTeam(54);
+  assert.deepEqual(out.at(-1).add.map(f=>f.id),['2645337','2645338']);
+  assert.equal(out.at(-1).type,'batch');
+  app.toggleTeam(94);
+  assert.equal(out.length,2);
+  app.toggleBell('2645338');
+  app=start();
+  fixtures.push({...fixtures[1],code:2645341});
+  app.syncTeamWatches();
+  assert.deepEqual(ids(),['2645337','2645339','2645341']);
+  app.toggleTeam(54);
+  assert.deepEqual(ids(),['2645337','2645339']);
+  app.toggleTeam(94);
+  assert.deepEqual(ids(),['2645339']);
+});
+
 test('match alerts only fire once and skip events from before opting in',()=>{
   const now=Date.now();
   const events=['FIRST_HALF_START','GOAL','RED_CARD','FIRST_HALF_END','SECOND_HALF_START',
@@ -107,6 +143,37 @@ test('live reports show actual ratings, stoppage time, substitutions, cards and 
   header.status.started=true;
   page.general.matchId=7654321;
   assert.equal(parse(),null);
+});
+
+test('the pitch pairs subs, preserves cards and ratings, and leaves the standalone XI untouched',()=>{
+  const app=vm.createContext({escapeText:String});
+  for(const file of ['clubs','match-centre']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  const base={rows:[[{name:'A',opta:'10',rating:6.7}]],bench:[{name:'B',opta:'11',rating:7.2},{name:'C',opta:'12'}]};
+  const events=[{home:true,time:'60',kind:'Yellow card',detail:'A'},
+    {home:true,time:'66',kind:'Substitution',detail:'B on · A off'}];
+  const timeline=[{eventType:'PLAYER_SUBSTITUTE_ON',playerId:'12',minutes:92,periodId:'2'},
+    {eventType:'PLAYER_SUBSTITUTE_OFF',playerId:'11',minutes:92,periodId:'2'},
+    {eventType:'RED_CARD',playerId:'12',minutes:94,periodId:'2'}];
+  const sheet=app.matchSheet(base,true,events,timeline);
+  const html=app.lineupPitch(sheet,true);
+  for (const marker of ['→ 66′','← 66′','→ 90+3′','← 90+3′','Yellow card','Red card','6.7','7.2']) assert.ok(html.includes(marker),marker);
+  assert.match(app.benchList(sheet,true),/→ 90\+3′/);
+  assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|player-card|match-rating/);
+  assert.equal(base.rows[0][0].replacement,undefined);
+});
+
+test('scoreboard sorts scorers, credits own goals to the opponent and hides stale goals',()=>{
+  const app=vm.createContext({escapeText:String,players:[]});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),app);
+  const game={home:3,away:7,scores:[2,1]};
+  const report={events:[{time:'90+4',home:true,kind:'Goal',detail:'A · Penalty'},
+    {time:'45+2',home:true,kind:'Goal',detail:'B · assist by C'}]};
+  const timeline=[{playerId:'12',teamId:'3',periodId:'1',minutes:41,eventType:'OWN_GOAL'}];
+  const summary=()=>app.scoringSummary(game,report,timeline,[{name:'D',opta:'12'}]);
+  assert.match(summary()[0],/B .*45\+2′.*A \(pen\).*90\+4′/);
+  assert.match(summary()[1],/D \(OG\).*42′/);
+  game.scores=[2,0];
+  assert.equal(summary()[1],'');
 });
 
 test('official backup requires the right team and all eleven starters',()=>{

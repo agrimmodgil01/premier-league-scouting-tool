@@ -158,6 +158,8 @@ def match_payload(source):
         data = props["content"]
         return {"general": props["general"], "header": props["header"], "content": {
             "lineup": data.get("lineup"), "stats": data.get("stats"),
+            "playerStats": {key: {"optaId": player.get("optaId")}
+                            for key, player in (data.get("playerStats") or {}).items() if isinstance(player, dict)},
             "matchFacts": {"events": (data.get("matchFacts") or {}).get("events")}}}
     except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
         return None
