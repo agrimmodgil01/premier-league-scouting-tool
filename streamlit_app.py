@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import streamlit as st
+from refresh_clubs import fetch, FPL
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
@@ -76,6 +77,39 @@ def browser_icon():
     st.set_page_config(page_icon=str(icon))
 
 
+@st.cache_data(ttl=25, show_spinner=False)
+def live_fixtures():
+    # Share a single league request across open dashboards. Omit fantasy player statistics.
+    fields = ("code", "kickoff_time", "team_h", "team_a", "team_h_score", "team_a_score",
+              "started", "minutes", "finished", "finished_provisional")
+    try:
+        return [{key: f.get(key) for key in fields} for f in fetch(f"{FPL}/fixtures/")]
+    except (OSError, ValueError, TypeError, AttributeError):
+        return []
+
+
+results_listener = st.components.v2.component("touchline_results", js="""
+export default function({data, setStateValue}) {
+    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const receive = event => {
+        if (event.source === dashboard() && event.data?.type === 'touchline-check-results' &&
+            Number.isSafeInteger(event.data.request)) setStateValue('request', event.data.request);
+    };
+    window.addEventListener('message', receive);
+    dashboard()?.postMessage({type:'touchline-results', ...data}, '*');
+    return () => window.removeEventListener('message', receive);
+}
+""")
+
+
+@st.fragment
+def result_updates():
+    request = st.session_state.get("results_listener", {}).get("request", 0)
+    results_listener(key="results_listener", data={"request": request, "fixtures": live_fixtures() if request else []},
+                     default={"request": 0}, on_request_change=lambda: None)
+
+
 st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
 with st.container(key="favicon_sync"):
     browser_icon()
+    result_updates()

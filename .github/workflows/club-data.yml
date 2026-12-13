@@ -2,6 +2,8 @@ name: Refresh current squads
 on:
   schedule:
     - cron: '11 * * * *'
+    # Lightweight results and report backfill during UK match hours (UTC).
+    - cron: '4,14,24,34,44,54 11-23 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,10 +29,16 @@ jobs:
         with:
           python-version: '3.14'
       - run: python -m unittest -v test_clubs
+      - run: node --test test_results.js
       - name: Check club sources
         id: refresh
         continue-on-error: true
-        run: python refresh_clubs.py
+        run: |
+          if [ "${{ github.event.schedule }}" = "4,14,24,34,44,54 11-23 * * *" ]; then
+            python refresh_clubs.py --results-only
+          else
+            python refresh_clubs.py
+          fi
       - name: Publish newly verified sections
         run: |
           if ! git diff --quiet -- dist/clubs-v1.json; then

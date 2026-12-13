@@ -19,12 +19,35 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.webkit.WebViewAssetLoader;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 
 public class ScoutingActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private WebView dashboard;
+
+    // Fixed same-origin resource for the dashboard. Never proxy a caller-supplied URL.
+    private static WebResourceResponse fixtures(String path) {
+        if (!"fixtures".equals(path)) return null;
+        try {
+            HttpURLConnection connection = (HttpURLConnection)
+                    new URL("https://fantasy.premierleague.com/api/fixtures/").openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(10000);
+            connection.setUseCaches(false);
+            connection.setInstanceFollowRedirects(false);
+            if (connection.getResponseCode() == 200) {
+                return new WebResourceResponse("application/json", "UTF-8", connection.getInputStream());
+            }
+            connection.disconnect();
+        } catch (IOException ignored) {
+            // The dashboard retains the last successful results when offline.
+        }
+        return new WebResourceResponse("application/json", "UTF-8", null);
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -41,6 +64,7 @@ public class ScoutingActivity extends Activity {
         frame.addView(dashboard);
         setContentView(frame);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/live/", ScoutingActivity::fixtures)
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         dashboard.getSettings().setJavaScriptEnabled(true);
         dashboard.getSettings().setDomStorageEnabled(true);

@@ -2,6 +2,9 @@ let clubFeed = null;
 let selectedClub = 3;
 let selectedMatch = '';
 const clubCache = 'touchline-current-squads-2026-27-v1';
+const resultsCache = clubCache + '-results';
+let resultsRequest = 0, resultsTimer = null, resultsChecked = 0;
+let liveForm = new Map();
 const clubRemote = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/clubs-v1.json';
 const clubDate = date => new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}).format(new Date(date));
 
@@ -30,6 +33,12 @@ function acceptClubs(data) {
         !Array.isArray(standings.rows) || standings.rows.length !== codes.size ||
         !standings.rows.every(r=>r && codes.delete(r.code) && keys.every(k=>Number.isInteger(r[k])))) return false;
   } else if (clubFeed?.standings) return false;
+  // A delayed squad publication must not remove a newer full-time result.
+  for (const club of data.clubs) {
+    const latest = liveForm.get(club.code)?.[0];
+    if (latest && club.form?.[0]?.date >= latest.date && Date.parse(data.published) >= resultsChecked)
+      liveForm.delete(club.code);
+  }
   clubFeed = data;
   const view = embedded ? embeddedView : location.hash;
   if (view === '#clubs') renderClubs();
@@ -97,8 +106,95 @@ function managerPortrait(manager) {
     '<img src="'+escapeText(url)+'" width="60" height="60" alt="" onerror="this.parentElement.hidden=true"></a>';
 }
 
+function formFor(club) {
+  return liveForm.get(club.code) || club.form || [];
+}
+
+function fixtureResults(fixtures, feed) {
+  if (!Array.isArray(fixtures) || !feed?.fplTeams) return null;
+  const games = new Map(), teams = new Map(feed.clubs.map(c=>[c.code, []]));
+  for (const f of fixtures) {
+    if (f?.finished !== true && !(f?.finished_provisional === true && f.started === true && f.minutes === 90)) continue;
+    const home = feed.fplTeams[f.team_h], away = feed.fplTeams[f.team_a];
+    const id = String(f.code), scores = [f.team_h_score, f.team_a_score];
+    if (!teams.has(home) || !teams.has(away) || home === away || !Number.isSafeInteger(f.code) || games.has(id) ||
+        !scores.every(n=>Number.isSafeInteger(n) && n>=0) || typeof f.kickoff_time !== 'string' ||
+        !Number.isFinite(Date.parse(f.kickoff_time)) ||
+        f.kickoff_time < '2026-08' || f.kickoff_time >= '2027-07') return null;
+    const game = {id, date:f.kickoff_time.slice(0,10), home, away, scores};
+    games.set(id,game);
+    teams.get(home).push(game);
+    teams.get(away).push(game);
+  }
+  for (const club of feed.clubs) {
+    const rows = teams.get(club.code);
+    if (!rows.length || [...(club.form || []), ...formFor(club)].some(m=>{
+      const game = games.get(m.id);
+      return !game || game.home !== m.home || game.away !== m.away;
+    })) return null;
+    rows.sort((a,b)=>b.date.localeCompare(a.date));
+    teams.set(club.code,rows.slice(0,5));
+  }
+  return teams;
+}
+
+function resultsStatus() {
+  if (!resultsChecked) return 'Latest first';
+  const date = new Date(resultsChecked);
+  const today = date.toDateString() === new Date().toDateString();
+  return 'Checked '+(today ? date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) :
+    date.toLocaleDateString([], {day:'numeric',month:'short'}));
+}
+
+function scheduleResults(delay) {
+  clearTimeout(resultsTimer);
+  resultsTimer = setTimeout(()=>checkResults(true),delay);
+}
+
+function receiveResults(request, fixtures) {
+  if (request !== resultsRequest || !request) return;
+  const teams = fixtureResults(fixtures, clubFeed);
+  if (!teams) return;
+  const club = clubFeed.clubs.find(c=>c.code===selectedClub);
+  const changed = club && JSON.stringify(formFor(club)) !== JSON.stringify(teams.get(club.code));
+  liveForm = teams;
+  resultsChecked = Date.now();
+  const active = fixtures.some(f=>f && !f.finished && !f.finished_provisional &&
+    (f.started || Math.abs(Date.parse(f.kickoff_time)-resultsChecked)<3*3600000));
+  if (!active) scheduleResults(300000);
+  if (location.hostname === 'appassets.androidplatform.net') {
+    const finals = fixtures.filter(f=>f.finished || f.finished_provisional).map(
+      ({code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional})=>
+        ({code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional}));
+    try { localStorage.setItem(resultsCache, JSON.stringify({checked:resultsChecked, finals})); } catch {}
+  }
+  if ((embedded ? embeddedView : location.hash) !== '#clubs') return;
+  if (changed) renderClubs();
+  else if ($('resultsChecked')) $('resultsChecked').textContent = resultsStatus();
+}
+
+async function checkResults(force=false) {
+  if (document.hidden || !clubFeed || (embedded ? embeddedView : location.hash) !== '#clubs') {
+    clearTimeout(resultsTimer);
+    resultsTimer = null;
+    return;
+  }
+  const request = Date.now();
+  if (!force && resultsTimer !== null) return;
+  resultsRequest = request;
+  scheduleResults(30000);
+  if (embedded) {
+    window.parent.postMessage({type:'touchline-check-results', request}, '*');
+  } else if (location.hostname === 'appassets.androidplatform.net') {
+    try {
+      const response = await fetch('/live/fixtures', {cache:'no-store'});
+      if (response.ok) receiveResults(request, await response.json());
+    } catch { /* Keep the last verified results. */ }
+  }
+}
+
 function recentResults(club, names) {
-  const cards = (club.form || []).map(m=>{
+  const cards = formFor(club).map(m=>{
     const home = m.home===club.code, [h,a] = m.scores;
     const diff = home?h-a:a-h;
     const result = diff===0?'D':diff>0?'W':'L';
@@ -106,13 +202,14 @@ function recentResults(club, names) {
     return '<button class="result-fixture" data-match="'+escapeText(m.id)+'"><span class="result-score"><b class="outcome '+result+'">'+result+'</b>'+
       (home?h:a)+' – '+(home?a:h)+'</span>'+clubLabel(opponent)+'<small>'+(home?'Home':'Away')+' · '+clubDate(m.date)+'</small></button>';
   }).join('');
-  return '<section class="panel recent-results"><div class="panel-head"><h2 class="section-name">Last five league matches</h2><small>Latest first</small></div>'+
+  return '<section class="panel recent-results"><div class="panel-head"><h2 class="section-name">Last five league matches</h2><small id="resultsChecked">'+escapeText(resultsStatus())+'</small></div>'+
     (cards?'<div class="form-strip">'+cards+'</div>':'<p class="source-line">Results unavailable.</p>')+'</section>';
 }
 
 function showMatch(m, names) {
   const home=names.get(m.home), away=names.get(m.away);
-  const report=clubFeed.matchReports?.[m.id];
+  const stored=clubFeed.matchReports?.[m.id];
+  const report=stored?.scores?.join()===m.scores.join()?stored:null;
   function side(code, sheet) {
     const name=names.get(code);
     if (!sheet) sheet=clubFeed.clubs.find(c=>c.code===code)?.matches.find(game=>game.id===m.id);
@@ -168,7 +265,8 @@ function renderClubs() {
     '<p class="source-line">Premier League squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
   $('clubPick').onchange=e=>{selectedClub=Number(e.target.value);selectedMatch='';renderClubs();$('clubPick').focus();};
   $('fixturePick').onchange=e=>{selectedMatch=e.target.value;renderClubs();$('fixturePick').focus();};
-  content.querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>showMatch(club.form.find(m=>m.id===b.dataset.match),names));
+  content.querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>showMatch(formFor(club).find(m=>m.id===b.dataset.match),names));
+  checkResults();
 }
 
 async function startClubUpdates() {
@@ -180,7 +278,24 @@ async function startClubUpdates() {
   } catch { /* Try cache and network if the bundle is unavailable. */ }
   if (mobile) {
     try { acceptClubs(JSON.parse(localStorage.getItem(clubCache))); } catch { /* Storage may be unavailable. */ }
+    try {
+      const saved = JSON.parse(localStorage.getItem(resultsCache));
+      if (saved?.checked > Date.parse(clubFeed.published)) {
+        const teams = fixtureResults(saved.finals, clubFeed);
+        if (!teams) throw new Error('Invalid cached results');
+        liveForm = teams;
+        resultsChecked = saved.checked;
+        if (location.hash==='#clubs') renderClubs();
+      }
+    } catch { /* Use the bundled results. */ }
   }
+  if (embedded) window.addEventListener('message', event=>{
+    if (event.source !== window.parent || event.data?.type !== 'touchline-results') return;
+    if (event.data.request) receiveResults(event.data.request,event.data.fixtures);
+    else checkResults(true);
+  });
+  document.addEventListener('visibilitychange',()=>checkResults(true));
+  window.addEventListener('online',()=>checkResults(true));
   let checked = 0;
   async function refreshClubFeed(force=false) {
     if (document.hidden || (!force && Date.now()-checked < 5*60*1000)) return;

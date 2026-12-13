@@ -9,6 +9,22 @@ import refresh_clubs as rc
 
 
 class ClubTests(unittest.TestCase):
+    def test_full_time_before_fantasy_settlement(self):
+        game = dict(code=100, team_h=1, team_a=2, team_h_score=0, team_a_score=0,
+                    kickoff_time="2026-12-12T15:00:00Z", started=True, minutes=90,
+                    finished=False, finished_provisional=True)
+        teams = {1:3, 2:7}
+        games = [game, dict(game, code=101, finished_provisional=False),
+                 dict(game, code=102, minutes=75), dict(game, code=103, started=False)]
+        result = rc.recent_fixtures(games, teams, {})
+        self.assertEqual(result, {3:[game], 7:[game]})
+        confirmed = dict(game, finished=True, team_h_score=1)
+        self.assertEqual(rc.recent_fixtures([confirmed], teams, {})[7], [confirmed])
+        with self.assertRaises(ValueError):
+            rc.recent_fixtures([dict(game, team_a_score=None)], teams, {})
+        with self.assertRaises(ValueError):
+            rc.recent_fixtures([], teams, {3:{"form":[{"id":"100"}]}})
+
     def test_recent_fixture_reports(self):
         data = json.loads(rc.OUTPUT.read_text(encoding="utf8"))
         for c in data["clubs"]:
