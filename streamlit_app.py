@@ -34,7 +34,8 @@ def dashboard():
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
     club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
     page = page.replace('<script defer src="fulltime.js"></script>', "")
-    club_script = (ASSETS / "fulltime.js").read_text(encoding="utf-8") + "\n" + club_script
+    page = page.replace('<script defer src="fixtures.js"></script>', "")
+    club_script = "\n".join([(ASSETS / name).read_text(encoding="utf-8") for name in ("fulltime.js", "fixtures.js")] + [club_script])
     page = page.replace('href="touchline-icon.png"', f'href="{data_url(ASSETS / "touchline-icon.png", "image/png")}"')
     page = page.replace('data-united="touchline-united.svg"', f'data-united="{data_url(ASSETS / "touchline-united.svg", "image/svg+xml")}"')
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
@@ -84,7 +85,7 @@ def browser_icon():
 def live_fixtures():
     # Share a single league request across open dashboards. Omit fantasy player statistics.
     fields = ("id", "event", "code", "kickoff_time", "team_h", "team_a", "team_h_score", "team_a_score",
-              "started", "minutes", "finished", "finished_provisional")
+              "started", "minutes", "finished", "finished_provisional", "provisional_start_time")
     try:
         return [{key: f.get(key) for key in fields} for f in fetch(f"{FPL}/fixtures/")]
     except (OSError, ValueError, TypeError, AttributeError):

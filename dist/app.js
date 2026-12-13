@@ -443,6 +443,11 @@ function render(){
   $('heading').textContent=clubs?'Current squads':register?'Squad register':value?'Transfer value estimator':'Player similarity finder';
   $('subtitle').textContent=clubs?'Explore each club’s recent starting lineups, squad and injury news.':register?'Senior players, under-21s and scholars on the published summer registration lists.':value?'Search the full season roster and compare recorded market values with available estimates.':'Find players with a similar playing style at a lower market value.';
   const league = view === '#table';
+  const fixtures = view === '#fixtures';
+  if (fixtures) {
+    $('heading').textContent='Fixtures & live scores';
+    $('subtitle').textContent='Follow live Premier League matches and see who plays next.';
+  }
   const ideal = view === '#ideal';
   if (ideal) {
     $('heading').textContent = 'Find your ideal player';
@@ -453,8 +458,10 @@ function render(){
     $('subtitle').textContent='Standings from completed matches in the 2026/27 season.';
   }
   $('tableNav').setAttribute('aria-current',league?'page':'false');
+  $('fixturesNav').setAttribute('aria-current',fixtures?'page':'false');
   $('idealNav').setAttribute('aria-current',ideal?'page':'false');
-  $('simNav').setAttribute('aria-current',!register && !value && !clubs && !league && !ideal?'page':'false');
+  $('simNav').setAttribute('aria-current',!register && !value && !clubs && !league && !ideal && !fixtures?'page':'false');
+  if(fixtures) { renderFixtures(); return; }
   $('clubsNav').setAttribute('aria-current',clubs?'page':'false');
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
@@ -472,7 +479,7 @@ function displayPlayers() {
   setFlags();
   updateCoverage();
   const view = embedded ? embeddedView : location.hash;
-  if (!['#clubs','#table'].includes(view)) {
+  if (!['#clubs','#table','#fixtures'].includes(view)) {
     const focused = document.activeElement;
     const cursor = focused?.selectionStart;
     render();

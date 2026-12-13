@@ -45,6 +45,7 @@ function acceptClubs(data) {
   clubFeed = data;
   const view = embedded ? embeddedView : location.hash;
   if (view === '#clubs') renderClubs();
+  if (view === '#fixtures') renderFixtures();
   if (view === '#table') renderLeagueTable();
   return true;
 }
@@ -157,6 +158,7 @@ function scheduleResults(delay) {
 
 function receiveResults(request, fixtures, extra={}) {
   if (request !== resultsRequest || !request) return;
+  if (embedded) updateFixtures(fixtures);
   const teams = fixtureResults(fixtures, clubFeed);
   if (!teams) return;
   const club = clubFeed.clubs.find(c=>c.code===selectedClub);
@@ -202,6 +204,7 @@ async function checkResults(force=false) {
     const read = path=>fetch('/live/'+path,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
     const fixtures = await read('fixtures');
     if (!Array.isArray(fixtures) || request!==resultsRequest) return;
+    updateFixtures(fixtures);
     const finals = fixtures.filter(isFinal).sort((a,b)=>b.kickoff_time.localeCompare(a.kickoff_time));
     const pending = finals.length>modelMatches;
     const [table,roster,week] = await Promise.all([read('table'),pending && read('players'),
@@ -287,6 +290,15 @@ function renderClubs() {
 }
 
 async function startClubUpdates() {
+  setTimeout(()=>{
+    fixtureWaiting=false;
+    if (onFixturePage() && !fixtureChecked) drawSchedule();
+  },20000);
+  window.addEventListener('offline',()=>{
+    fixtureValidUntil=0;
+    $('liveCount').hidden=true;
+    if (onFixturePage()) drawSchedule();
+  });
   const inline = document.getElementById('clubSnapshot');
   const mobile = location.hostname === 'appassets.androidplatform.net';
   try {
@@ -337,7 +349,7 @@ async function startClubUpdates() {
       }
     } catch { /* Keep the last verified feed when offline. */ }
     finally { clearTimeout(timer); }
-    if (!clubFeed && (embedded ? embeddedView : location.hash)==='#clubs') content.innerHTML='<p class="empty">Club data is unavailable. Reconnect to load squads.</p>';
+    if (!clubFeed && ['#clubs','#fixtures'].includes(embedded ? embeddedView : location.hash)) content.innerHTML='<p class="empty">Club data is unavailable. Reconnect to load data.</p>';
   }
   refreshClubFeed();
   document.addEventListener('visibilitychange',()=>refreshClubFeed());

@@ -66,6 +66,10 @@ Transfermarkt contract and value observations are linked by FPL player and club 
 
 Cosine similarity uses within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 34% on this snapshot. Small early-season position groups limit precision.
 
+## Fixtures and live scores
+
+On the website and Android 1.11.0+, open **Fixtures** to see matches in progress, today's completed games and the remaining Premier League schedule. Filter by club or matchweek. Kickoffs use the device's local time zone. The live section uses reported scores and minutes from the FPL fixture feed. A scheduled kickoff alone does not mark a game as live. Checks run every 30 seconds around matches while the app is visible. The app labels stale scores and includes a saved schedule for offline use.
+
 ## Android APK
 
 Open the android folder in Android Studio, or use the Gradle wrapper with JDK 21 and Android SDK Platform 36.1 installed. On Windows, run the following from the android folder.

@@ -5,8 +5,36 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fulltime.js','utf8'),context);
+vm.runInContext(fs.readFileSync(__dirname+'/dist/fixtures.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
+test('scheduled, in-play, stale clocks and full time use official status',()=>{
+  const now=Date.parse('2026-12-13T14:20:00Z');
+  const game={code:71,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-13T14:00:00Z',started:false};
+  const split=()=>context.splitFixtures([game],feed.fplTeams,now);
+  assert.equal(split().upcoming.length,1);
+  assert.equal(split().live.length,0);
+  Object.assign(game,{started:true,minutes:20,team_h_score:0,team_a_score:0});
+  assert.equal(split().upcoming.length,0);
+  assert.equal(split().live[0].scores.join(), '0,0');
+  Object.assign(game,{minutes:90,team_a_score:2});
+  assert.equal(split().live[0].scores.join(), '0,2');
+  game.finished_provisional=true;
+  assert.equal(split().live.length,0);
+  assert.equal(split().finished[0].scores.join(), '0,2');
+});
+
+test('fixtures support club, week, missing kickoffs and unpublished scores',()=>{
+  const now=Date.parse('2026-12-13T14:20:00Z');
+  const tbc={code:72,event:16,team_h:1,team_a:2,kickoff_time:null,started:false};
+  const early={...tbc,code:73,kickoff_time:'2026-12-20T14:00:00Z'};
+  const games=[tbc,early,{...early,code:74,started:true,event:15,team_h_score:null,team_a_score:null}];
+  const selection=context.splitFixtures(games,feed.fplTeams,now,94,16);
+  assert.equal(selection.upcoming.map(m=>m.id).join(),'73,72');
+  assert.equal(selection.live.length,0);
+  assert.equal(context.splitFixtures(games,feed.fplTeams,now,54).live[0].scores,null);
+  assert.equal(context.splitFixtures(games,feed.fplTeams,now,3).upcoming.length,0);
+});
 test('advanced actions use the matching full-time report and its own minutes',()=>{
   const game = {event:15,code:1234567,team_h:1,team_a:2,team_h_score:0,team_a_score:1,kickoff_time:'2026-12-12T15:00:00Z'};
   const fixtures = 'gameweek,kickoff_time,home_team,home_score,away_score,away_team,finished,match_id\n'+

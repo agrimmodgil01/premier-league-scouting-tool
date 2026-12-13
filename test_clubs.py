@@ -9,6 +9,17 @@ import refresh_clubs as rc
 
 
 class ClubTests(unittest.TestCase):
+    def test_offline_schedule_has_no_live_scores(self):
+        data = json.loads(rc.OUTPUT.read_text(encoding="utf8"))
+        upcoming = data["upcoming"]
+        self.assertEqual(len(upcoming), len({f["code"] for f in upcoming}))
+        for f in upcoming:
+            self.assertNotIn("started", f)
+            self.assertNotIn("team_h_score", f)
+            self.assertIn(str(f["team_h"]), data["fplTeams"])
+            self.assertIn(str(f["team_a"]), data["fplTeams"])
+            self.assertNotEqual(f["team_h"], f["team_a"])
+
     def test_full_time_before_fantasy_settlement(self):
         game = dict(code=100, team_h=1, team_a=2, team_h_score=0, team_a_score=0,
                     kickoff_time="2026-12-12T15:00:00Z", started=True, minutes=90,

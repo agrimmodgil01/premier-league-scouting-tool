@@ -215,17 +215,18 @@ def refresh(results_only=False):
 
     # FPL fixture team IDs are stable for the season, including during a roster outage.
     team_codes = availability[0] if availability else TEAM_CODES
-    schedule = attempt("Fixtures", lambda: recent_fixtures(fetch(f"{FPL}/fixtures/"), team_codes, clubs))
+    fixtures = attempt("Fixture source", lambda: fetch(f"{FPL}/fixtures/"))
+    schedule = attempt("Fixtures", lambda: recent_fixtures(fixtures, team_codes, clubs)) if fixtures else None
     if not results_only or schedule:
         table = attempt("Standings", lambda: standings(clubs))
     details = dict(previous.get("matchReports", {}))
     indices, tried = {}, set()
     fetched = {}
-    for code, fixtures in (schedule or {}).items():
+    for code, recent in (schedule or {}).items():
         c = clubs[code]
         sheets = {m["id"]: m for m in c["matches"]}
         c["form"] = []
-        for i, f in enumerate(fixtures):
+        for i, f in enumerate(recent):
             mid = str(f["code"])
             h, a = (team_codes[f[k]] for k in ("team_h", "team_a"))
             date = f["kickoff_time"][:10]
@@ -266,6 +267,12 @@ def refresh(results_only=False):
     if any(not all(c.get(k) for k in ("manager", "medical", "squad", "matches")) for c in ready):
         raise ValueError("Initial feed needs a verified squad, lineup, manager and medical report for every club")
     result = dict(schema=1, season=SEASON, clubs=ready, fplTeams={str(k): v for k, v in team_codes.items()})
+    # Bundle the schedule for offline use. In-play status and scores require a fresh check.
+    if schedule and len(fixtures) == 380 and len({f["code"] for f in fixtures}) == 380:
+        fields = ("code", "event", "team_h", "team_a", "kickoff_time", "provisional_start_time")
+        result["upcoming"] = [{k: f.get(k) for k in fields} for f in fixtures if not full_time(f)]
+    elif "upcoming" in previous:
+        result["upcoming"] = previous["upcoming"]
     wanted = {f["id"] for c in ready for f in c.get("form", [])}
     result["matchReports"] = {mid:r for mid,r in details.items() if mid in wanted}
     if table:

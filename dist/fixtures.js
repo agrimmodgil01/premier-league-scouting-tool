@@ -1,0 +1,133 @@
+let fixtureList = null, fixtureChecked = 0, fixtureClub = 0, fixtureRound = 0, fixtureLimit = 12;
+let fixtureExpiry, fixtureMarkup, fixtureValidUntil = 0, fixtureWaiting = true;
+const fixtureTime = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const fixtureDay = new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short'});
+
+function splitFixtures(fixtures, codes, now, club=0, round=0) {
+  const live=[], upcoming=[], finished=[];
+  const today = new Date(now).toDateString();
+  for (const f of fixtures) {
+    const home = codes[f.team_h], away = codes[f.team_a];
+    if (!home || !away || home===away || !Number.isSafeInteger(f.code) ||
+        (club && club!==home && club!==away) || (round && round!==f.event)) continue;
+    const time = Date.parse(f.kickoff_time);
+    const scores = [f.team_h_score,f.team_a_score];
+    const validScore = scores.every(s=>Number.isInteger(s) && s>=0 && s<100);
+    const game = {id:String(f.code),home,away,time,round:f.event,provisional:f.provisional_start_time===true,
+      date:Number.isFinite(time)?new Date(time).toISOString().slice(0,10):null,
+      scores:validScore?scores:null,minute:Number.isInteger(f.minutes) && f.minutes>0 && f.minutes<=90?f.minutes:null};
+    if (isFinal(f)) {
+      if (validScore && new Date(time).toDateString()===today) finished.push(game);
+    } else if (f.started===true) live.push(game);
+    else if (!Number.isFinite(time) || time>=now-6*3600000) upcoming.push(game);
+  }
+  const byTime = (a,b)=>(a.time || Infinity)-(b.time || Infinity);
+  return {live:live.sort(byTime),upcoming:upcoming.sort(byTime),finished:finished.sort(byTime)};
+}
+
+function onFixturePage() {
+  return (embedded ? embeddedView : location.hash)==='#fixtures';
+}
+
+function updateFixtures(fixtures) {
+  if (!Array.isArray(fixtures) || fixtures.length!==380 || new Set(fixtures.map(f=>f?.code)).size!==380 ||
+      !fixtures.every(f=>f && Number.isInteger(f.code) && clubFeed.fplTeams[f.team_h] &&
+        clubFeed.fplTeams[f.team_a] && f.team_h!==f.team_a && (f.event==null ||
+        (Number.isInteger(f.event) && f.event>=1 && f.event<=38)) && (f.kickoff_time==null ||
+        (Number.isFinite(Date.parse(f.kickoff_time)) && f.kickoff_time>='2026-08' && f.kickoff_time<'2027-07')))) return;
+  fixtureList = fixtures;
+  fixtureChecked = Date.now();
+  const count = fixtures.filter(f=>f.started===true && !isFinal(f)).length;
+  fixtureValidUntil=fixtureChecked+(count?90000:360000);
+  $('liveCount').hidden=!count;
+  $('liveCount').textContent=count?count+' live':'';
+  clearTimeout(fixtureExpiry);
+  fixtureExpiry = setTimeout(()=>{
+    $('liveCount').hidden=true;
+    if (onFixturePage()) drawSchedule();
+  },fixtureValidUntil-fixtureChecked);
+  if (onFixturePage()) drawSchedule();
+}
+
+function renderFixtures() {
+  if (!clubFeed) {
+    content.innerHTML='<p class="empty">Loading Premier League fixtures…</p>';
+    return;
+  }
+  const options = (items,selected)=>items.map(([id,label])=>
+    '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+escapeText(label)+'</option>').join('');
+  const zone = new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'}).formatToParts(new Date())
+    .find(part=>part.type==='timeZoneName')?.value || 'local time';
+  content.innerHTML='<section class="panel fixture-tools"><div class="fixture-status">'+
+    '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(zone)+' · <span id="fixtureChecked"></span></small></div>'+
+    '<label>Club<select id="fixtureClub">'+options([[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</select></label>'+
+    '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:38},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
+    '<div id="fixtureBoard"></div>';
+  $('fixtureClub').onchange=$('fixtureRound').onchange=()=>{
+    fixtureClub=Number($('fixtureClub').value);
+    fixtureRound=Number($('fixtureRound').value);
+    fixtureLimit=12;
+    drawSchedule();
+  };
+  fixtureMarkup=null;
+  drawSchedule();
+  if (Date.now()-fixtureChecked>30000) checkResults(true);
+}
+
+function drawSchedule() {
+  if (!$('fixtureBoard') || !clubFeed) return;
+  const now=Date.now(), fresh=now<fixtureValidUntil && navigator.onLine!==false;
+  const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
+  const {live,upcoming,finished}=splitFixtures(fixtureList || clubFeed.upcoming || [],clubFeed.fplTeams,now,fixtureClub,fixtureRound);
+  const status=$('liveState');
+  status.classList.toggle('is-live',fresh && !!live.length);
+  status.textContent=!fresh?(fixtureChecked?'Updates delayed':fixtureWaiting && navigator.onLine!==false?'Checking live scores…':'Live scores unavailable'):
+    live.length?live.length+(live.length===1?' match live':' matches live'):'No matches live';
+  $('fixtureChecked').textContent=fixtureChecked?'Checked '+fixtureTime.format(fixtureChecked):'Saved schedule';
+  const today=new Date(now), tomorrow=new Date(now);
+  tomorrow.setDate(tomorrow.getDate()+1);
+  function row(game,kind) {
+    const scheduled=kind==='scheduled', ended=kind==='finished';
+    const time=Number.isFinite(game.time)?fixtureTime.format(game.time):'TBC';
+    const centre=scheduled?time:game.scores?game.scores.join(' – '):'—';
+    const label=scheduled?(game.time<now?'Awaiting start':game.provisional?'Provisional':''):
+      ended?'FT':!fresh?'Last score':'Live'+(game.minute?' · '+game.minute+'′':'');
+    const tag=ended?'button':'div';
+    return '<'+tag+' class="fixture-row '+kind+'"'+(ended?' data-result="'+game.id+'"':'')+'>'+
+      '<span class="fixture-home">'+clubLabel(names.get(game.home))+'</span>'+
+      '<span class="fixture-centre"><b>'+centre+'</b>'+(label?'<small>'+label+'</small>':'')+'</span>'+
+      '<span class="fixture-away">'+clubLabel(names.get(game.away))+'</span></'+tag+'>';
+  }
+  function block(title,games,kind) {
+    const weeks=[...new Set(games.map(m=>m.round).filter(Number.isInteger))];
+    return '<section class="panel fixture-day '+kind+'"><div class="panel-head"><h2 class="section-name">'+
+      icon(kind==='scheduled'?'calendar':'pitch')+escapeText(title)+'</h2><small>'+
+      (weeks.length===1?'Matchweek '+weeks[0]:games.length+(games.length===1?' match':' matches'))+
+      '</small></div>'+games.map(g=>row(g,kind)).join('')+'</section>';
+  }
+  let html=live.length?block(fresh?'Live now':'Last known scores',live,'in-play'):'';
+  if (finished.length) html+=block('Full time today',finished,'finished');
+  const groups=new Map();
+  let shown=0;
+  for (const game of upcoming) {
+    const key=Number.isFinite(game.time)?new Date(game.time).toDateString():'TBC';
+    if (!groups.has(key) && shown>=fixtureLimit) break;
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(game);
+    shown++;
+  }
+  for (const [key,games] of groups) {
+    const date=key==='TBC'?'Date to be confirmed':fixtureDay.format(games[0].time);
+    const prefix=key===today.toDateString()?'Today · ':key===tomorrow.toDateString()?'Tomorrow · ':'';
+    html+=block(prefix+date,games,'scheduled');
+  }
+  if (shown<upcoming.length) html+='<button class="small-btn fixture-more" id="moreGames">Show more fixtures</button>';
+  if (!html) html='<p class="empty">'+(fixtureList || clubFeed.upcoming?
+    'No fixtures for this selection. Try another club or matchweek.':'Schedule unavailable. Reconnect to check fixtures.')+'</p>';
+  const board=$('fixtureBoard');
+  if (fixtureMarkup===html) return;
+  fixtureMarkup=html;
+  board.innerHTML=html;
+  if ($('moreGames')) $('moreGames').onclick=()=>{fixtureLimit=shown+12;drawSchedule();};
+  board.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>showMatch(finished.find(g=>g.id===b.dataset.result),names));
+}
