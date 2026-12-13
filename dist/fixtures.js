@@ -1,11 +1,11 @@
 let fixtureList = null, fixtureChecked = 0, fixtureClub = 0, fixtureRound = 0, fixtureLimit = 12;
 let fixtureExpiry, fixtureMarkup, fixtureValidUntil = 0, fixtureWaiting = true;
+let fixtureHistory = false;
 const fixtureTime = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const fixtureDay = new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'short'});
 
 function splitFixtures(fixtures, codes, now, club=0, round=0) {
   const live=[], upcoming=[], finished=[];
-  const today = new Date(now).toDateString();
   for (const f of fixtures) {
     const home = codes[f.team_h], away = codes[f.team_a];
     if (!home || !away || home===away || !Number.isSafeInteger(f.code) ||
@@ -17,12 +17,12 @@ function splitFixtures(fixtures, codes, now, club=0, round=0) {
       date:Number.isFinite(time)?new Date(time).toISOString().slice(0,10):null,
       scores:validScore?scores:null,minute:Number.isInteger(f.minutes) && f.minutes>0 && f.minutes<=90?f.minutes:null};
     if (isFinal(f)) {
-      if (validScore && new Date(time).toDateString()===today) finished.push(game);
-    } else if (f.started===true) live.push(game);
+      if (validScore && game.date) finished.push(game);
+    } else if (f.started===true) live.push({...game,live:true,actions:f.stats});
     else if (!Number.isFinite(time) || time>=now-6*3600000) upcoming.push(game);
   }
   const byTime = (a,b)=>(a.time || Infinity)-(b.time || Infinity);
-  return {live:live.sort(byTime),upcoming:upcoming.sort(byTime),finished:finished.sort(byTime)};
+  return {live:live.sort(byTime),upcoming:upcoming.sort(byTime),finished:finished.sort((a,b)=>byTime(b,a))};
 }
 
 function onFixturePage() {
@@ -39,11 +39,13 @@ function updateFixtures(fixtures) {
   fixtureChecked = Date.now();
   const count = fixtures.filter(f=>f.started===true && !isFinal(f)).length;
   fixtureValidUntil=fixtureChecked+(count?90000:360000);
+  syncOpenMatch(fixtures);
   $('liveCount').hidden=!count;
   $('liveCount').textContent=count?count+' live':'';
   clearTimeout(fixtureExpiry);
   fixtureExpiry = setTimeout(()=>{
     $('liveCount').hidden=true;
+    if (openGame?.game.live) paintMatch();
     if (onFixturePage()) drawSchedule();
   },fixtureValidUntil-fixtureChecked);
   if (onFixturePage()) drawSchedule();
@@ -62,23 +64,31 @@ function renderFixtures() {
     '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(zone)+' · <span id="fixtureChecked"></span></small></div>'+
     '<label>Club<select id="fixtureClub">'+options([[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</select></label>'+
     '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:38},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
+    '<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
     '<div id="fixtureBoard"></div>';
+  $('upcomingList').onclick=()=>{fixtureHistory=false;fixtureLimit=12;drawSchedule();};
+  $('resultsList').onclick=()=>{fixtureHistory=true;fixtureLimit=12;drawSchedule();};
   $('fixtureClub').onchange=$('fixtureRound').onchange=()=>{
     fixtureClub=Number($('fixtureClub').value);
     fixtureRound=Number($('fixtureRound').value);
     fixtureLimit=12;
-    drawSchedule();
+    drawSchedule(true);
   };
   fixtureMarkup=null;
   drawSchedule();
   if (Date.now()-fixtureChecked>30000) checkResults(true);
 }
 
-function drawSchedule() {
+function drawSchedule(filterChanged=false) {
   if (!$('fixtureBoard') || !clubFeed) return;
   const now=Date.now(), fresh=now<fixtureValidUntil && navigator.onLine!==false;
   const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
-  const {live,upcoming,finished}=splitFixtures(fixtureList || clubFeed.upcoming || [],clubFeed.fplTeams,now,fixtureClub,fixtureRound);
+  const {live,upcoming,finished}=splitFixtures(fixtureList || [...(clubFeed.upcoming || []),...(clubFeed.completed || [])],clubFeed.fplTeams,now,fixtureClub,fixtureRound);
+  if (filterChanged && fixtureRound && (!upcoming.length || !finished.length)) fixtureHistory=!!finished.length;
+  for (const [id,label,count,active] of [['upcomingList','Upcoming',upcoming.length,!fixtureHistory],['resultsList','Results',finished.length,fixtureHistory]]) {
+    $(id).textContent=label+' · '+count;
+    $(id).setAttribute('aria-pressed',String(active));
+  }
   const status=$('liveState');
   status.classList.toggle('is-live',fresh && !!live.length);
   status.textContent=!fresh?(fixtureChecked?'Updates delayed':fixtureWaiting && navigator.onLine!==false?'Checking live scores…':'Live scores unavailable'):
@@ -92,8 +102,8 @@ function drawSchedule() {
     const centre=scheduled?time:game.scores?game.scores.join(' – '):'—';
     const label=scheduled?(game.time<now?'Awaiting start':game.provisional?'Provisional':''):
       ended?'FT':!fresh?'Last score':'Live'+(game.minute?' · '+game.minute+'′':'');
-    const tag=ended?'button':'div';
-    return '<'+tag+' class="fixture-row '+kind+'"'+(ended?' data-result="'+game.id+'"':'')+'>'+
+    const tag=scheduled?'div':'button';
+    return '<'+tag+' class="fixture-row '+kind+'"'+(!scheduled?' data-result="'+game.id+'"':'')+'>'+
       '<span class="fixture-home">'+clubLabel(names.get(game.home))+'</span>'+
       '<span class="fixture-centre"><b>'+centre+'</b>'+(label?'<small>'+label+'</small>':'')+'</span>'+
       '<span class="fixture-away">'+clubLabel(names.get(game.away))+'</span></'+tag+'>';
@@ -106,10 +116,12 @@ function drawSchedule() {
       '</small></div>'+games.map(g=>row(g,kind)).join('')+'</section>';
   }
   let html=live.length?block(fresh?'Live now':'Last known scores',live,'in-play'):'';
-  if (finished.length) html+=block('Full time today',finished,'finished');
+  const todayResults=finished.filter(g=>new Date(g.time).toDateString()===today.toDateString());
+  if (!fixtureHistory && todayResults.length) html+=block('Full time today',todayResults,'finished');
+  const list=fixtureHistory?finished:upcoming;
   const groups=new Map();
   let shown=0;
-  for (const game of upcoming) {
+  for (const game of list) {
     const key=Number.isFinite(game.time)?new Date(game.time).toDateString():'TBC';
     if (!groups.has(key) && shown>=fixtureLimit) break;
     if (!groups.has(key)) groups.set(key,[]);
@@ -119,9 +131,9 @@ function drawSchedule() {
   for (const [key,games] of groups) {
     const date=key==='TBC'?'Date to be confirmed':fixtureDay.format(games[0].time);
     const prefix=key===today.toDateString()?'Today · ':key===tomorrow.toDateString()?'Tomorrow · ':'';
-    html+=block(prefix+date,games,'scheduled');
+    html+=block(prefix+date,games,fixtureHistory?'finished':'scheduled');
   }
-  if (shown<upcoming.length) html+='<button class="small-btn fixture-more" id="moreGames">Show more fixtures</button>';
+  if (shown<list.length) html+='<button class="small-btn fixture-more" id="moreGames">Show more '+(fixtureHistory?'results':'fixtures')+'</button>';
   if (!html) html='<p class="empty">'+(fixtureList || clubFeed.upcoming?
     'No fixtures for this selection. Try another club or matchweek.':'Schedule unavailable. Reconnect to check fixtures.')+'</p>';
   const board=$('fixtureBoard');
@@ -129,5 +141,5 @@ function drawSchedule() {
   fixtureMarkup=html;
   board.innerHTML=html;
   if ($('moreGames')) $('moreGames').onclick=()=>{fixtureLimit=shown+12;drawSchedule();};
-  board.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>showMatch(finished.find(g=>g.id===b.dataset.result),names));
+  board.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>showMatch([...live,...finished].find(g=>g.id===b.dataset.result),names));
 }

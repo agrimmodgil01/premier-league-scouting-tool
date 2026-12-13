@@ -84,6 +84,51 @@ dialog{width:min(540px,94%);max-height:85vh;padding:0;background:var(--panel);co
 .in-play .fixture-centre b,.finished .fixture-centre b{font-size:22px;color:var(--white);background:transparent;padding:0}
 .fixture-row.finished:hover{background:#ffffff07}
 .fixture-more{display:flex;margin:18px auto}
+.match-switch{display:flex;gap:4px;border:1px solid var(--line);background:#121618;border-radius:9px;padding:4px;margin:0 0 16px;max-width:405px}
+.match-switch button{flex:1;min-width:0;min-height:36px;border-radius:6px;font-weight:600;font-size:14px;color:var(--soft);white-space:nowrap}
+.match-switch button[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+.match-switch button:hover,#retryReport{color:var(--accent)}
+button.fixture-row{position:relative;cursor:pointer}
+button.fixture-row:after{content:'›';color:var(--soft);position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:21px}
+button.fixture-row:hover{background:#ffffff07}
+#dialog:has(.match-detail) .dialog-top{position:sticky;top:0;background:var(--panel);z-index:4}
+#dialog:has(.match-detail) #dialogTitle{font-size:15px;color:var(--soft)}
+.match-scoreboard{display:grid;grid-template-columns:minmax(0,1fr) 114px minmax(0,1fr);align-items:center;gap:18px;text-align:center;padding:6px 0 20px}
+.match-scoreboard .club-label{display:flex;font-size:21px;letter-spacing:-.04em;font-weight:bold;gap:12px}
+.match-scoreboard>.club-label:first-child{flex-direction:row-reverse;text-align:right}
+.match-scoreboard>.club-label:last-child{text-align:left}
+.match-scoreboard .club-crest{width:46px;height:46px;padding:4px}
+.match-scoreboard b{display:block;font-size:33px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.match-scoreboard small{font-size:13px;color:var(--soft);font-weight:600}
+.match-scoreboard .live-text{color:#ff9084}
+.match-detail .match-switch{margin:0 auto 10px;max-width:460px}
+.match-detail .match-bench .match-rating{margin-left:auto;font-size:12px}
+#matchCredit .source-line{text-align:center;margin:16px 0 0;font-size:12px}
+.match-log{list-style:none;margin:16px auto 0;max-width:710px;padding:0}
+.match-log li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.match-log li>b{color:var(--soft);width:48px;flex:none;text-align:right;font-variant-numeric:tabular-nums}
+.match-log li>div{display:grid;gap:4px;font-size:14px}
+.match-log .club-label{margin-left:auto;color:var(--soft);font-size:12px}
+.match-log .goal strong{color:var(--accent)}.match-log .swap strong{color:var(--lilac)}
+.match-log .red strong{color:#ff8c7c}.match-log .yellow strong{color:#ffd56e}
+.match-stats{max-width:660px;margin:20px auto 0}
+.match-stats>div{display:grid;grid-template-columns:1fr auto 1fr;gap:7px;font-size:14px;align-items:center;margin:15px 0}
+.match-stats b:last-of-type{text-align:right}
+.match-stats span{color:var(--soft)}
+.match-stats i{height:5px;border-radius:5px;grid-column:1/-1;background:linear-gradient(to right,var(--accent) var(--share),var(--lilac) var(--share))}
+@media(max-width:720px){
+  button.fixture-row:after{right:5px;font-size:16px}
+  #dialog:has(.match-detail) .modal-content{padding:14px 10px}
+  .match-scoreboard{grid-template-columns:minmax(0,1fr) 82px minmax(0,1fr);gap:5px;padding:2px 0 14px}
+  .match-scoreboard>.club-label:first-child,.match-scoreboard>.club-label:last-child{flex-direction:column;font-size:14px;gap:7px;text-align:center}
+  .match-scoreboard b{font-size:26px}
+  .match-scoreboard .club-crest{width:38px;height:38px}
+  .match-switch button{font-size:13px;padding:6px 2px}
+  .match-log li{gap:8px}.match-log li>b{width:38px;font-size:13px}
+  .match-log .club-label span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .match-log .club-crest{width:24px;height:24px}
+  .match-stats>div{font-size:13px}
+}
 @media(min-width:1061px) and (max-width:1350px){.bar nav{gap:16px}.bar nav a{gap:5px}.info span:last-child{display:none}}
 @media(min-width:621px) and (max-width:1150px){.bar nav a span[data-icon]{display:none}}
 @media(max-width:720px){

@@ -1,11 +1,13 @@
 """Serve the original Touchline interface with the current season's fitted models."""
 import base64
 import json
+import re
 from pathlib import Path
 
 import streamlit as st
 from refresh_clubs import fetch, FPL, PL
 from refresh_data import full_time
+from match_reports import read as read_match_page
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
@@ -35,7 +37,8 @@ def dashboard():
     club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
     page = page.replace('<script defer src="fulltime.js"></script>', "")
     page = page.replace('<script defer src="fixtures.js"></script>', "")
-    club_script = "\n".join([(ASSETS / name).read_text(encoding="utf-8") for name in ("fulltime.js", "fixtures.js")] + [club_script])
+    page = page.replace('<script defer src="match-centre.js"></script>', "")
+    club_script = "\n".join([(ASSETS / name).read_text(encoding="utf-8") for name in ("fulltime.js", "fixtures.js", "match-centre.js")] + [club_script])
     page = page.replace('href="touchline-icon.png"', f'href="{data_url(ASSETS / "touchline-icon.png", "image/png")}"')
     page = page.replace('data-united="touchline-united.svg"', f'data-united="{data_url(ASSETS / "touchline-united.svg", "image/svg+xml")}"')
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
@@ -87,7 +90,9 @@ def live_fixtures():
     fields = ("id", "event", "code", "kickoff_time", "team_h", "team_a", "team_h_score", "team_a_score",
               "started", "minutes", "finished", "finished_provisional", "provisional_start_time")
     try:
-        return [{key: f.get(key) for key in fields} for f in fetch(f"{FPL}/fixtures/")]
+        return [{key: f.get(key) for key in fields} |
+                ({"stats": f.get("stats", [])} if f.get("started") and not full_time(f) else {})
+                for f in fetch(f"{FPL}/fixtures/")]
     except (OSError, ValueError, TypeError, AttributeError):
         return []
 
@@ -143,7 +148,58 @@ def result_updates():
     results_listener(key="results_listener", data=data, default={"request": None}, on_request_change=lambda: None)
 
 
+@st.cache_data(ttl=22, max_entries=24, show_spinner=False)
+def match_payload(source):
+    try:
+        page = read_match_page(f"https://www.fotmob.com/match/{int(source)}")
+        script = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+        props = json.loads(script[1])["props"]["pageProps"]
+        data = props["content"]
+        return {"general": props["general"], "header": props["header"], "content": {
+            "lineup": data.get("lineup"), "stats": data.get("stats"),
+            "matchFacts": {"events": (data.get("matchFacts") or {}).get("events")}}}
+    except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
+        return None
+
+
+@st.cache_data(ttl=90, max_entries=24, show_spinner=False)
+def official_lineups(code):
+    try:
+        return fetch(f"{PL}/api/v3/matches/{int(code)}/lineups")
+    except (OSError, ValueError):
+        return None
+
+
+match_listener = st.components.v2.component("touchline_match", js="""
+export default function({data, setStateValue}) {
+    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const receive = event => {
+        if (event.source === dashboard() && event.data?.type === 'touchline-check-match' &&
+            Number.isSafeInteger(event.data.request) && /^\\d+$/.test(event.data.id))
+            setStateValue('match', {id:event.data.id, request:event.data.request});
+    };
+    window.addEventListener('message', receive);
+    if (data.request) dashboard()?.postMessage({type:'touchline-match', ...data}, '*');
+    return () => window.removeEventListener('message', receive);
+}
+""")
+
+
+@st.fragment
+def match_updates():
+    request = st.session_state.get("match_listener", {}).get("match") or {}
+    code = request.get("id")
+    data = {"id":code, "request":request.get("request")}
+    if isinstance(code, str) and code.isdigit():
+        sources = json.loads((ASSETS / "clubs-v1.json").read_text(encoding="utf8")).get("matchSources", {})
+        if code in sources:
+            data["report"] = match_payload(sources[code])
+            data["lineups"] = official_lineups(code)
+    match_listener(key="match_listener", data=data, default={"match":None}, on_match_change=lambda:None)
+
+
 st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
 with st.container(key="favicon_sync"):
     browser_icon()
     result_updates()
+    match_updates()

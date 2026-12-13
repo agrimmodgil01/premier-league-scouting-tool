@@ -81,7 +81,8 @@ function benchList(sheet, showChanges=false) {
   if (!sheet?.bench?.length) return '';
   const items=sheet.bench.map(p=>{
     const portrait=/^\d+$/.test(p.fotmob)?'<img alt="" width="32" height="32" loading="lazy" src="https://images.fotmob.com/image_resources/playerimages/'+p.fotmob+'.png" onerror="this.hidden=true">':'';
-    return '<li>'+portrait+'<div>'+(showChanges?subMarker(p.subOn,true)+subMarker(p.subOff,false):'')+'<span>'+escapeText(p.name)+'</span></div></li>';
+    return '<li>'+portrait+'<div>'+(showChanges?subMarker(p.subOn,true)+subMarker(p.subOff,false):'')+'<span>'+escapeText(p.name)+'</span></div>'+
+      (showChanges && Number.isFinite(p.rating)?'<span class="match-rating">'+p.rating.toFixed(1)+'</span>':'')+'</li>';
   }).join('');
   return '<details class="match-bench"><summary>Bench ('+sheet.bench.length+')</summary><ul>'+items+'</ul></details>';
 }
@@ -226,28 +227,6 @@ function recentResults(club, names) {
     (cards?'<div class="form-strip">'+cards+'</div>':'<p class="source-line">Results unavailable.</p>')+'</section>';
 }
 
-function showMatch(m, names) {
-  const home=names.get(m.home), away=names.get(m.away);
-  const stored=clubFeed.matchReports?.[m.id];
-  const report=stored?.scores?.join()===m.scores.join()?stored:null;
-  function side(code, sheet) {
-    const name=names.get(code);
-    if (!sheet) sheet=clubFeed.clubs.find(c=>c.code===code)?.matches.find(game=>game.id===m.id);
-    if (!sheet) return '<section><h3>'+clubLabel(name)+'</h3><p>Lineup unavailable.</p></section>';
-    return '<section><h3>'+clubLabel(name)+' <small>'+escapeText(sheet.formation)+'</small></h3>'+lineupPitch(sheet,true)+
-      benchList(sheet,true)+'</section>';
-  }
-  const stats=Object.entries(report?.stats || {}).map(([k,v])=>'<tr><td>'+escapeText(v[0]??'—')+'</td><td>'+escapeText(k)+'</td><td>'+escapeText(v[1]??'—')+'</td></tr>').join('');
-  const minuteKey=e=>{const [minute,added=0]=String(e.time).split('+').map(Number);return minute*100+added;};
-  const events=(report?.events || []).slice().sort((a,b)=>minuteKey(a)-minuteKey(b)).map(e=>'<li><b>'+escapeText(e.time)+'′</b><div><strong>'+escapeText(e.kind)+'</strong> · '+
-    escapeText(e.home===true?home:e.home===false?away:'')+'<br>'+escapeText(e.detail)+'</div></li>').join('');
-  openDialog(home+' '+m.scores.join(' – ')+' '+away,'<div class="match-detail"><p class="source-line">Full time · Premier League · '+clubDate(m.date)+'</p>'+
-    '<div class="match-sides">'+side(m.home,report?.home)+side(m.away,report?.away)+'</div>'+
-    (report?'<p class="source-line"><a href="https://www.fotmob.com/match/'+encodeURIComponent(report.source)+'" target="_blank" rel="noopener">FotMob match ratings</a> · Unrated or unreported figures appear as —.</p>'+
-      '<h3>Match timeline</h3>'+(events?'<ol class="event-list">'+events+'</ol>':'<p>No events reported.</p>')+
-      '<h3>Team statistics</h3>'+table([escapeText(home),'Statistic',escapeText(away)],stats):'<p>Ratings, events and match statistics are awaiting a published report.</p>')+'</div>');
-  $('dialog').scrollTop=0;
-}
 
 function renderClubs() {
   if (!clubFeed) {
@@ -290,6 +269,7 @@ function renderClubs() {
 }
 
 async function startClubUpdates() {
+  bindMatchUpdates();
   setTimeout(()=>{
     fixtureWaiting=false;
     if (onFixturePage() && !fixtureChecked) drawSchedule();

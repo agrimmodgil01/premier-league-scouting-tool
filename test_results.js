@@ -6,8 +6,63 @@ const vm = require('node:vm');
 const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fulltime.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fixtures.js','utf8'),context);
+vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
+test('the season archive covers every round and retains old scores in date order',()=>{
+  const data = require('./dist/clubs-v1.json');
+  const all=[...data.completed,...data.upcoming];
+  const results=context.splitFixtures(all, data.fplTeams, Date.now()).finished;
+  assert.equal(all.length,380);
+  assert.equal(results.length,data.completed.length);
+  assert.ok(results.every((g,i)=>!i || g.time<=results[i-1].time));
+  assert.equal(new Set(all.map(f=>data.matchSources[f.code])).size,380);
+  for (const f of all) assert.match(data.matchSources[f.code],/^\d{7}$/);
+  for (const game of results) {
+    const report=data.matchReports[game.id];
+    if (!report) continue; // Newly finished games can precede their detailed report.
+    assert.equal(report.source,data.matchSources[game.id]);
+    assert.equal(report.scores.join(),game.scores.join());
+    for(const sheet of [report.home,report.away]) assert.equal(sheet.rows.flat().length,11);
+  }
+});
+
+test('live reports show actual ratings, stoppage time, substitutions, cards and stats',()=>{
+  const starters=Array.from({length:11},(_,id)=>({id,name:'Player '+id,performance:{rating:7.3}}));
+  const sub={id:11,name:'Sub',performance:{rating:6.5}};
+  const header={status:{started:true,utcTime:'2026-12-13T14:00:00Z'},teams:[{score:1},{score:0}]};
+  const lineup={lineupType:'standard',homeTeam:{starters,subs:[sub],formation:'4-3-3'}};
+  const events=[{type:'Substitution',time:53,swap:[sub,starters[1]]},{type:'Card',card:'Yellow',time:68},
+    {type:'Goal',nameStr:'Sub',time:90,overloadTime:3,assistStr:'assist by Player 3'}];
+  const stats={Periods:{All:{stats:[{stats:[{key:'total_shots',stats:[7,4]}]}]}}};
+  const page={general:{matchId:1234567,leagueId:47},header,content:{lineup,stats,matchFacts:{events:{events}}}};
+  const parse=()=>context.reportFromPage(page,'1234567',{date:'2026-12-13',live:true});
+  const r=parse();
+  assert.equal(r.home.rows.flat().find(p=>p.name==='Player 1').subOff,'53');
+  assert.equal(r.home.bench[0].subOn,'53');
+  assert.equal(r.home.bench[0].rating,6.5);
+  assert.equal(r.home.rows[0][0].rating,7.3);
+  assert.equal(r.events[1].kind,'Yellow card');
+  assert.equal(r.events[2].time,'90+3');
+  assert.match(r.events[2].detail,/assist by Player 3/);
+  assert.equal(r.stats.Shots.join(),'7,4');
+  lineup.lineupType='predicted';
+  assert.equal(parse().home,null);
+  header.status.started=false;
+  assert.equal(parse(),null);
+  header.status.started=true;
+  page.general.matchId=7654321;
+  assert.equal(parse(),null);
+});
+
+test('official backup requires the right team and all eleven starters',()=>{
+  const team={teamId:'54',players:Array.from({length:20},(_,id)=>({id,knownName:String(id)})),
+    formation:{formation:'4-4-2',lineup:[[0],[1,2,3,4],[5,6,7,8],[9,10]]}};
+  assert.equal(context.leagueSheet(team,94),null);
+  assert.equal(context.leagueSheet(team,54).bench.length,9);
+  team.formation.lineup[0]=[1];
+  assert.equal(context.leagueSheet(team,54),null);
+});
 test('scheduled, in-play, stale clocks and full time use official status',()=>{
   const now=Date.parse('2026-12-13T14:20:00Z');
   const game={code:71,event:15,team_h:1,team_a:2,kickoff_time:'2026-12-13T14:00:00Z',started:false};

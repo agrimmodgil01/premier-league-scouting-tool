@@ -3,6 +3,7 @@ import html
 import json
 import re
 import sys
+from time import sleep
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -173,7 +174,7 @@ def recent_fixtures(fixtures, team_codes, previous):
     return by_team
 
 
-def refresh(results_only=False):
+def refresh(results_only=False, archive=False):
     previous = json.loads(OUTPUT.read_text(encoding="utf8")) if OUTPUT.exists() else {}
     clubs = {c["code"]: c.copy() for c in previous.get("clubs", [])}
     season = json.loads((BASE / "dist/season-v1.json").read_text(encoding="utf8"))
@@ -220,6 +221,17 @@ def refresh(results_only=False):
     if not results_only or schedule:
         table = attempt("Standings", lambda: standings(clubs))
     details = dict(previous.get("matchReports", {}))
+    sources = dict(previous.get("matchSources", {}))
+    if archive and schedule:
+        # Home and away identify one fixture per league season, even after rescheduling.
+        lookup = {(team_codes[f["team_h"]],team_codes[f["team_a"]]):str(f["code"]) for f in fixtures}
+        for week in range(1,39):
+            index = attempt(f"Report index GW{week}", lambda: fixture_index(week))
+            for (h,a,_), source in (index or {}).items():
+                if (h,a) in lookup:
+                    sources[lookup[h,a]] = source
+            sleep(.35)
+        print(f"Linked {len(sources)} match pages", flush=True)
     indices, tried = {}, set()
     fetched = {}
     for code, recent in (schedule or {}).items():
@@ -236,9 +248,13 @@ def refresh(results_only=False):
                                      not results_only and i == 0 and details[mid].get("checked") != verified):
                 tried.add(mid)
                 week = f["event"]
-                if week not in indices:
-                    indices[week] = attempt(f"Report index GW{week}", lambda: fixture_index(week)) or {}
-                report_id = indices[week].get((h, a, date))
+                report_id = sources.get(mid)
+                if not report_id:
+                    if week not in indices:
+                        indices[week] = attempt(f"Report index GW{week}", lambda: fixture_index(week)) or {}
+                    report_id = indices[week].get((h, a, date))
+                    if report_id:
+                        sources[mid] = report_id
                 report = attempt(f"Report {mid}", lambda: match_report(report_id, date, scores)) if report_id else None
                 if report:
                     details[mid] = dict(report, scores=scores, checked=verified)
@@ -261,6 +277,20 @@ def refresh(results_only=False):
                 sheets[mid] = dict(sheet, id=mid, date=f["kickoff_time"][:10], home=home, opponent=clubs[other]["name"])
         c["matches"] = sorted(sheets.values(), key=lambda m: (m["date"], m["id"]), reverse=True)[:MATCH_COUNT]
 
+    if schedule:
+        for f in fixtures:
+            mid = str(f["code"])
+            if not full_time(f) or mid in tried:
+                continue
+            scores = [f["team_h_score"],f["team_a_score"]]
+            if mid in details and details[mid].get("scores") == scores:
+                continue
+            details.pop(mid, None)
+            if mid in sources and (archive or not results_only):
+                report = attempt(f"Archive {mid}", lambda: match_report(sources[mid], f["kickoff_time"][:10], scores))
+                if report:
+                    details[mid] = dict(report, scores=scores, checked=verified)
+                sleep(.8)
     for msg in problems:
         print("Source warning:", msg)
     ready = sorted(clubs.values(), key=lambda c: c["name"])
@@ -271,10 +301,13 @@ def refresh(results_only=False):
     if schedule and len(fixtures) == 380 and len({f["code"] for f in fixtures}) == 380:
         fields = ("code", "event", "team_h", "team_a", "kickoff_time", "provisional_start_time")
         result["upcoming"] = [{k: f.get(k) for k in fields} for f in fixtures if not full_time(f)]
+        result["completed"] = [{k:f.get(k) for k in (*fields,"team_h_score","team_a_score")} | {"finished":True}
+                               for f in fixtures if full_time(f)]
     elif "upcoming" in previous:
         result["upcoming"] = previous["upcoming"]
-    wanted = {f["id"] for c in ready for f in c.get("form", [])}
-    result["matchReports"] = {mid:r for mid,r in details.items() if mid in wanted}
+        result["completed"] = previous.get("completed", [])
+    result["matchSources"] = sources
+    result["matchReports"] = details
     if table:
         result["standings"] = dict(table, verified=verified)
     elif "standings" in previous:
@@ -291,4 +324,4 @@ def refresh(results_only=False):
 
 
 if __name__ == "__main__":
-    refresh(results_only="--results-only" in sys.argv)
+    refresh(results_only="--results-only" in sys.argv, archive="--archive" in sys.argv)

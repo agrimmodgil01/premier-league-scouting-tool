@@ -68,7 +68,11 @@ Cosine similarity uses within-position percentiles. Three k-means clusters per p
 
 ## Fixtures and live scores
 
-On the website and Android 1.11.0+, open **Fixtures** to see matches in progress, today's completed games and the remaining Premier League schedule. Filter by club or matchweek. Kickoffs use the device's local time zone. The live section uses reported scores and minutes from the FPL fixture feed. A scheduled kickoff alone does not mark a game as live. Checks run every 30 seconds around matches while the app is visible. The app labels stale scores and includes a saved schedule for offline use.
+On the website and Android 1.12.0+, open **Fixtures** to see live matches and the remaining schedule. **Results** includes every completed Premier League match this season. Both lists support club and matchweek filters. Kickoffs use the device's local time zone. The FPL fixture feed supplies scores and match minutes. A scheduled kickoff alone does not mark a match as live.
+
+Open a live match or a result for **Lineups**, **Timeline** and **Stats**. Touchline checks the selected live report every 30 seconds while visible. FotMob supplies match ratings, events and statistics as published. The Premier League provides backup team sheets. Predicted formations are excluded. Ratings and events can lag the score, and unreported ratings remain blank. The device bundle includes the schedule and completed reports for offline use.
+
+The club refresh retains completed reports as the season progresses. To rebuild fixture links and backfill missing historical reports, run `python refresh_clubs.py --results-only --archive`. This links fixtures by the unique home and away pairing for this league season, then checks the match date and score before storing a completed report.
 
 ## Android APK
 
