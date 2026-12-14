@@ -372,10 +372,11 @@ button.fixture-row:hover{background:#ffffff07}
 .team-alerts [data-follow] svg{flex:none;width:17px;height:17px}
 .team-alerts [data-follow][aria-pressed=true]{border-color:var(--accent)}
 .team-alerts .club-label{color:var(--white)}
-#trackerControl{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 16px 14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#101617;font-size:13px}
-#trackerControl span{flex:1 1 180px;display:grid;gap:4px}
-#trackerControl small{color:var(--soft);line-height:1.4;font-size:12px}
-#trackerControl button{color:var(--accent);min-height:40px}
+:is(#trackerControl,#desktopControl){display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:0 16px 14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:#101617;font-size:13px}
+:is(#trackerControl,#desktopControl) span{flex:1 1 180px;display:grid;gap:4px}
+:is(#trackerControl,#desktopControl) small{color:var(--soft);line-height:1.4;font-size:12px}
+:is(#trackerControl,#desktopControl) button{color:var(--accent);min-height:40px}
+#desktopControl [data-desktop=disable]{color:var(--soft)}
 .sound-tests{margin:0 16px 16px;padding:12px;border:1px solid var(--line);border-radius:9px;background:#111618}
 .sound-tests strong{font-size:14px;letter-spacing:-.02em}
 .sound-tests small{display:block;margin:3px 0 12px;font-size:12px;color:var(--soft)}

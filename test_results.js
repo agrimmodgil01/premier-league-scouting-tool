@@ -180,6 +180,83 @@ test('team alerts cover home and away, persist mutes and preserve shared and ind
   assert.deepEqual(ids(),['2645339']);
 });
 
+function desktopHarness() {
+  const notices=[],requests=[],messages=[],saved=new Map(),panel={};
+  let focused=true;
+  class Notification {
+    static permission='default';
+    static async requestPermission(){requests.push('prompt');return Notification.permission='granted';}
+    constructor(title,options){this.title=title;this.options=options;notices.push(this);}
+    close(){this.closed=true;}
+  }
+  const top={Notification,isSecureContext:true,document:{hasFocus:()=>focused},focus(){focused=true;}};
+  const app=vm.createContext({
+    window:{top,dispatchEvent:e=>messages.push(e.detail)},
+    document:{hidden:false},CustomEvent:class {constructor(type,init){this.detail=init.detail;}},
+    localStorage:{setItem:(key,value)=>saved.set(key,value)},
+    $:id=>id==='desktopControl'?panel:id==='appIcon'?{href:'touchline.png'}:null
+  });
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
+  return {app,top,notices,requests,messages,panel,blur:()=>{focused=false;}};
+}
+
+test('desktop permission uses the hosting tab and only background events or explicit tests post banners',async()=>{
+  const {app,top,notices,requests,messages,panel,blur}=desktopHarness();
+  await app.requestWebAlerts(true);
+  assert.equal(requests.length,1);
+  assert.match(panel.innerHTML,/Send test/);
+  await app.webMatchAlert('GOAL','Goal','Home 1–0 Away','first','2645337');
+  assert.equal(notices.length,0);
+  app.desktopAlert('Test','Message','test',null,false,true);
+  assert.equal(notices.length,1);
+  blur();
+  await app.webMatchAlert('RED_CARD','Red card','Home 1–0 Away','card','2645337');
+  assert.equal(notices.length,2);
+  assert.equal(notices[1].options.icon,'touchline.png');
+  assert.equal(notices[1].options.tag,'touchline-card');
+  notices[1].onclick();
+  assert.equal(notices[1].closed,true);
+  assert.equal(top.document.hasFocus(),true);
+  assert.deepEqual(messages,['2645337']);
+  app.document.hidden=true;
+  app.$=id=>id==='sound-goal_cheer'?{play:()=>new Promise(()=>{})}:null;
+  app.webMatchAlert('GOAL','Goal','Home 2–0 Away','second','2645337');
+  assert.equal(notices.length,3,'minimized alert must not wait for audio playback');
+  app.saveDesktopChoice(true);
+  await app.requestWebAlerts();
+  await app.webMatchAlert('RED_CARD','Red card','Home 2–0 Away','next','2645337');
+  assert.equal(notices.length,3);
+  assert.equal(requests.length,1);
+});
+
+test('desktop controls handle blocked, unsupported and foreign frames without requesting permission',async()=>{
+  const {app,top,requests,panel}=desktopHarness();
+  top.Notification.permission='denied';
+  await app.requestWebAlerts(true);
+  assert.match(panel.innerHTML,/blocked/);
+  assert.equal(requests.length,0);
+  top.isSecureContext=false;
+  assert.match(app.desktopControls(),/desktop browser/);
+  Object.defineProperty(top,'Notification',{get(){throw Error('SecurityError');}});
+  assert.equal(app.notificationHost(),null);
+  assert.equal(app.desktopAlert('Goal','Home 1–0 Away','test'),false);
+});
+
+test('a minimized dashboard still polls followed matches and skips other live fixtures',()=>{
+  const {app}=desktopHarness();
+  const checked=[];
+  app.document.hidden=true;
+  app.navigator={onLine:true};
+  app.clubFeed=feed;
+  app.fixtureList=[2645337,2645338].map(code=>({code,started:true}));
+  app.isFinal=()=>false;
+  app.openGame=null;
+  app.checkPulse=f=>checked.push(f.code);
+  vm.runInContext("subscriptions.set('2645337',{seen:[]})",app);
+  app.pollLive();
+  assert.deepEqual(checked,[2645337]);
+});
+
 function soundPreviewHarness(native) {
   const messages=[],tracks=[],events={},status={};
   const bridge={postMessage:data=>messages.push(JSON.parse(data))};
@@ -250,7 +327,7 @@ test('goal alerts and match whistles play once without a second notification sou
     constructor(title,options){notices.push(options);}
   }
   const app=vm.createContext({
-    window:{Notification},Notification,players:[],clubFeed:feed,
+    window:{Notification,document:{hasFocus:()=>false}},document:{hidden:false},players:[],clubFeed:feed,
     $:id=>{
       if (!tracks.has(id)) tracks.set(id,{
         paused:true, pause(){this.paused=true;},
@@ -287,7 +364,7 @@ test('goal alerts and match whistles play once without a second notification sou
 
 test('scored penalties and own goals use the cheer, VAR and missed penalties do not',async()=>{
   const played=[];
-  const app=vm.createContext({window:{},$:id=>({pause(){},async play(){played.push(id);}})});
+  const app=vm.createContext({window:{},document:{hidden:false},$:id=>({pause(){},async play(){played.push(id);}})});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
   for (const type of ['OWN_GOAL','PENALTY_SCORED','PENALTY_MISSED','PENALTY_SAVED','PENALTY_AWARDED',
                        'VAR_GOAL_AWARDED','VAR_GOAL_DISALLOWED','GOAL_DISALLOWED','RED_CARD'])

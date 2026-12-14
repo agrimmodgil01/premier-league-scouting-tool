@@ -2,7 +2,7 @@
 const scoreFeeds=new Map(), subscriptions=new Map(), pulsePending=new Set();
 const alertKey='touchline-match-alerts-2026-27';
 const followedClubs=new Set(), mutedGames=new Set();
-let pendingFixture='';
+let pendingFixture='', pendingUntil=0;
 const leagueRoot='https://sdp-prem-prod.premier-league-prod.pulselive.com/api/';
 const alertNames={
   FIRST_HALF_START:'Kickoff',FIRST_HALF_END:'Half time',SECOND_HALF_START:'Second half',
@@ -85,7 +85,8 @@ function teamAlertPanel() {
     '<small>'+(followedClubs.size?followedClubs.size+' followed':'Choose teams')+'</small></summary>'+
     '<p>Follow a club for every remaining league match this season. Use a match bell to mute just that game.'+
     (window.TouchlineAlerts?'':' Keep Touchline open to receive alerts.')+'</p>'+
-    (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':'')+
+    (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':
+      '<section id="desktopControl">'+desktopControls()+'</section>')+
     soundTestPanel()+'<div>'+
     clubFeed.clubs.map(c=>'<button type="button" class="match-bell" data-follow="'+c.code+'" aria-pressed="'+
       followedClubs.has(c.code)+'">'+clubLabel(c.name)+bellIcon(followedClubs.has(c.code))+'</button>').join('')+'</div></details>';
@@ -187,10 +188,96 @@ async function testAlertSound(button) {
   }
 }
 
-async function webMatchAlert(eventType,title,body,tag) {
+// Streamlit embeds this page in same-origin frames. Use the tab's permission
+// and focus state, including when focus is inside another part of the page.
+const desktopKey=alertKey+'-desktop';
+let desktopOff=false,desktopAsking=false,desktopMessage='';
+function notificationHost() {
+  if (window.TouchlineAlerts) return null;
+  try {
+    const host=window.top || window;
+    return typeof host.Notification==='function' && host.isSecureContext!==false ? host : null;
+  } catch { return null; } // Third-party embeds cannot request this permission.
+}
+
+function desktopControls() {
+  const host=notificationHost(), permission=host?.Notification.permission;
+  const enabled=permission==='granted' && !desktopOff;
+  let hint='Get alerts for followed matches while this tab is in the background or the window is minimized. Keep Touchline open.';
+  let buttons='<button class="small-btn" type="button" data-desktop="enable">Enable</button>';
+  if (!host) {
+    hint='Open Touchline directly in a desktop browser that supports notifications.';
+    buttons='';
+  } else if (permission==='denied') {
+    hint='Notifications are blocked. Allow notifications in your browser’s site settings for Touchline.';
+    buttons='<button class="small-btn" type="button" data-desktop="refresh">Check again</button>';
+  } else if (desktopAsking) {
+    hint='Choose Allow in the browser permission prompt.';
+    buttons='';
+  } else if (enabled) {
+    hint='On for followed matches when Touchline is minimized or out of focus. Keep this tab open.';
+    buttons='<button class="small-btn" type="button" data-desktop="test">Send test</button>'+
+      '<button type="button" data-desktop="disable">Turn off</button>';
+  }
+  return '<span><strong>Desktop notifications</strong><small role="status">'+(desktopMessage || hint)+'</small></span>'+buttons;
+}
+
+function refreshDesktop(message='') {
+  desktopMessage=message;
+  const panel=$('desktopControl');
+  if (panel) panel.innerHTML=desktopControls();
+}
+
+function saveDesktopChoice(off) {
+  desktopOff=off;
+  try { localStorage.setItem(desktopKey,off?'off':'on'); } catch { /* Session only. */ }
+  refreshDesktop();
+}
+
+async function requestWebAlerts(explicit=false) {
+  const api=notificationHost()?.Notification;
+  if (!api || desktopAsking || (!explicit && (desktopOff || api.permission!=='default'))) return;
+  if (api.permission==='granted') return saveDesktopChoice(false);
+  if (api.permission==='denied') return refreshDesktop();
+  desktopAsking=true;
+  refreshDesktop();
+  let permission;
+  try { permission=await api.requestPermission(); }
+  catch { permission='default'; }
+  desktopAsking=false;
+  if (permission==='granted') saveDesktopChoice(false);
+  else refreshDesktop(permission==='default'?'Permission not granted. Select Enable to try again.':'');
+}
+
+function desktopAlert(title,body,tag,id,silent=false,test=false) {
+  const host=notificationHost();
+  if (desktopOff || host?.Notification.permission!=='granted') return false;
+  if (!test && !document.hidden && host.document.hasFocus()) return false;
+  try {
+    const options={body,tag:'touchline-'+tag,icon:$('appIcon')?.href};
+    if (silent) options.silent=true;
+    const notice=new host.Notification('Touchline. · '+title,options);
+    notice.onclick=()=>{
+      notice.close();
+      host.focus();
+      if (id) window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:id}));
+    };
+    notice.onerror=()=>refreshDesktop('Delivery failed. Check your site and Windows notification settings.');
+    return true;
+  } catch {
+    refreshDesktop('Desktop alerts are unavailable in this browser. Try Chrome or Edge on Windows.');
+    return false;
+  }
+}
+
+async function webMatchAlert(eventType,title,body,tag,id) {
   const name=alertSounds[eventType];
   const sound=name && $('sound-'+name);
   let silent=false;
+  // A hidden tab's audio.play() can remain pending until the user returns.
+  // Never let that hold up the Windows banner.
+  const background=document.hidden;
+  if (background) desktopAlert(title,body,tag,id,!!sound);
   if (sound) {
     stopSoundTest();
     // Avoid overlapping identical sounds while still displaying every fixture's alert.
@@ -205,14 +292,7 @@ async function webMatchAlert(eventType,title,body,tag) {
       } catch { /* Autoplay blocked. Leave the system notification sound enabled. */ }
     }
   }
-  if ('Notification' in window && Notification.permission==='granted') {
-    try { new Notification(title,silent?{body,tag,silent:true}:{body,tag}); } catch { /* In-app banner is still shown. */ }
-  }
-}
-
-function requestWebAlerts() {
-  if (!window.TouchlineAlerts && 'Notification' in window && Notification.permission==='default' && window===window.top)
-    Notification.requestPermission().catch(()=>{});
+  if (!background) desktopAlert(title,body,tag,id,silent);
 }
 
 function syncTeamWatches() {
@@ -321,7 +401,7 @@ function handleIncidents(id,feed) {
     const title=[label,player || team].filter(Boolean).join(' · ');
     const body=feed.scores?watch.title.replace(' vs ',' '+feed.scores.join('–')+' '):watch.title;
     announce(title,body);
-    if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key);
+    if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key,id);
   }
   if (watch.seen.length!==before || incidents.length) saveWatches();
 }
@@ -402,11 +482,14 @@ function pollLive() {
     if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) checkPulse(f,selected || watched);
   }
   if (document.hidden) return;
+  if (pendingFixture && now>pendingUntil) pendingFixture='';
   if (pendingFixture && fixtureList) {
     const games=splitFixtures(fixtureList,clubFeed.fplTeams,now);
     const game=[...games.live,...games.finished].find(g=>g.id===pendingFixture);
-    pendingFixture='';
-    if (game) showMatch(game,new Map(clubFeed.clubs.map(c=>[c.code,c.name])));
+    if (game) {
+      pendingFixture='';
+      showMatch(game,new Map(clubFeed.clubs.map(c=>[c.code,c.name])));
+    }
   }
   document.querySelectorAll('[data-clock]').forEach(el=>{
     const id=el.dataset.clock,feed=scoreFeeds.get(id);
@@ -426,11 +509,32 @@ function restoreWatches() {
 
 function bindLiveAlerts() {
   restoreWatches();
+  if (!window.TouchlineAlerts) {
+    try { desktopOff=localStorage.getItem(desktopKey)==='off'; } catch { /* Session only. */ }
+    window.addEventListener('storage',event=>{
+      if (event.key===desktopKey) {
+        desktopOff=event.newValue==='off';
+        refreshDesktop();
+      }
+    });
+    window.addEventListener('focus',()=>refreshDesktop());
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) refreshDesktop();});
+  }
   document.addEventListener('toggle',event=>{
     if (testingSound && !event.target.open && event.target.contains(testingSound.button)) stopSoundTest();
   },true);
   document.addEventListener('visibilitychange',()=>{if (document.hidden) stopSoundTest();});
   document.addEventListener('click',event=>{
+    const desktop=event.target.closest('[data-desktop]');
+    if (desktop && !window.TouchlineAlerts) {
+      const action=desktop.dataset.desktop;
+      if (action==='enable') requestWebAlerts(true);
+      else if (action==='disable') saveDesktopChoice(true);
+      else if (action==='refresh') refreshDesktop();
+      else if (action==='test' && desktopAlert('Test notification','Match alerts will appear here when Touchline is in the background.','test',null,false,true))
+        refreshDesktop('Test sent. If it doesn’t appear, check Windows notifications and Do not disturb.');
+      return;
+    }
     const sound=event.target.closest('[data-test-sound]');
     if (sound) {
       testAlertSound(sound);
@@ -476,9 +580,15 @@ function bindLiveAlerts() {
   window.addEventListener('touchline-fixture',e=>{
     if (!/^\d{7}$/.test(e.detail)) return;
     pendingFixture=e.detail;
+    pendingUntil=Date.now()+60000;
     if ($('dialog').open) $('dialog').close();
-    location.hash='#fixtures';
+    if (embedded && !onFixturePage()) {
+      embeddedView='#fixtures';
+      render();
+    } else if (!embedded) location.hash='#fixtures';
+    window.scrollTo(0,0);
     checkResults(true);
+    pollLive();
   });
   window.addEventListener('online',pollLive);
   document.addEventListener('visibilitychange',pollLive);

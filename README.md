@@ -86,6 +86,8 @@ Android 1.16.0 adds a live score and match minute to the ongoing notification. E
 
 Touchline uses distinct whistles for kickoff, half time and full time. Goals, own goals and scored penalties play a 2.35-second crowd cheer. Other events, including the second-half restart, keep the usual match alert sound. Android lists each sound in Touchline’s notification settings and honours silent Match alerts. On the website, keep the dashboard open and interact with it to allow browser audio.
 
+For Windows banners, open **Fixtures → Team alerts → Desktop notifications**, select **Enable**, allow the site in your browser and select **Send test**. Follow a team or match to receive alerts while the window is minimized, a different tab is active or another app has focus. Click a match notification to return to its report. **Turn off** stops desktop banners without changing your follows or in-app alerts. Leave the tab open. Sleeping tabs and browser background limits can delay updates. If banners are missing, check site permissions, Windows notification settings for your browser and Do not disturb.
+
 Under **Fixtures → Team alerts → Test notification sounds**, tap a sound to play or stop it. Previews work without following a team, enabling live tracking or posting a test notification. Android uses the saved notification channel sounds and includes **Other alerts** for the phone’s regular match alert tone. The website previews the four bundled clips.
 
 Android’s ordinary background job remains available for less frequent checks. Neither mode uses a push server. Feed delays, power saving, force-stopping the app or loss of connectivity can delay or prevent delivery.
