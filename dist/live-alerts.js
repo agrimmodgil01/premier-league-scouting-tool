@@ -128,20 +128,23 @@ function followsMatch(f) {
   return [f.team_h,f.team_a].some(t=>followedClubs.has(clubFeed.fplTeams[t]));
 }
 
-const whistleNames={FIRST_HALF_START:'kickoff',FIRST_HALF_END:'halftime',SECOND_HALF_END:'fulltime'};
-let activeWhistle=null;
+const alertSounds={
+  FIRST_HALF_START:'whistle_kickoff',FIRST_HALF_END:'whistle_halftime',SECOND_HALF_END:'whistle_fulltime',
+  GOAL:'goal_cheer',OWN_GOAL:'goal_cheer',PENALTY_SCORED:'goal_cheer'
+};
+let activeSound=null;
 
 async function webMatchAlert(eventType,title,body,tag) {
-  const name=whistleNames[eventType];
-  const sound=name && $('whistle-'+name);
+  const name=alertSounds[eventType];
+  const sound=name && $('sound-'+name);
   let silent=false;
   if (sound) {
-    // Simultaneous kickoffs share one whistle, but each fixture still gets its own alert.
-    if (activeWhistle===sound && !sound.paused) silent=true;
+    // Avoid overlapping identical sounds while still displaying every fixture's alert.
+    if (activeSound===sound && !sound.paused) silent=true;
     else {
       try {
-        activeWhistle?.pause();
-        activeWhistle=sound;
+        activeSound?.pause();
+        activeSound=sound;
         sound.currentTime=0;
         await sound.play();
         silent=true;

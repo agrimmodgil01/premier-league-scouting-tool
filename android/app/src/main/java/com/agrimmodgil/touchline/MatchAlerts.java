@@ -37,14 +37,15 @@ import java.util.Set;
 public class MatchAlerts extends JobService {
     static final int REQUEST = 343;
     static final String CHANNEL = "match-events";
-    private enum Whistle {
-        KICKOFF("FIRST_HALF_START", "Kickoff", R.raw.whistle_kickoff),
-        HALF_TIME("FIRST_HALF_END", "Half time", R.raw.whistle_halftime),
-        FULL_TIME("SECOND_HALF_END", "Full time", R.raw.whistle_fulltime);
+    private enum MatchSound {
+        KICKOFF("FIRST_HALF_START", "Kickoff whistle", R.raw.whistle_kickoff),
+        HALF_TIME("FIRST_HALF_END", "Half time whistle", R.raw.whistle_halftime),
+        FULL_TIME("SECOND_HALF_END", "Full time whistle", R.raw.whistle_fulltime),
+        GOAL("GOAL", "Goal cheer", R.raw.goal_cheer);
 
         final String event, name;
         final int sound;
-        Whistle(String event, String name, int sound) {
+        MatchSound(String event, String name, int sound) {
             this.event=event;
             this.name=name;
             this.sound=sound;
@@ -123,24 +124,24 @@ public class MatchAlerts extends JobService {
         channels.add(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
         AudioAttributes audio=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
-        for (Whistle whistle:Whistle.values()) {
+        for (MatchSound alert:MatchSound.values()) {
             // The channel and its sound URI survive upgrades, while numeric resource IDs can change.
-            String file=context.getResources().getResourceEntryName(whistle.sound);
-            NotificationChannel channel=new NotificationChannel(file,whistle.name+" whistle",NotificationManager.IMPORTANCE_HIGH);
+            String file=context.getResources().getResourceEntryName(alert.sound);
+            NotificationChannel channel=new NotificationChannel(file,alert.name,NotificationManager.IMPORTANCE_HIGH);
             channel.setSound(Uri.parse("android.resource://"+context.getPackageName()+"/raw/"+file),audio);
             channels.add(channel);
         }
         manager.createNotificationChannels(channels);
     }
 
-    private static String eventChannel(Context context,NotificationManager manager,String event) {
-        for (Whistle whistle:Whistle.values()) {
-            if (!whistle.event.equals(event)) continue;
+    static String eventChannel(Context context,NotificationManager manager,String event) {
+        for (MatchSound alert:MatchSound.values()) {
+            if (!alert.event.equals(event)) continue;
             // Respect existing users who already silenced or disabled match alerts.
             NotificationChannel base=manager.getNotificationChannel(CHANNEL);
             if (base!=null && (base.getImportance()<NotificationManager.IMPORTANCE_DEFAULT || base.getSound()==null))
                 return CHANNEL;
-            String id=context.getResources().getResourceEntryName(whistle.sound);
+            String id=context.getResources().getResourceEntryName(alert.sound);
             if (manager.getNotificationChannel(id)==null) ensureChannels(context);
             return id;
         }

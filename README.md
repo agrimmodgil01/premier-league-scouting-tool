@@ -84,7 +84,7 @@ On Android 1.15.0 or later, select **Live alerts when closed → Enable** under 
 
 Android 1.16.0 adds a live score and match minute to the ongoing notification. Expand it to see simultaneous matches. Goal alerts show the score after the goal, the scorer and the assist when available. The app requests lock-screen visibility for these sports notifications. Your phone’s lock-screen and silent notification settings control what appears.
 
-Touchline 1.18.0 uses distinct whistles for kickoff, half time and full time. Other events, including the second-half restart, keep the usual match alert sound. Android lists each whistle in Touchline’s notification settings and honours silent Match alerts. On the website, keep the dashboard open and interact with it to allow browser audio.
+Touchline uses distinct whistles for kickoff, half time and full time. Goals, own goals and scored penalties play a 2.35-second crowd cheer. Other events, including the second-half restart, keep the usual match alert sound. Android lists each sound in Touchline’s notification settings and honours silent Match alerts. On the website, keep the dashboard open and interact with it to allow browser audio.
 
 Android’s ordinary background job remains available for less frequent checks. Neither mode uses a push server. Feed delays, power saving, force-stopping the app or loss of connectivity can delay or prevent delivery.
 

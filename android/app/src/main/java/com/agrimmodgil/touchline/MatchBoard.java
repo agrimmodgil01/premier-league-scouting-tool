@@ -217,7 +217,9 @@ final class MatchBoard {
                 if (id.equals(n.getTag()) && n.getId()==key.hashCode()) active=true;
             if (!active) return; // Respect a dismissed notification.
         }
-        Notification.Builder b=new Notification.Builder(c,MatchAlerts.CHANNEL).setSmallIcon(R.drawable.alert_icon)
+        // All goal cards, including own goals and scored penalties, share the same sound.
+        String channel=MatchAlerts.eventChannel(c,manager,"GOAL");
+        Notification.Builder b=new Notification.Builder(c,channel).setSmallIcon(R.drawable.alert_icon)
             .setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setAutoCancel(true)
             .setContentIntent(MatchAlerts.openMatch(c,id)).setSubText(headline)
             .setContentTitle(summary).setContentText(who+(assist.isEmpty()?"":" · Assist by "+assist))

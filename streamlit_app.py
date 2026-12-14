@@ -46,11 +46,11 @@ def dashboard():
     page = page.replace('<script defer src="clubs.js"></script>', "")
     page = page.replace('<script defer src="app.js"></script>', "")
     sounds = ASSETS.parent / "android/app/src/main/res/raw"
-    whistles = ""
-    for name in ("kickoff", "halftime", "fulltime"):
-        src = data_url(sounds / f"whistle_{name}.mp3", "audio/mpeg")
-        whistles += f'<audio id="whistle-{name}" preload="none" src="{src}"></audio>'
-    return page.replace("</body>", whistles + f'<script type="application/json" id="clubSnapshot">{clubs}</script>'
+    audio = ""
+    for name in ("whistle_kickoff", "whistle_halftime", "whistle_fulltime", "goal_cheer"):
+        src = data_url(sounds / f"{name}.mp3", "audio/mpeg")
+        audio += f'<audio id="sound-{name}" preload="none" src="{src}"></audio>'
+    return page.replace("</body>", audio + f'<script type="application/json" id="clubSnapshot">{clubs}</script>'
                         f"<script>{snapshot}</script><script>{club_script}</script><script>{script}</script></body>")
 
 
