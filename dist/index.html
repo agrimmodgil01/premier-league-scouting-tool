@@ -11,50 +11,32 @@
   <script defer src="players.js"></script><script defer src="fulltime.js"></script><script defer src="live-alerts.js"></script><script defer src="fixtures.js"></script><script defer src="match-centre.js"></script><script defer src="clubs.js"></script><script defer src="app.js"></script>
 </head>
 <body>
-<dialog id="launch-screen" aria-label="Opening Touchline.">
+<div id="launch-screen" aria-hidden="true">
   <div class="launch-pitch" aria-hidden="true"></div>
   <div class="launch-lockup">
     <div class="launch-brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></div>
     <div class="launch-caption">Premier League scouting</div>
   </div>
-</dialog>
+</div>
 <script>
 (() => {
   const splash = document.getElementById('launch-screen');
-  if (typeof splash.showModal !== 'function') {
-    splash.remove();
-    return;
-  }
-  splash.showModal();
-  const opened = performance.now();
-  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function finish() {
-    splash.close();
-    splash.remove();
-  }
+  const finish = () => splash.remove();
   splash.addEventListener('click', finish, {once:true});
-  splash.addEventListener('close', () => splash.remove(), {once:true});
-  document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(() => {
-      if (!splash.open) return;
-      if (reducedMotion) finish();
-      else {
-        splash.classList.add('leaving');
-        setTimeout(finish, 260);
-      }
-    }, reducedMotion ? 0 : Math.max(0, 1400 - (performance.now() - opened)));
-  }, {once:true});
+  splash.addEventListener('animationend', e => { if (e.target===splash) finish(); });
+  // Don't gate the dashboard on WebView load events or the first network refresh.
+  setTimeout(finish, 1750);
 })();
 </script>
 <header><div class="bar">
-  <a class="brand" href="#similarity" aria-label="Touchline. scouting home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
+  <a class="brand" href="#fixtures" aria-label="Touchline. home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
   <nav aria-label="Scouting tools">
+    <a href="#fixtures" id="fixturesNav"><span data-icon="calendar"></span>Fixtures<span id="liveCount" hidden></span></a>
+    <a href="#clubs" id="clubsNav" aria-label="Current squads"><span data-icon="pitch"></span><span><span class="nav-extra">Current </span>squads</span></a>
+    <a href="#table" id="tableNav" aria-label="League table"><span data-icon="table"></span><span><span class="nav-extra">League </span>table</span></a>
     <a href="#similarity" id="simNav"><span data-icon="radar"></span>Similarity finder</a>
     <a href="#ideal" id="idealNav"><span data-icon="profile"></span>Ideal player</a>
     <a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a>
-    <a href="#clubs" id="clubsNav" aria-label="Current squads"><span data-icon="pitch"></span><span><span class="nav-extra">Current </span>squads</span></a>
-    <a href="#fixtures" id="fixturesNav"><span data-icon="calendar"></span>Fixtures<span id="liveCount" hidden></span></a>
-    <a href="#table" id="tableNav" aria-label="League table"><span data-icon="table"></span><span><span class="nav-extra">League </span>table</span></a>
     <a href="#register" id="registerNav" aria-label="Squad register"><span data-icon="person"></span><span><span class="nav-extra">Squad </span>register</span></a>
   </nav>
   <button class="info" id="methods" aria-label="Methodology"><span data-icon="info"></span><span>Methodology</span></button>

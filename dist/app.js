@@ -91,8 +91,9 @@ let ageLimit='', minuteFloor=900, contractLimit='', sameStyle=false, strictBudge
 let flagFilter = 'All flags', positionFilter = 'All positions', query = '';
 let shortlistSize = 10, fullRoster = false;
 const pageSize = () => isValue() ? 8 : shortlistSize;
-let embeddedView = '#similarity';
+let embeddedView = '#fixtures';
 const embedded = location.href.startsWith('about:srcdoc');
+const currentView = () => embedded ? embeddedView : location.hash || '#fixtures';
 const isValue = () => (embedded ? embeddedView : location.hash) === '#valuation';
 if (embedded) {
   document.querySelectorAll('a[href^="#"]').forEach(link => {
@@ -438,7 +439,7 @@ function renderIdeal() {
 }
 
 function render(){
-  const view = embedded ? embeddedView : location.hash;
+  const view = currentView();
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';
   $('heading').textContent=clubs?'Current squads':register?'Squad register':value?'Transfer value estimator':'Player similarity finder';
   $('subtitle').textContent=clubs?'Explore each club’s recent starting lineups, squad and injury news.':register?'Senior players, under-21s and scholars on the published summer registration lists.':value?'Search the full season roster and compare recorded market values with available estimates.':'Find players with a similar playing style at a lower market value.';
@@ -461,10 +462,10 @@ function render(){
   $('fixturesNav').setAttribute('aria-current',fixtures?'page':'false');
   $('idealNav').setAttribute('aria-current',ideal?'page':'false');
   $('simNav').setAttribute('aria-current',!register && !value && !clubs && !league && !ideal && !fixtures?'page':'false');
-  if(fixtures) { renderFixtures(); return; }
   $('clubsNav').setAttribute('aria-current',clubs?'page':'false');
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
+  if(fixtures) { renderFixtures(); return; }
   if(ideal)renderIdeal();else if(league)renderLeagueTable();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
 }
 window.addEventListener('hashchange',render);render();
@@ -478,7 +479,7 @@ function displayPlayers() {
   reference = players.find(p=>p.id===reference.id) || players.find(p=>p.percentiles) || players[0];
   setFlags();
   updateCoverage();
-  const view = embedded ? embeddedView : location.hash;
+  const view = currentView();
   if (!['#clubs','#table','#fixtures'].includes(view)) {
     const focused = document.activeElement;
     const cursor = focused?.selectionStart;

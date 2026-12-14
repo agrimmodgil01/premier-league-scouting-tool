@@ -81,7 +81,12 @@ public class MatchAlerts extends JobService {
                     schedule(activity);
                     break;
                 case "event":
-                    send(activity,id,data.getString("key"),data.getString("title"),data.getString("body"));
+                    JSONObject incident=data.optJSONObject("incident");
+                    String key=data.getString("key");
+                    if (MatchBoard.isGoal(incident)) {
+                        if (claim(activity,id,key)) MatchBoard.goal(activity.getApplicationContext(),id,key,incident,null,
+                            data.getString("title"),data.getString("body"));
+                    } else send(activity,id,key,data.getString("title"),data.getString("body"));
                     break;
                 case "reschedule":
                     if (prefs.contains(id)) {
@@ -106,19 +111,27 @@ public class MatchAlerts extends JobService {
         }
     }
 
-    private static synchronized void send(Context c,String id,String key,String title,String body) {
+    private static synchronized boolean claim(Context c,String id,String key) {
         SharedPreferences prefs=store(c);
-        if (!prefs.contains(id)) return;
+        if (!prefs.contains(id)) return false;
         Set<String> seen=new HashSet<>(prefs.getStringSet("seen"+id,new HashSet<>()));
-        if (!seen.add(key)) return;
+        if (!seen.add(key)) return false;
         prefs.edit().putStringSet("seen"+id,seen).apply();
-        NotificationManager manager=c.getSystemService(NotificationManager.class);
-        if (!manager.areNotificationsEnabled()) return;
+        return true;
+    }
+
+    static PendingIntent openMatch(Context c,String id) {
         Intent open=new Intent(c,ScoutingActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
         open.putExtra("fixture",id);
-        PendingIntent tap=PendingIntent.getActivity(c,Integer.parseInt(id),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getActivity(c,Integer.parseInt(id),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void send(Context c,String id,String key,String title,String body) {
+        if (!claim(c,id,key)) return;
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        if (!manager.areNotificationsEnabled()) return;
         Notification notice=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.alert_icon)
-            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(tap)
+            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id))
             .setGroup("fixture-"+id).setTimeoutAfter(4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
@@ -167,10 +180,8 @@ public class MatchAlerts extends JobService {
         }
     }
 
-    static void check(Context context,String id,JSONObject watch) throws Exception {
-        long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
-        if (now<kickoff || now>kickoff+4*HOUR) return;
-        URL url=new URL("https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v1/matches/"+id+"/timeline");
+    static String fetch(String path) throws Exception {
+        URL url=new URL("https://sdp-prem-prod.premier-league-prod.pulselive.com/api/"+path);
         HttpURLConnection conn=(HttpURLConnection)url.openConnection();
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(5000);
@@ -181,7 +192,13 @@ public class MatchAlerts extends JobService {
             String line;
             while ((line=reader.readLine())!=null) text.append(line);
         } finally { conn.disconnect(); }
-        JSONArray events=new JSONArray(text.toString());
+        return text.toString();
+    }
+
+    static void check(Context context,String id,JSONObject watch,MatchBoard board) throws Exception {
+        long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
+        if (now<kickoff || now>kickoff+4*HOUR) return;
+        JSONArray events=new JSONArray(fetch("v1/matches/"+id+"/timeline"));
         HashMap<String,Long> previous=new HashMap<>();
         boolean ended=false;
         for (int i=0;i<events.length();i++) {
@@ -198,7 +215,9 @@ public class MatchAlerts extends JobService {
                 event.optString("teamId")+"|"+event.optString("playerId");
             String team=event.optString("teamId");
             if (!team.isEmpty() && watch.has(team)) title+=" · "+watch.getString(team);
-            send(context,id,key,title,watch.getString("title"));
+            if (MatchBoard.isGoal(event)) {
+                if (claim(context,id,key)) MatchBoard.goal(context.getApplicationContext(),id,key,event,board,title,watch.getString("title"));
+            } else send(context,id,key,title,board==null?watch.getString("title"):board.title());
         }
         if (ended) store(context).edit().remove(id).remove("seen"+id).apply();
     }
@@ -210,7 +229,7 @@ public class MatchAlerts extends JobService {
                 if (worker!=Thread.currentThread()) return;
                 if (id.matches("[0-9]{7}")) {
                     if (MatchTracker.running) break;
-                    try { check(this,id,new JSONObject(prefs.getString(id,"{}"))); }
+                    try { check(this,id,new JSONObject(prefs.getString(id,"{}")),null); }
                     catch (Exception ignored) { /* Next network job retries. */ }
                 }
             }

@@ -10,6 +10,21 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/fixtures.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
+
+test('Fixtures is home on web and Android and explicit navigation still works',()=>{
+  const html=fs.readFileSync(__dirname+'/dist/index.html','utf8');
+  const nav=html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
+  assert.deepEqual(Array.from(nav.matchAll(/href="#(\w+)"/g),m=>m[1]),
+    ['fixtures','clubs','table','similarity','ideal','valuation','register']);
+  const script=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const routing=script.slice(script.indexOf('let embeddedView ='),script.indexOf('const isValue ='));
+  for(const href of ['about:srcdoc','https://appassets.androidplatform.net/assets/index.html']) {
+    const page=vm.createContext({location:{href,hash:''}});
+    vm.runInContext(routing,page);
+    assert.equal(vm.runInContext('currentView()',page),'#fixtures');
+    assert.equal(vm.runInContext("embeddedView=location.hash='#similarity';currentView()",page),'#similarity');
+  }
+});
 test('a bell persists per fixture, forwards one notification and stops on disable',()=>{
   const saved=new Map(),out=[];
   const fixture={code:2645337,team_h:1,team_a:2,kickoff_time:new Date().toISOString()};
@@ -180,12 +195,12 @@ test('one ball or boot for each confirmed contribution, including substitutes an
   const refresh=()=>app.scoringSummary(game,report,[],roster,[sheet]);
   refresh();refresh();
   const pitch=app.lineupPitch(sheet,true),bench=app.benchList(sheet,true);
-  assert.equal(pitch.match(/⚽/g).length,1);
+  assert.equal(pitch.match(/goal-ball/g).length,1);
   assert.equal(pitch.match(/assist-boot/g).length,2);
-  assert.equal(bench.match(/⚽/g).length,2);
+  assert.equal(bench.match(/goal-ball/g).length,2);
   assert.doesNotMatch(bench,/assist-boot/);
   game.scores=[0,0];refresh();
-  assert.doesNotMatch(app.lineupPitch(sheet,true)+app.benchList(sheet,true),/⚽|assist-boot/);
+  assert.doesNotMatch(app.lineupPitch(sheet,true)+app.benchList(sheet,true),/goal-ball|assist-boot/);
   game.scores=[1,0];
   app.scoringSummary(game,null,[{teamId:'3',eventType:'GOAL',minutes:9,playerId:'11'}],roster,[sheet]);
   assert.equal(sheet.bench[0].goals,1);
@@ -201,6 +216,7 @@ test('scoreboard sorts scorers, credits own goals to the opponent and hides stal
   const summary=()=>app.scoringSummary(game,report,timeline,[{name:'D',opta:'12'}]);
   assert.match(summary()[0],/B .*45\+2′.*A \(pen\).*90\+4′/);
   assert.match(summary()[1],/D \(OG\).*42′/);
+  assert.equal(app.leagueMinute({minutes:74,seconds:0,periodId:'2',eventType:'GOAL'}),'74');
   game.scores=[2,0];
   assert.equal(summary()[1],'');
 });

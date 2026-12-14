@@ -87,7 +87,8 @@ function eventMinute(e) {
 }
 
 function leagueMinute(e) {
-  const minute=Number(e.minutes)+1, end=String(e.periodId)==='1'?45:90;
+  const offset=e.seconds===0 && ['GOAL','PENALTY_SCORED','OWN_GOAL'].includes(e.eventType)?0:1;
+  const minute=Number(e.minutes)+offset, end=String(e.periodId)==='1'?45:90;
   return minute>end?end+'+'+(minute-end):String(minute);
 }
 

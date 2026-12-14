@@ -26,7 +26,7 @@ function splitFixtures(fixtures, codes, now, club=0, round=0) {
 }
 
 function onFixturePage() {
-  return (embedded ? embeddedView : location.hash)==='#fixtures';
+  return currentView()==='#fixtures';
 }
 
 function updateFixtures(fixtures) {

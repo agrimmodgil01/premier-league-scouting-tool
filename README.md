@@ -76,6 +76,8 @@ Open **Fixtures → Team alerts** to follow clubs for the season. Use the bell b
 
 On Android 1.15.0 or later, select **Live alerts when closed → Enable** under **Team alerts**. Allow notifications and, if prompted, Android’s **Alarms & reminders** access. Touchline schedules the next followed kickoff and can start tracking after the app has been swiped away. A quiet ongoing notification lets you turn tracking off. During play the tracker checks the league timeline again five seconds after each polling cycle, which uses extra data and battery. It stops at full time or after four hours. Open Touchline after fixture changes to refresh saved kickoff times.
 
+Android 1.16.0 adds a live score and match minute to the ongoing notification. Expand it to see simultaneous matches. Goal alerts show the score after the goal, the scorer and the assist when available. The app requests lock-screen visibility for these sports notifications. Your phone’s lock-screen and silent notification settings control what appears.
+
 Android’s ordinary background job remains available for less frequent checks. Neither mode uses a push server. Feed delays, power saving, force-stopping the app or loss of connectivity can delay or prevent delivery.
 
 The match pitch shows starters with red arrows for departures. Open **Bench** for incoming players, including both arrows if a substitute later came off. Each football represents one credited goal and each boot one assist. Own goals are marked on the scoreboard and excluded from player goal totals.

@@ -16,6 +16,7 @@ import android.os.IBinder;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.widget.Toast;
+import android.widget.RemoteViews;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.util.LinkedHashMap;
@@ -35,6 +36,7 @@ public final class MatchTracker extends Service {
     private volatile int latestStart;
     private PowerManager.WakeLock activePoll;
     private String display="";
+    private final Map<String,MatchBoard> boards=new LinkedHashMap<>();
 
     static boolean enabled(Context c) {
         return MatchAlerts.store(c).getBoolean(ENABLED,false);
@@ -130,22 +132,38 @@ public final class MatchTracker extends Service {
         }
     }
 
-    private Notification notice(String text) {
+    private Notification notice(String text,Map<String,MatchBoard> scores) {
         PendingIntent stop=PendingIntent.getBroadcast(this,NOTICE,new Intent(this,Kickoff.class).setAction(STOP),
             PendingIntent.FLAG_IMMUTABLE);
         PendingIntent open=PendingIntent.getActivity(this,NOTICE,new Intent(this,ScoutingActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
-        return new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.alert_icon)
+        Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.alert_icon)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentTitle("Touchline. · Live match alerts").setContentText(text).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
-            .addAction(new Notification.Action.Builder(null,"Turn off live tracking",stop).build()).build();
+            .addAction(new Notification.Action.Builder(null,"Turn off live tracking",stop).build());
+        if (scores!=null && !scores.isEmpty()) {
+            MatchBoard first=scores.values().iterator().next();
+            RemoteViews stack=new RemoteViews(getPackageName(),R.layout.score_stack);
+            for (MatchBoard board:scores.values()) {
+                RemoteViews row=board.row(this,board.clock,"","");
+                row.setOnClickPendingIntent(R.id.match_row,MatchAlerts.openMatch(this,board.id));
+                stack.addView(R.id.score_stack,row);
+            }
+            builder.setStyle(new Notification.DecoratedCustomViewStyle())
+                .setSubText(scores.size()==1?"Premier League":scores.size()+" matches · expand for scores")
+                .setContentTitle(first.title()).setContentText(scores.size()==1?first.clock:text)
+                .setContentIntent(MatchAlerts.openMatch(this,first.id))
+                .setCustomContentView(first.row(this,first.clock,"","")).setCustomBigContentView(stack);
+        }
+        return builder.build();
     }
 
     @Override public int onStartCommand(Intent intent,int flags,int startId) {
         latestStart=startId;
         NotificationManager manager=getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Live tracking",NotificationManager.IMPORTANCE_LOW));
-        startForeground(NOTICE,notice("Checking followed matches…"));
+        startForeground(NOTICE,notice("Checking followed matches…",null));
         display="";
         if (!running) {
             running=true;
@@ -170,17 +188,24 @@ public final class MatchTracker extends Service {
             if (worker.isShutdown()) return;
             activePoll.acquire(20000L);
         }
-        String text=fixtures.active.size()==1?fixtures.active.values().iterator().next().optString("title"):
-            fixtures.active.size()+" followed matches";
-        if (!text.equals(display)) {
-            display=text;
-            try { getSystemService(NotificationManager.class).notify(NOTICE,notice(text)); }
-            catch (SecurityException ignored) { stopSelf(start); return; }
-        }
+        boards.keySet().retainAll(fixtures.active.keySet());
+        StringBuilder statusText=new StringBuilder();
         for (Map.Entry<String,JSONObject> entry:fixtures.active.entrySet()) {
             if (worker.isShutdown() || !enabled(this)) return;
-            try { MatchAlerts.check(this,entry.getKey(),entry.getValue()); }
+            String id=entry.getKey();
+            MatchBoard board=MatchBoard.read(id);
+            if (board!=null) boards.put(id,board);
+            else boards.remove(id);
+            if (statusText.length()>0) statusText.append("  •  ");
+            statusText.append(board==null?entry.getValue().optString("title")+" · Updating":board.title()+" "+board.clock);
+            try { MatchAlerts.check(this,id,entry.getValue(),board); }
             catch (Exception ignored) { /* Retry after the interval. */ }
+        }
+        String text=statusText.toString();
+        if (!worker.isShutdown() && !text.equals(display)) {
+            display=text;
+            try { getSystemService(NotificationManager.class).notify(NOTICE,notice(text,boards)); }
+            catch (SecurityException ignored) { stopSelf(start); }
         }
     }
 

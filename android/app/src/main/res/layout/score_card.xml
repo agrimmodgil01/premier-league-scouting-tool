@@ -1,0 +1,36 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:id="@+id/match_row" android:orientation="vertical" android:gravity="center">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="26dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <ImageView android:id="@+id/home_crest" android:layout_width="23dp" android:layout_height="23dp"
+            android:scaleType="fitCenter" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/home_name" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:layout_marginStart="5dp" android:maxLines="1" android:ellipsize="end"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="13sp" android:textStyle="bold"/>
+        <TextView android:id="@+id/score" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginHorizontal="6dp" android:maxLines="1" android:textStyle="bold" android:textSize="17sp"
+            android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"/>
+        <TextView android:id="@+id/away_name" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:layout_marginEnd="5dp" android:maxLines="1" android:ellipsize="end"
+            android:gravity="end" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="13sp" android:textStyle="bold"/>
+        <ImageView android:id="@+id/away_crest" android:layout_width="23dp" android:layout_height="23dp"
+            android:scaleType="fitCenter" android:importantForAccessibility="no"/>
+        <TextView android:id="@+id/match_time" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="9dp" android:paddingHorizontal="6dp" android:paddingVertical="2dp"
+            android:background="@drawable/match_clock" android:textColor="#19221a" android:textSize="12sp"
+            android:maxLines="1" android:textStyle="bold"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/scoring_line" android:layout_width="match_parent"
+        android:layout_height="21dp" android:gravity="center_vertical" android:orientation="horizontal"
+        android:visibility="gone">
+        <TextView android:id="@+id/scorer" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:drawableStart="@drawable/goal_mark" android:drawablePadding="4dp"
+            android:maxLines="1" android:ellipsize="end" android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+            android:textStyle="bold" android:textSize="12sp"/>
+        <TextView android:id="@+id/assistant" android:layout_width="0dp" android:layout_weight="1"
+            android:layout_height="wrap_content" android:drawableStart="@drawable/assist_mark" android:drawablePadding="4dp"
+            android:maxLines="1" android:ellipsize="end" android:textAppearance="@android:style/TextAppearance.Material.Notification"
+            android:textSize="12sp"/>
+    </LinearLayout>
+</LinearLayout>

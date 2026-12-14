@@ -182,8 +182,9 @@ button.fixture-row:hover{background:#ffffff07}
   border:0; border-radius:0; box-shadow:none; outline:none; color:var(--white);
   background:#0f1716;
 }
-#launch-screen[open]{display:grid;place-items:center}
-#launch-screen::backdrop{background:#0f1214}
+#launch-screen{display:grid;place-items:center;z-index:10000;animation:launch-exit .24s ease-out 1.4s forwards}
+@keyframes launch-exit{to{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#launch-screen{display:none}}
 #launch-screen::before{
   content:"";position:absolute;inset:0;z-index:-2;
   background:linear-gradient(180deg,#091111cf 0%,#0b1414ad 36%,#0c1918c9 64%,#081110ed 100%),
@@ -203,7 +204,6 @@ button.fixture-row:hover{background:#ffffff07}
   .launch-brand .mark i{animation:launch-rise .48s cubic-bezier(.2,.75,.25,1) both}
   .launch-brand .mark i:nth-child(2){animation-delay:70ms}.launch-brand .mark i:nth-child(3){animation-delay:140ms}
   .launch-caption{animation:launch-caption .42s .18s both}
-  #launch-screen.leaving,#launch-screen.leaving::backdrop{opacity:0;transition:opacity .24s ease-out}
 }
 @keyframes launch-rise{from{transform:scaleY(.1);opacity:.2}to{transform:scaleY(1);opacity:1}}
 @keyframes launch-caption{from{transform:translateY(4px);opacity:0}to{transform:translateY(0);opacity:1}}
@@ -222,8 +222,12 @@ button.fixture-row:hover{background:#ffffff07}
 .pitch-row:has(.shirt-num>.sub-marker){padding-top:18px}
 .match-sides .pitch-player{grid-template-columns:minmax(0,1fr)}
 .player-badges,.player-marks{display:inline-flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:center;max-width:100%}
-.player-marks{gap:1px;font-size:13px;line-height:1.15;overflow-wrap:anywhere}
-.assist-boot{width:16px;height:16px;color:#ffda84;transform:rotate(-12deg)}
+.contributions,.player-marks{display:flex;justify-content:center;flex-wrap:wrap;gap:1px;max-width:100%}
+.pitch-player>.contributions{margin-top:-7px;position:relative;z-index:1}
+.mark-disc{display:grid;place-items:center;width:19px;height:19px;border:1px solid #8c9094;border-radius:50%;background:#232426;box-shadow:0 1px 2px #0005}
+.mark-disc+.mark-disc{margin-left:-5px}
+.mark-disc svg{width:12px;height:12px}
+.mark-disc .assist-boot{width:14px;height:14px}
 .match-bench .player-badges{margin-left:auto;justify-content:flex-end;max-width:44%}
 .match-bench li>div{min-width:0;overflow-wrap:anywhere}
 .player-badges .match-rating{font:800 12px/1.35 DM,sans-serif;font-variant-numeric:tabular-nums}
@@ -318,7 +322,7 @@ button.fixture-row:hover{background:#ffffff07}
   .bar{height:auto;flex-wrap:wrap;gap:0;padding-top:13px}
   .bar nav{order:2;flex-basis:100%;display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:0;margin-top:7px;overflow:visible}
   .bar nav a{grid-column:span 4;justify-content:center;min-height:38px;gap:4px;font-size:clamp(11px,3.15vw,14px);padding:8px 0}
-  .bar nav a:nth-child(n+4){grid-column:span 3}
+  .bar nav a:nth-child(n+4){grid-column:span 3;white-space:normal;text-align:center;line-height:1.15;padding:6px 3px}
   .bar nav a span[data-icon]{display:none}
 }
 @media(max-width:720px){.ideal-layout{grid-template-columns:minmax(0,1fr);gap:12px}.ideal-match,.ideal-controls,.ideal-help{padding-left:14px;padding-right:14px}}

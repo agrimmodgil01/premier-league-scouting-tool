@@ -239,7 +239,7 @@ function handleIncidents(id,feed) {
     const title=[label,player || team].filter(Boolean).join(' · ');
     const body=feed.scores?watch.title.replace(' vs ',' '+feed.scores.join('–')+' '):watch.title;
     announce(title,body);
-    if (!nativeAlert({type:'event',id,key,title,body}) && 'Notification' in window && Notification.permission==='granted') {
+    if (!nativeAlert({type:'event',id,key,title,body,incident:e}) && 'Notification' in window && Notification.permission==='granted') {
       try { new Notification(title,{body,tag:id+key}); } catch { /* In-app banner is still shown. */ }
     }
   }
