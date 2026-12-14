@@ -156,6 +156,18 @@ function venueFacts(p) {
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>');
 }
 
+function kickoffCalendar({game,names,ground}) {
+  const home=names.get(game.home), away=names.get(game.away);
+  if (!home || !away || !Number.isSafeInteger(game.time) || game.time<=Date.now() || game.live) return '';
+  // Use the fixture timestamp, never parse the localised time shown in the header.
+  const params=new URLSearchParams({home,away,start:String(game.time)});
+  if (ground) params.set('venue',ground);
+  if (game.provisional) params.set('provisional','1');
+  return '<a class="kickoff-calendar" href="touchline-calendar://kickoff?'+escapeText(params.toString())+'">'+
+    icon('calendar')+'<span><strong>Add kickoff to calendar</strong>'+
+    '<small>Choose “At time of event” for the alert, then save.</small></span></a>';
+}
+
 function previewForm(p) {
   const {game,names,ground}=p;
   const stadium=ground || teamThemes.find(t=>t.code===game.home)?.ground;
@@ -175,7 +187,8 @@ function previewForm(p) {
     }).join('');
     return '<section class="panel"><h3>'+clubLabel(team.name)+'</h3>'+(rows || '<p class="empty">No results yet</p>')+'</section>';
   }
-  return '<div class="preview-venue">'+venue+venueFacts(p)+'</div><div class="preview-caption"><strong>Last five league games</strong>'+
+  return (android?kickoffCalendar(p):'')+
+    '<div class="preview-venue">'+venue+venueFacts(p)+'</div><div class="preview-caption"><strong>Last five league games</strong>'+
     '<small>Latest first</small></div><div class="preview-form">'+side(game.home)+side(game.away)+'</div>';
 }
 

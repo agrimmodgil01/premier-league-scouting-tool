@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.CalendarContract;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
@@ -106,12 +107,15 @@ public class ScoutingActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
-                if ("touchline-icon".equals(url.getScheme())) {
+                if ("touchline-icon".equals(url.getScheme()) || "touchline-calendar".equals(url.getScheme())) {
                     String page = view.getUrl();
                     if (request.isForMainFrame() && page != null &&
-                            HOME.equals(Uri.parse(page).buildUpon().fragment(null).build().toString()) &&
-                            "launcher".equals(url.getHost())) {
-                        setLauncherIcon(url.getLastPathSegment());
+                            HOME.equals(Uri.parse(page).buildUpon().fragment(null).build().toString())) {
+                        if ("touchline-icon".equals(url.getScheme()) && "launcher".equals(url.getHost())) {
+                            setLauncherIcon(url.getLastPathSegment());
+                        } else if ("touchline-calendar".equals(url.getScheme()) && request.hasGesture()) {
+                            addKickoffToCalendar(url);
+                        }
                     }
                     return true;
                 }
@@ -130,6 +134,48 @@ public class ScoutingActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);
+        }
+    }
+
+    static Intent kickoffEvent(Uri link, long now) {
+        if (!"touchline-calendar".equals(link.getScheme()) || !"kickoff".equals(link.getHost())) return null;
+        String home = link.getQueryParameter("home");
+        String away = link.getQueryParameter("away");
+        String venue = link.getQueryParameter("venue");
+        if (home == null || away == null || home.trim().isEmpty() || away.trim().isEmpty()) return null;
+        long start;
+        try {
+            start = Long.parseLong(link.getQueryParameter("start"));
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+        long duration = 2 * 60 * 60 * 1000L;
+        if (start <= now || start > Long.MAX_VALUE - duration) return null;
+        String description = "Premier League · Touchline.";
+        if ("1".equals(link.getQueryParameter("provisional"))) {
+            description += "\nProvisional kickoff. Check Touchline for schedule changes.";
+        }
+        // Calendar owns the alert offset and asks the user to confirm the event.
+        Intent event = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, home + " vs " + away)
+                .putExtra(CalendarContract.Events.DESCRIPTION, description)
+                .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, false)
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + duration);
+        if (venue != null && !venue.isEmpty()) event.putExtra(CalendarContract.Events.EVENT_LOCATION, venue);
+        return event;
+    }
+
+    private void addKickoffToCalendar(Uri link) {
+        Intent event = kickoffEvent(link, System.currentTimeMillis());
+        if (event == null) {
+            Toast.makeText(this, "Check the latest kickoff time in Fixtures.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(event);
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(this, "Install or enable a calendar app to add this match.", Toast.LENGTH_LONG).show();
         }
     }
 

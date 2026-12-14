@@ -118,6 +118,32 @@ test('H2H combines the PL archive and only completed league results, reversing w
   assert.equal(context.headToHead(88,9,[]).meetings.length,0);
 });
 
+test('Android calendar shortcut follows the current kickoff, clubs and confirmed venue',()=>{
+  const app=vm.createContext({URLSearchParams,icon:key=>'['+key+']',escapeText:s=>s.replaceAll('&','&amp;')});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
+  const game={home:36,away:1,time:Date.parse('2035-03-25T23:30:00Z')};
+  const p={game,names:new Map([[36,'Brighton & Hove Albion'],[1,'Manchester United']])};
+  const params=()=>new URL(app.kickoffCalendar(p).match(/href="([^"]+)"/)[1].replaceAll('&amp;','&')).searchParams;
+  assert.match(app.kickoffCalendar(p),/\[calendar\].*Add kickoff to calendar/);
+  assert.equal(params().get('home'),'Brighton & Hove Albion');
+  assert.equal(params().get('away'),'Manchester United');
+  assert.equal(params().get('venue'),null);
+  assert.equal(Number(params().get('start')),game.time);
+  p.ground="St James' Park";
+  game.time+=7200000;
+  game.provisional=true;
+  assert.equal(params().get('venue'),p.ground);
+  assert.equal(params().get('provisional'),'1');
+  assert.equal(Number(params().get('start')),Date.parse('2035-03-26T01:30:00Z'));
+  game.live=true;
+  assert.equal(app.kickoffCalendar(p),'');
+  game.live=false;
+  for (const time of [NaN,null,Date.now()-1000]) {
+    game.time=time;
+    assert.equal(app.kickoffCalendar(p),'');
+  }
+});
+
 test('fixture preview follows rescheduling and TBC without resetting the tab, then opens live coverage',()=>{
   const elements={dialog:{open:true},previewPanel:{},previewHeader:{},dialogTitle:{}};
   const app=vm.createContext({$:id=>elements[id],clubFeed:feed,fixtureTime:new Intl.DateTimeFormat('en-GB'),
