@@ -136,6 +136,8 @@ button.fixture-row:hover{background:#ffffff07}
   @keyframes nav-mark{from{opacity:.4;transform:scaleX(.65)}}
   dialog[open]{animation:dialog-in 175ms cubic-bezier(.2,.75,.25,1)}
   dialog[open]::backdrop{animation:backdrop-in 140ms ease-out}
+  dialog[open].swipe-away::backdrop{animation:backdrop-out 205ms ease-in forwards}
+  @keyframes backdrop-out{to{opacity:0}}
   @keyframes dialog-in{from{opacity:0;transform:translateY(7px)}}
   @keyframes backdrop-in{from{opacity:0}}
   /* Slide one highlight between equal-width buttons. Keep the selected button
@@ -143,6 +145,7 @@ button.fixture-row:hover{background:#ffffff07}
   @supports selector(:has(*)){
     .match-switch{position:relative;--tabs:2;--gap:4px;gap:var(--gap);padding:var(--gap)}
     .match-switch:has(>button:nth-child(3)){--tabs:3}
+    .match-switch:has(>button:nth-child(4)){--tabs:4}
     .match-switch::before{
       content:"";pointer-events:none;position:absolute;inset:var(--gap) auto var(--gap) var(--gap);
       width:calc((100% - var(--gap)) / var(--tabs) - var(--gap));
@@ -151,6 +154,7 @@ button.fixture-row:hover{background:#ffffff07}
     }
     .match-switch:has(>button:nth-child(2):is([aria-selected=true],[aria-pressed=true]))::before{transform:translateX(calc(100% + var(--gap)))}
     .match-switch:has(>button:nth-child(3):is([aria-selected=true],[aria-pressed=true]))::before{transform:translateX(calc(200% + 2 * var(--gap)))}
+    .match-switch:has(>button:nth-child(4)[aria-selected=true])::before{transform:translateX(calc(300% + 3 * var(--gap)))}
     .match-switch button{position:relative}
     .match-switch button[aria-pressed=true],#preview .match-switch button[aria-selected=true]{background:transparent}
   }
@@ -165,6 +169,18 @@ button.fixture-row:hover{background:#ffffff07}
 #preview .match-scoreboard b{font-size:31px}
 #preview .match-scoreboard small,.preview-date,.preview-caption small,.form-game small,.meeting small,.preview-venue small{color:var(--soft);font-size:13px;font-weight:500}
 .preview-date{text-align:center;margin:0 0 2px}
+#kickoffCountdown{display:table;margin:5px auto 0;padding:3px 8px;border-radius:6px;white-space:nowrap;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+#preview .match-scoreboard{grid-template-columns:minmax(0,1fr) max-content minmax(0,1fr)}
+#preview .xi-note{text-align:center;color:var(--soft);font-size:13px;margin:4px auto 12px;max-width:540px;text-wrap:balance}
+.preview-sides h3>span{min-width:0}
+#preview .xi-status{display:table;margin-top:5px;font:700 11px/1.35 DM,sans-serif;letter-spacing:.35px;text-transform:uppercase;border-radius:5px;padding:3px 7px}
+#preview .xi-status.forecast{background:#ffbf491a;color:#ffd174}
+#preview .xi-status.confirmed{background:#6ff2a51a;color:#8de9b6}
+.preview-sides h3>small{flex:none;font-variant-numeric:tabular-nums;color:var(--soft)}
+@media(max-width:480px){
+  #preview .match-switch button{font-size:13px;padding:0 2px;min-height:40px}
+  #kickoffCountdown{font-size:11px;padding:3px 5px}
+}
 #preview .kickoff-calendar{display:flex;align-items:center;gap:12px;padding:12px 15px;margin-bottom:12px;border-radius:10px;text-decoration:none;text-align:left;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--panel))}
 #preview .kickoff-calendar:active{background:color-mix(in srgb,var(--accent) 15%,var(--panel))}
 .kickoff-calendar .ico{width:22px;height:22px}
@@ -233,7 +249,7 @@ button.fixture-row:hover{background:#ffffff07}
   #preview .league-table :is(td,th){padding:9px 5px;font-size:12px}
   #preview .score-team:first-child,#preview .score-team:last-child{text-align:center}
   #preview .score-team .club-label{flex-direction:column;text-align:center;font-size:14px;gap:6px}
-  #preview .match-scoreboard{grid-template-columns:1fr 80px 1fr;gap:5px;padding:8px 0 16px}
+  #preview .match-scoreboard{gap:5px;padding:8px 0 16px}
   #preview .match-scoreboard b{font-size:24px}
   .preview-form{gap:8px}
   .form-game{gap:7px;padding:8px}

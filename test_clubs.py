@@ -77,10 +77,11 @@ class ClubTests(unittest.TestCase):
                 self.assertEqual(len({p["id"] for row in rows for p in row}), 11)
 
     def test_availability_clears_recovered_players(self):
-        p = dict(removed=False, status="d", news="Ankle injury", known_name="Example",
+        p = dict(removed=False, status="d", news="Ankle injury", known_name="Example", opta_code="p321",
                  news_added="2026-12-03T10:00:00Z", team=8)
         source = dict(events=[{"deadline_time":"2026-08-21"}], teams=[{"id":8, "code":42}], elements=[p])
         self.assertEqual(rc.reports(source, [42])[1][42][0]["status"], "Doubtful")
+        self.assertEqual(rc.reports(source, [42])[1][42][0]["id"], "321")
         for status in ("a", "s", "u"):
             p["status"] = status
             self.assertEqual(rc.reports(source, [42])[1][42], [])

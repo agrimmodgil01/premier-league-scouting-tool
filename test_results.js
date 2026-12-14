@@ -118,6 +118,79 @@ test('H2H combines the PL archive and only completed league results, reversing w
   assert.equal(context.headToHead(88,9,[]).meetings.length,0);
 });
 
+test('countdown uses absolute kickoff time, including days, reschedules and TBC',()=>{
+  const now=Date.parse('2026-12-31T23:59:59.500Z');
+  assert.equal(context.kickoffCountdown(now+90061000,now),'1d 01:01:01');
+  assert.equal(context.kickoffCountdown(now+500,now),'00:00:01');
+  assert.equal(context.kickoffCountdown(now,now),'Kickoff due');
+  assert.equal(context.kickoffCountdown(now-1,now),'Kickoff due');
+  assert.equal(context.kickoffCountdown(NaN,now),'');
+  const clock={},p={game:{time:now+5000}};
+  const app=vm.createContext({document:{hidden:false},$:()=>clock,now,p,checkResults(){},clearTimeout(){},
+    setTimeout(fn){app.next=fn;return 1;}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
+  vm.runInContext('openPreview=p;Date.now=()=>now;tickKickoff(p)',app);
+  assert.equal(clock.textContent,'00:00:05');
+  app.now+=3200;
+  app.next();
+  assert.equal(clock.textContent,'00:00:02');
+  p.game.time+=3600000;
+  app.next();
+  assert.equal(clock.textContent,'01:00:02');
+});
+
+test('predictions use active squads, a single keeper, recent starters and fitness for all 20 clubs',()=>{
+  const data=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
+  for(const club of data.clubs){
+    const sheet=context.predictedSheet(club), xi=sheet.rows.flat();
+    assert.equal(new Set(xi.map(p=>p.id)).size,11,club.name);
+    assert.equal(sheet.rows.slice(1).map(row=>row.length).join('-'),sheet.formation);
+    assert.equal(xi.filter(p=>p.position==='Goalkeeper').length,1);
+    assert.equal(xi[0].position,'Goalkeeper');
+    assert.ok(xi.every(p=>club.squad.players.some(x=>x.id===p.id)));
+    const starter=xi[0];
+    club.medical.players=[{id:starter.id,name:'Alternate spelling',status:'Out'}];
+    assert.ok(!context.predictedSheet(club).rows.flat().some(p=>p.id===starter.id));
+    club.medical.players=[{name:starter.name.split(' ').reverse().join(' '),status:'Out'}];
+    assert.ok(!context.predictedSheet(club).rows.flat().some(p=>p.id===starter.id));
+  }
+});
+
+test('verified XIs replace predictions independently and survive delayed or unrelated responses',()=>{
+  const game={id:'1234567',time:Date.now()+1800000,home:3,away:1},p={game,tab:3,lineupRequest:4};
+  const feed=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
+  p.names=new Map(feed.clubs.map(c=>[c.code,c.name]));
+  let html='',delay;
+  const app=vm.createContext({p,clubFeed:feed,$:()=>({open:true}),escapeText:String,clearTimeout(){},
+    setTimeout(fn,ms){delay=ms;return 1;},lineupPitch:s=>s.rows.flat().map(x=>x.name).join(','),benchList:()=>''});
+  for(const file of ['match-centre','preview']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  vm.runInContext('openPreview=p',app);
+  app.paintPreview=()=>{html=app.previewLineups(p);};
+  app.paintPreview();
+  assert.equal(html.match(/Predicted XI</g).length,2);
+  const side=teamId=>({teamId,formation:{formation:'4-3-3',lineup:[[1],[2,3,4,5],[6,7,8],[9,10,11]]},
+    players:Array.from({length:11},(_,i)=>({id:i+1,knownName:'Confirmed '+teamId+' '+i}))});
+  const send=(request,lineups,id=game.id)=>app.receivePreviewLineups({request,id,lineups});
+  send(4,{home_team:side(3)},'7654321');
+  send(3,{home_team:side(3)});
+  assert.ok(!p.official);
+  const invalid=side(1);
+  invalid.formation.lineup[0]=[2];
+  send(4,{home_team:side(3),away_team:invalid});
+  assert.equal(delay,10000);
+  assert.match(html,/Official XI/);
+  assert.match(html,/Predicted XI/);
+  p.lineupRequest=5;
+  send(5,{home_team:side(1),away_team:side(1)});
+  assert.match(html,/Confirmed 3 0/);
+  assert.match(html,/Confirmed 1 0/);
+  assert.doesNotMatch(html,/Predicted/);
+  p.lineupRequest=6;
+  send(6,null);
+  assert.equal(html.match(/Official XI/g).length,2);
+  assert.equal(delay,60000);
+});
+
 test('Android calendar shortcut follows the current kickoff, clubs and confirmed venue',()=>{
   const app=vm.createContext({URLSearchParams,icon:key=>'['+key+']',escapeText:s=>s.replaceAll('&','&amp;')});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
@@ -165,6 +238,70 @@ test('fixture preview follows rescheduling and TBC without resetting the tab, th
   assert.equal(vm.runInContext('openPreview',app),null);
 });
 
+test('Android pull-to-close requires a fresh downward gesture at the top of every scroll area',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const listeners={}, motion=[], list={scrollTop:0}, reduced={matches:false};
+  const dialog={
+    scrollTop:0,open:true,style:{},classList:{add(){},remove(){}},
+    getBoundingClientRect:()=>({left:10,top:40,right:380,bottom:740,height:700}),
+    querySelectorAll:()=>[list],
+    addEventListener:(name,handler)=>listeners[name]=handler,
+    animate(frames,options){
+      const animation={frames,options,cancel(){}};
+      motion.push(animation);
+      return animation;
+    },
+    close(){this.open=false;listeners.close();}
+  };
+  const app=vm.createContext({window:{matchMedia:()=>reduced}});
+  vm.runInContext(source.slice(source.indexOf('function enablePullToClose'),source.indexOf('if (android) document.querySelectorAll')),app);
+  app.enablePullToClose(dialog);
+  function touch(name,x=150,y=190,count=1) {
+    const event={touches:Array(count).fill({clientX:x,clientY:y}),cancelable:true,target:{closest:()=>null},
+      preventDefault(){this.prevented=true;},stopPropagation(){this.stopped=true;}};
+    listeners[name](event);
+    return event;
+  }
+  for (const area of [dialog,list]) {
+    area.scrollTop=20;
+    touch('touchstart');
+    area.scrollTop=0;
+    assert.ok(!touch('touchmove',150,350).prevented);
+    touch('touchend');
+  }
+  for (const [x,y] of [[290,210],[150,90]]) {
+    touch('touchstart');
+    assert.ok(!touch('touchmove',x,y).prevented);
+    assert.ok(!touch('touchend').stopped);
+  }
+  assert.equal(motion.length,0);
+  for (const cancel of ['short','reverse','multitouch','cancel']) {
+    touch('touchstart');
+    assert.ok(touch('touchmove',150,cancel==='short'?230:350).prevented);
+    if (cancel==='reverse') touch('touchmove',150,200);
+    if (cancel==='multitouch') touch('touchstart',150,350,2);
+    touch(cancel==='cancel'?'touchcancel':'touchend');
+    const bounce=motion.pop();
+    assert.equal(bounce.frames[1].transform,'translateY(0)');
+    bounce.onfinish();
+    assert.ok(dialog.open);
+  }
+  touch('touchstart');
+  touch('touchmove',150,350);
+  assert.ok(touch('touchend').stopped);
+  assert.ok(dialog.open);
+  motion.pop().onfinish();
+  assert.equal(dialog.open,false);
+  assert.equal(dialog.style.transform,'');
+  reduced.matches=true;
+  dialog.open=true;
+  touch('touchstart');
+  touch('touchmove',150,350);
+  touch('touchend');
+  assert.equal(motion.length,0);
+  assert.equal(dialog.open,false);
+});
+
 test('panel motion respects user preferences and cancels the previous transition on fast switches',()=>{
   const script=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const frames=[],cancelled=[];
@@ -188,7 +325,7 @@ test('panel motion respects user preferences and cancels the previous transition
 });
 
 test('horizontal touch changes the selected tab, vertical scrolling and short taps stay put',()=>{
-  const listeners={},buttons=[{},{},{}].map(b=>({...b,setAttribute(key,val){this[key]=val;}}));
+  const listeners={},buttons=[{},{},{},{}].map(b=>({...b,setAttribute(key,val){this[key]=val;}}));
   const root={querySelectorAll:()=>buttons,addEventListener:(name,fn)=>listeners[name]=fn};
   const elements={dialog:{},preview:root,previewPanel:{setAttribute(){}}};
   const directions=[];
@@ -206,9 +343,10 @@ test('horizontal touch changes the selected tab, vertical scrolling and short ta
   assert.equal(swipe(-80,-165),0);
   assert.equal(swipe(-85,10),1);
   assert.equal(swipe(-90,-4),2);
-  assert.equal(swipe(-80,0),2);
-  assert.equal(swipe(120,0),1);
-  assert.deepEqual(directions,[1,1,-1]);
+  assert.equal(swipe(-80,0),3);
+  assert.equal(swipe(-80,0),3);
+  assert.equal(swipe(120,0),2);
+  assert.deepEqual(directions,[1,1,1,-1]);
 });
 
 test('the preview table highlights exactly the fixture clubs and leaves the main table alone',()=>{

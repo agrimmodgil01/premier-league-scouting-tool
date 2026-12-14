@@ -570,6 +570,71 @@ const feedUrl = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-
 const cacheKey = 'touchline-season-2026-27-v1';
 const android = location.hostname === 'appassets.androidplatform.net';
 
+// Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
+function enablePullToClose(dialog) {
+  const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+  let pull=null, motion=null;
+  function reset() {
+    pull=null;
+    motion?.cancel();
+    motion=null;
+    dialog.style.transform='';
+    dialog.classList.remove('swipe-away');
+  }
+  function settle(dismiss) {
+    const distance=pull?.distance || 0;
+    pull=null;
+    if (!distance || reduced.matches || !dialog.animate) {
+      reset();
+      if (dismiss) dialog.close();
+      return;
+    }
+    if (dismiss) dialog.classList.add('swipe-away');
+    motion=dialog.animate([
+      {transform:dialog.style.transform},
+      {transform:dismiss?'translateY(100dvh)':'translateY(0)'}
+    ],{duration:dismiss?205:165,easing:dismiss?'cubic-bezier(.32,0,.65,1)':'cubic-bezier(.2,.8,.25,1)',fill:'forwards'});
+    motion.onfinish=()=>{
+      reset();
+      if (dismiss && dialog.open) dialog.close();
+    };
+  }
+  const atTop=()=>dialog.scrollTop<=0 &&
+    !Array.from(dialog.querySelectorAll('.pick-list, #themeClubs, .scroll')).some(list=>list.scrollTop>0);
+  dialog.addEventListener('close',reset);
+  dialog.addEventListener('touchstart',event=>{
+    if (pull) settle(false);
+    if (motion || event.touches.length!==1 || !atTop() ||
+        event.target.closest('input, textarea, select, [contenteditable]')) return;
+    const {clientX:x,clientY:y}=event.touches[0];
+    const box=dialog.getBoundingClientRect();
+    if (x<box.left || x>box.right || y<box.top || y>box.bottom) return;
+    pull={x,y,distance:0,dragging:false,threshold:Math.min(100,Math.max(64,box.height*.14))};
+  },{passive:true});
+  dialog.addEventListener('touchmove',event=>{
+    if (!pull) return;
+    if (event.touches.length!==1 || !event.cancelable) return settle(false);
+    const dx=event.touches[0].clientX-pull.x, dy=event.touches[0].clientY-pull.y;
+    if (!pull.dragging) {
+      if (Math.max(Math.abs(dx),Math.abs(dy))<5) return;
+      if (dy<=Math.abs(dx)*1.4 || !atTop()) {pull=null;return;}
+      pull.dragging=true;
+    }
+    event.preventDefault();
+    pull.distance=Math.max(0,dy);
+    if (!reduced.matches) dialog.style.transform='translateY('+pull.distance*.8+'px)';
+  },{passive:false});
+  dialog.addEventListener('touchend',event=>{
+    if (!pull?.dragging) {pull=null;return;}
+    // Avoid triggering the tapped control or changing horizontal fixture tabs after a pull.
+    event.preventDefault();
+    event.stopPropagation();
+    settle(pull.distance>=pull.threshold && atTop());
+  },{capture:true,passive:false});
+  dialog.addEventListener('touchcancel',()=>{if (pull) settle(false);});
+}
+if (android) document.querySelectorAll('dialog').forEach(enablePullToClose);
+
 function displayPlayers() {
   players = livePlayers.size ? modelPlayers.map(p=>livePlayers.has(p.id)?{...p,...livePlayers.get(p.id)}:p) : modelPlayers;
   reference = players.find(p=>p.id===reference.id) || players.find(p=>p.percentiles) || players[0];

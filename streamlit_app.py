@@ -169,7 +169,7 @@ def match_payload(source):
         return None
 
 
-@st.cache_data(ttl=90, max_entries=24, show_spinner=False)
+@st.cache_data(ttl=8, max_entries=24, show_spinner=False)
 def official_lineups(code):
     try:
         return fetch(f"{PL}/api/v3/matches/{int(code)}/lineups")
@@ -183,7 +183,7 @@ export default function({data, setStateValue}) {
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-match' &&
             Number.isSafeInteger(event.data.request) && /^\\d+$/.test(event.data.id))
-            setStateValue('match', {id:event.data.id, request:event.data.request});
+            setStateValue('match', {id:event.data.id, request:event.data.request, preview:event.data.preview === true});
     };
     window.addEventListener('message', receive);
     if (data.request) dashboard()?.postMessage({type:'touchline-match', ...data}, '*');
@@ -196,11 +196,12 @@ export default function({data, setStateValue}) {
 def match_updates():
     request = st.session_state.get("match_listener", {}).get("match") or {}
     code = request.get("id")
-    data = {"id":code, "request":request.get("request")}
+    data = {"id":code, "request":request.get("request"), "preview":request.get("preview") is True}
     if isinstance(code, str) and code.isdigit():
         sources = json.loads((ASSETS / "clubs-v1.json").read_text(encoding="utf8")).get("matchSources", {})
         if code in sources:
-            data["report"] = match_payload(sources[code])
+            if not data["preview"]:
+                data["report"] = match_payload(sources[code])
             data["lineups"] = official_lineups(code)
     match_listener(key="match_listener", data=data, default={"match":None}, on_match_change=lambda:None)
 

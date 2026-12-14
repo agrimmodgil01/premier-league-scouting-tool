@@ -1,5 +1,5 @@
 let openPreview=null;
-const previewTabs=['Preview','H2H','Table'];
+const previewTabs=['Preview','H2H','Table','Lineup'];
 
 function headToHead(home,away,finished) {
   const key=Math.min(home,away)+'-'+Math.max(home,away);
@@ -16,6 +16,30 @@ function headToHead(home,away,finished) {
   return {meetings,counts};
 }
 
+function kickoffCountdown(time,now) {
+  if (!Number.isFinite(time)) return '';
+  const total=Math.ceil((time-now)/1000);
+  if (total<=0) return 'Kickoff due';
+  const digits=n=>String(Math.floor(n)).padStart(2,'0');
+  const days=Math.floor(total/86400);
+  return (days?days+'d ':'')+digits(total/3600%24)+':'+digits(total/60%60)+':'+digits(total%60);
+}
+
+function tickKickoff(p) {
+  if (p.clockTimer) clearTimeout(p.clockTimer);
+  if (openPreview!==p || document.hidden) return;
+  const clock=$('kickoffCountdown');
+  if (!clock) return;
+  const now=Date.now(), time=p.game.time;
+  clock.textContent=kickoffCountdown(time,now);
+  if (time>now) {
+    p.clockTimer=setTimeout(()=>tickKickoff(p),((time-now-1)%1000)+11);
+  } else if (Number.isFinite(time) && p.kickoffChecked!==time) {
+    p.kickoffChecked=time;
+    checkResults(true);
+  }
+}
+
 function previewHeader(game,names,standings) {
   const dated=Number.isFinite(game.time);
   const when=dated?new Date(game.time):null;
@@ -29,7 +53,9 @@ function previewHeader(game,names,standings) {
   };
   return '<div class="preview-date">'+escapeText(day)+(dated && game.provisional?' · Provisional':'')+'</div>'+
     '<div class="match-scoreboard">'+team(game.home)+'<div><b>'+(dated?fixtureTime.format(when):'TBC')+
-    '</b><small>'+escapeText(zone || 'Kickoff')+'</small></div>'+team(game.away)+'</div>';
+    '</b><small>'+escapeText(zone || 'Kickoff')+'</small>'+
+    (dated?'<span role="timer" aria-label="Time to kickoff" id="kickoffCountdown"></span>':'')+
+    '</div>'+team(game.away)+'</div>';
 }
 
 // 2026/27 match capacities from https://www.premierleague.com/en/news/4725666
@@ -212,6 +238,142 @@ function previewHistory(game,names,expanded) {
     (expanded?'Show latest five':'Show all '+meetings.length+' meetings')+'</button>':'')+credit;
 }
 
+// Use the five most recent league XIs, favouring repeated starts in the same area of the pitch.
+function predictedSheet(club) {
+  const recent=(club?.matches || []).slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5);
+  if (!recent.length) return null;
+  const shapes=new Map(), history=new Map();
+  recent.forEach((match,i)=>{
+    const weight=5-i;
+    shapes.set(match.formation,(shapes.get(match.formation)||0)+weight);
+    match.rows.forEach((row,r)=>row.forEach((player,c)=>{
+      const id=String(player.id);
+      if (!history.has(id)) history.set(id,[]);
+      history.get(id).push({weight,line:r/(match.rows.length-1),side:(c+.5)/row.length,label:player.label});
+    }));
+  });
+  const formation=[...shapes].sort((a,b)=>b[1]-a[1])[0][0];
+  const shape=recent.find(m=>m.formation===formation).rows;
+  const words=name=>name.normalize('NFD').toLowerCase().replace(/[\u0300-\u036f]/g,'').match(/[a-z0-9]+/g) || [];
+  const medical=new Map();
+  const roster=club.squad.players;
+  for (const report of club.medical.players) {
+    const parts=words(report.name);
+    // FPL sometimes reverses names or includes a second surname.
+    const matches=roster.filter(player=>{
+      if (report.id) return String(player.id)===String(report.id);
+      const name=words(player.name);
+      return name.join(' ')===parts.join(' ') || (Math.min(name.length,parts.length)>=2 &&
+        (name.every(w=>parts.includes(w)) || parts.every(w=>name.includes(w))));
+    });
+    if (matches.length===1) medical.set(String(matches[0].id),report.status);
+  }
+  const slots=shape.map(row=>row.map(()=>null)), ranked=[];
+  for (const player of roster) {
+    const id=String(player.id), status=medical.get(id);
+    if (status==='Out') continue;
+    const starts=history.get(id) || [];
+    shape.forEach((row,r)=>{
+      if ((r===0)!==(player.position==='Goalkeeper')) return;
+      const role=r===0?'Goalkeeper':r===1?'Defender':r===shape.length-1?'Forward':'Midfielder';
+      row.forEach((_,c)=>{
+        const line=r/(shape.length-1), side=(c+.5)/row.length;
+        let score=player.position===role?6:0;
+        for (const s of starts) {
+          const fit=Math.max(0,1-2.8*Math.abs(line-s.line)-.85*Math.abs(side-s.side));
+          score+=s.weight*(.35+fit);
+        }
+        ranked.push({r,c,id,player,label:starts[0]?.label,score:status==='Doubtful'?score*.45:score});
+      });
+    });
+  }
+  const used=new Set();
+  for (const x of ranked.sort((a,b)=>b.score-a.score)) {
+    if (slots[x.r][x.c] || used.has(x.id)) continue;
+    slots[x.r][x.c]={...x.player,label:x.label};
+    used.add(x.id);
+  }
+  return used.size===11?{formation,rows:slots}:null;
+}
+
+function previewLineups(p) {
+  const {game,names,official}=p;
+  function side(key) {
+    const code=game[key], confirmed=official?.[key];
+    const club=clubFeed.clubs.find(c=>c.code===code);
+    const sheet=confirmed || predictedSheet(club);
+    const status=confirmed?'Official XI':sheet?'Predicted XI':'Awaiting lineup';
+    return '<section><h3><span>'+escapeText(names.get(code))+
+      '<small class="xi-status '+(confirmed?'confirmed':'forecast')+'">'+status+'</small></span>'+
+      '<small>'+escapeText(sheet?.formation || '')+'</small></h3>'+
+      (sheet?lineupPitch(sheet)+benchList(confirmed):'<p>Not enough data for a prediction.</p>')+'</section>';
+  }
+  const both=official?.home && official?.away;
+  const note=both?'Official starting lineups from the Premier League.':
+    'Predicted XIs are estimates based on the last five league lineups and current injury reports.';
+  return '<p class="xi-note" role="status">'+note+(p.lineupDelayed?' Update delayed. Retrying automatically.':'')+
+    '</p><div class="match-sides preview-sides">'+side('home')+side('away')+'</div>';
+}
+
+// Only the current preview polls. Match and request IDs guard against late responses.
+const publishedSheets=new Map();
+function sheetKey(game) {
+  return [game.id,game.home,game.away,game.time].join(':');
+}
+function stopLineupCheck(p) {
+  if (p.lineupTimer) clearTimeout(p.lineupTimer);
+  p.lineupController?.abort();
+  p.lineupController=null;
+  p.lineupRequest=null;
+}
+function receivePreviewLineups({id,request,lineups}) {
+  const p=openPreview;
+  if (!p || !request || request!==p.lineupRequest || id!==p.game.id || !$('dialog').open) return;
+  stopLineupCheck(p);
+  const official={...p.official};
+  for (const key of ['home','away']) {
+    try {
+      const sheet=leagueSheet(lineups?.[key+'_team'],p.game[key]);
+      if (sheet && sheet.rows.flat().every(player=>player.name.trim())) official[key]=sheet;
+    } catch { /* A partial team sheet must never replace the last verified XI. */ }
+  }
+  if (official.home || official.away) publishedSheets.set(sheetKey(p.game),official);
+  p.official=official;
+  p.lineupDelayed=!lineups;
+  if (p.tab===3) paintPreview();
+  const until=p.game.time-Date.now();
+  const interval=official.home && official.away?60000:until>7200000?Math.min(300000,until-7200000):10000;
+  p.lineupTimer=setTimeout(()=>checkPreviewLineups(p),Math.max(1000,interval));
+}
+
+async function checkPreviewLineups(p) {
+  if (openPreview!==p || document.hidden || p.lineupRequest || !$('dialog').open) return;
+  stopLineupCheck(p);
+  const id=p.game.id,request=++matchRequest;
+  p.lineupRequest=request;
+  p.lastLineupCheck=Date.now();
+  p.lineupTimer=setTimeout(()=>receivePreviewLineups({id,request}),12000);
+  if (embedded) {
+    window.parent.postMessage({type:'touchline-check-match',id,request,preview:true},'*');
+    return;
+  }
+  const controller=p.lineupController=new AbortController();
+  const url=android?'/live/lineups/'+id:leagueRoot+'v3/matches/'+id+'/lineups';
+  try {
+    const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal});
+    if (response.ok) return receivePreviewLineups({id,request,lineups:await response.json()});
+  } catch { /* Keep the current sheet until a later check succeeds. */ }
+  receivePreviewLineups({id,request});
+}
+
+function resumePreview() {
+  const p=openPreview;
+  if (!p) return;
+  tickKickoff(p);
+  if (document.hidden) stopLineupCheck(p);
+  else checkPreviewLineups(p);
+}
+
 function paintPreview() {
   if (!openPreview || !$('previewPanel')) return;
   const p=openPreview,{game,names,tab}=p;
@@ -220,9 +382,10 @@ function paintPreview() {
   if (p.header!==header) {
     $('previewHeader').innerHTML=header;
     p.header=header;
+    tickKickoff(p);
   }
   const html=tab===0?previewForm(p):tab===1?previewHistory(game,names,p.expanded):
-    leagueTableMarkup([game.home,game.away]);
+    tab===2?leagueTableMarkup([game.home,game.away]):previewLineups(p);
   if (p.html===html) return;
   p.html=html;
   $('previewPanel').innerHTML=html;
@@ -254,6 +417,8 @@ async function checkVenue(p) {
 function stopPreview() {
   if (!openPreview) return;
   clearInterval(openPreview.timer);
+  if (openPreview.clockTimer) clearTimeout(openPreview.clockTimer);
+  stopLineupCheck(openPreview);
   openPreview.request?.abort();
   openPreview.weather?.controller.abort();
   openPreview=null;
@@ -278,7 +443,14 @@ function syncPreview(fixtures) {
   }
   const changed=!Object.is(next.time,p.game.time);
   p.game=next;
-  if (changed) checkVenue(p);
+  if (changed) {
+    stopLineupCheck(p);
+    p.official=publishedSheets.get(sheetKey(next));
+    p.lineupDelayed=false;
+    p.header=null;
+    checkVenue(p);
+    checkPreviewLineups(p);
+  }
   paintPreview();
 }
 
@@ -288,7 +460,7 @@ function swipeStep(dx,dy) {
 
 function showFixturePreview(game,names) {
   stopPreview();
-  const p=openPreview={game,names,tab:0,expanded:false};
+  const p=openPreview={game,names,tab:0,expanded:false,official:publishedSheets.get(sheetKey(game))};
   const tabs=previewTabs.map((title,i)=>'<button role="tab" aria-controls="previewPanel" id="previewTab'+i+'">'+title+'</button>').join('');
   openDialog('Premier League','<div class="match-detail" id="preview"><div id="previewHeader"></div>'+
     '<div class="match-switch" role="tablist" aria-label="Fixture details">'+tabs+'</div>'+
@@ -304,6 +476,7 @@ function showFixturePreview(game,names) {
     });
     $('previewPanel').setAttribute('aria-labelledby',buttons[i].id);
     paintPreview();
+    if (i===3 && Date.now()-p.lastLineupCheck>9000) checkPreviewLineups(p);
     if (direction) revealPanel($('previewPanel'),direction);
     if (focus) buttons[i].focus();
     $('dialog').scrollTop=0;
@@ -311,7 +484,8 @@ function showFixturePreview(game,names) {
   buttons.forEach((b,i)=>{
     b.onclick=()=>select(i);
     b.onkeydown=e=>{
-      const next={ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2}[e.key];
+      const count=buttons.length;
+      const next={ArrowLeft:(i+count-1)%count,ArrowRight:(i+1)%count,Home:0,End:count-1}[e.key];
       if (next!==undefined) {e.preventDefault();select(next,true);}
     };
   });
@@ -327,6 +501,7 @@ function showFixturePreview(game,names) {
   },{passive:true});
   select(0);
   checkVenue(p);
+  checkPreviewLineups(p);
   p.timer=setInterval(()=>{
     if (!document.hidden && openPreview===p) {
       checkVenue(p);

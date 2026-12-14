@@ -239,14 +239,19 @@ async function pollMatch() {
 
 function bindMatchUpdates() {
   if (embedded) window.addEventListener('message',event=>{
-    if (event.source===window.parent && event.data?.type==='touchline-match') receiveMatch(event.data);
+    if (event.source!==window.parent || event.data?.type!=='touchline-match') return;
+    if (event.data.preview) receivePreviewLineups(event.data);
+    else receiveMatch(event.data);
   });
   $('dialog').addEventListener('close',()=>{
     stopPreview();
     clearTimeout(matchTimer);
     openGame=null;
   });
-  const resume=()=>{if (openGame?.game.live || openGame?.delayed) pollMatch();};
+  const resume=()=>{
+    if (openPreview) resumePreview();
+    if (openGame?.game.live || openGame?.delayed) pollMatch();
+  };
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('online',resume);
 }
@@ -255,7 +260,7 @@ function showMatch(game,names) {
   stopPreview();
   const stored=clubFeed.matchReports?.[game.id];
   const report=!game.live && stored?.scores?.join()===game.scores?.join()?stored:null;
-  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set()};
+  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),...publishedSheets.get(sheetKey(game))};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
     '<div class="match-switch" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button></div>'+

@@ -89,6 +89,7 @@ def reports(roster, expected):
         if p["removed"] or p["status"] not in ("d", "i"):
             continue
         result[mapped[p["team"]]].append({
+            "id": str(p.get("opta_code") or p.get("code") or "").removeprefix("p"),
             "name": p["known_name"] or (p["first_name"] + " " + p["second_name"]),
             "status": "Doubtful" if p["status"] == "d" else "Out",
             "note": p["news"] or "No further detail reported", "reported": (p["news_added"] or "")[:10],
