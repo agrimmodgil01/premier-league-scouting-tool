@@ -170,6 +170,23 @@ button.fixture-row:hover{background:#ffffff07}
 .preview-venue strong{color:var(--white);font-weight:600}
 .preview-venue a:hover strong{text-decoration:underline}
 .preview-venue small{display:block;margin-top:3px}
+.preview-venue>a svg,.venue-facts svg{flex:none}
+.venue-facts{display:flex;align-items:center;justify-content:center;gap:0;margin:12px auto 0;max-width:420px}
+.venue-facts>div{padding:0 24px}
+.venue-facts>div+div{border-left:1px solid var(--line)}
+.venue-facts small{font-size:12px;margin:0 0 4px}
+.venue-facts span{display:flex;gap:6px;align-items:center;justify-content:center;color:var(--soft);font-size:14px;line-height:1.25;min-height:20px}
+.venue-facts b{color:var(--white);font-weight:600;font-variant-numeric:tabular-nums}
+.venue-facts svg{color:var(--accent)}
+.forecast-credit{margin-top:10px;font-size:11px;color:var(--soft)}
+#preview .forecast-credit a{display:inline;color:inherit;font-size:inherit;text-decoration:underline;text-underline-offset:2px}
+#preview .forecast-credit a:hover{color:var(--accent)}
+@media(max-width:560px){
+  .venue-facts>div{padding:0 12px}
+  .venue-facts span{font-size:13px;gap:4px}
+  .venue-facts small{font-size:11px}
+  .venue-facts svg{width:15px;height:15px}
+}
 .preview-caption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:22px 0 12px}
 .preview-caption strong{font-size:17px;letter-spacing:-.03em}
 .preview-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}

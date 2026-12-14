@@ -13,6 +13,78 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),contex
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
 
+test('all 20 home venues resolve, including league aliases and venue changes',()=>{
+  const app=vm.createContext({});
+  for (const name of ['themes','preview'])
+    vm.runInContext(fs.readFileSync(__dirname+'/dist/'+name+'.js','utf8'),app);
+  const clubs=vm.runInContext('teamThemes',app);
+  assert.equal(clubs.length,20);
+  for (const {ground,code} of clubs) {
+    const venue=app.stadiumFor(code,ground+', City');
+    assert.equal(venue,app.stadiumFor(code,''));
+    const [seats,lat,lon]=venue;
+    assert.ok(seats>10000 && seats<80000 && lat>50 && lat<56 && lon>-4 && lon<2);
+  }
+  assert.equal(app.stadiumFor(4,"St. James' Park, Newcastle")[0],52729);
+  assert.equal(app.stadiumFor(17,'The City Ground, Nottingham')[0],31212);
+  assert.equal(app.stadiumFor(88,'MKM Stadium, Hull')[0],24983);
+  assert.equal(app.stadiumFor(88,'Emirates Stadium, London')[0],60704);
+  assert.equal(app.stadiumFor(88,'Unlisted neutral ground'),undefined);
+});
+
+test('weather is for the kickoff quarter-hour, including nighttime, zero degrees and missing data',()=>{
+  const time=Date.parse('2026-12-14T20:15:00Z');
+  const data={minutely_15:{time:[time/1000-900,time/1000],temperature_2m:[7,0],weather_code:[61,0],is_day:[1,0]}};
+  const value=context.kickoffConditions(data,time);
+  assert.equal(value.temp,0);
+  assert.equal(value.icon,'moon');
+  assert.equal(context.kickoffConditions(data,time-900000).label,'Light rain');
+  assert.equal(context.kickoffConditions(data,time+86400000),null);
+  data.minutely_15.temperature_2m[1]=null;
+  assert.equal(context.kickoffConditions(data,time),null);
+  assert.equal(context.forecastWindow(time+15*86400000,time),'');
+  assert.ok(context.forecastWindow(time+16*86400000,time));
+  assert.ok(context.forecastWindow(NaN,time));
+});
+
+test('forecast requests use venue and UTC match day, deduplicate, and ignore superseded responses',async()=>{
+  const now=Date.parse('2026-12-14T12:00:00Z'),kickoff=now+8*3600000;
+  const calls=[];
+  const app=vm.createContext({document:{hidden:false},navigator:{onLine:true},AbortController,
+    setTimeout,clearTimeout,fetch:(url,opts)=>new Promise(resolve=>calls.push({url,opts,resolve}))});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
+  app.now=now;
+  const preview=vm.runInContext('Date.now=()=>now;openPreview={game:{time:now+8*3600000},tab:0}',app);
+  app.paintPreview=()=>{};
+  const check=()=>app.forecastFor(preview,app.stadiumFor(88,''));
+  check();
+  check();
+  assert.equal(calls.length,1);
+  assert.match(calls[0].url,/latitude=53.746&longitude=-0.368/);
+  assert.match(calls[0].url,/start_date=2026-12-14&end_date=2026-12-14/);
+  preview.game.time+=86400000;
+  check();
+  assert.equal(calls[0].opts.signal.aborted,true);
+  const respond=async(index,temp)=>{
+    calls[index].resolve({ok:true,json:async()=>({minutely_15:{time:[kickoff/1000+index*86400],
+      temperature_2m:[temp],weather_code:[3]}})});
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  await respond(1,5.8);
+  await respond(0,18);
+  assert.equal(check().temp,6);
+  assert.equal(calls.length,2);
+  app.now+=16*60000;
+  check();
+  assert.equal(calls.length,3);
+  calls[2].resolve({ok:false});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.match(check().message,/unavailable/i);
+  preview.game.time=NaN;
+  assert.match(check().message,/TBC/);
+  assert.equal(calls.length,3);
+});
+
 test('H2H combines the PL archive and only completed league results, reversing wins for the away side',()=>{
   const fixtures=[
     {code:20,team_h:2,team_a:1,finished:true,team_h_score:0,team_a_score:1,kickoff_time:'2026-09-19T13:00:00Z'},

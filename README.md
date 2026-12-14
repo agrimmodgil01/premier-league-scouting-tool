@@ -4,6 +4,8 @@ Search the 2026/27 Premier League roster for replacement players, compare positi
 
 ## Upcoming fixtures
 
+Capacity uses the [Premier League’s 2026/27 stadium guide](https://www.premierleague.com/en/news/4725666), including seasonal seating restrictions. [Open-Meteo](https://open-meteo.com/en/docs) provides the weather under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Touchline uses the stadium coordinates and the nearest 15-minute forecast to kickoff in UTC, rounds temperatures to whole degrees Celsius and converts weather codes to short labels. The preview caches forecasts for 15 minutes. Coverage extends up to 16 days including today, depending on availability.
+
 Select a scheduled fixture and use Preview, H2H or Table. Swipe on touchscreens or use the tabs and arrow keys. Times follow the device time zone. Preview uses each club's last five completed Premier League results, scored from that club's perspective. Venue details come from the league match feed, with the usual home ground labelled separately when unconfirmed. The schedule and standings use the same automatic checks as Fixtures and Table.
 
 H2H covers the Premier League from 1992/93. Current results are combined with a filtered and reformatted extract of [English Football League Data](https://github.com/seanelvidge/England-football-results), compiled and maintained by Sean Elvidge and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). To rebuild the through-2025/26 archive for the 2026/27 clubs, download League_Results.csv from that project and run `python build_h2h.py League_Results.csv`.

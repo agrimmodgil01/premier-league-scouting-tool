@@ -32,7 +32,132 @@ function previewHeader(game,names,standings) {
     '</b><small>'+escapeText(zone || 'Kickoff')+'</small></div>'+team(game.away)+'</div>';
 }
 
-function previewForm(game,names,ground) {
+// 2026/27 match capacities from https://www.premierleague.com/en/news/4725666
+// Club code -> seats and approximate centre of the stadium, in decimal degrees.
+const venueData={
+  3: [60704,51.555,-0.108],  // Emirates Stadium
+  7: [36887,52.509,-1.885],  // Villa Park (North Stand closed)
+  91:[12357,50.735,-1.839],  // Vitality Stadium
+  94:[17250,51.490,-0.289],  // Gtech Community Stadium
+  36:[32176,50.862,-0.083],  // American Express Stadium
+  8: [40044,51.481,-0.191],  // Stamford Bridge
+  9: [32609,52.448,-1.496],  // Coventry Building Society Arena
+  31:[25194,51.398,-0.085],  // Selhurst Park
+  11:[52769,53.425,-3.003],  // Hill Dickinson Stadium
+  54:[28107,51.475,-0.222],  // Craven Cottage
+  88:[24983,53.746,-0.368],  // MKM Stadium
+  40:[30294,52.055, 1.145],  // Portman Road
+  2: [37633,53.778,-1.572],  // Elland Road
+  14:[61276,53.431,-2.961],  // Anfield
+  43:[61038,53.483,-2.200],  // Etihad Stadium
+  1: [74158,53.463,-2.291],  // Old Trafford
+  4: [52729,54.975,-1.622],  // St James' Park
+  17:[31212,52.940,-1.133],  // City Ground
+  56:[48095,54.915,-1.388],  // Stadium of Light
+  6: [62850,51.604,-0.066]   // Tottenham Hotspur Stadium
+};
+const forecastCache=new Map();
+
+function stadiumFor(home,ground) {
+  if (!ground) return venueData[home];
+  const key=s=>s.split(',')[0].toLowerCase().replace(/^the\s+/,'').replace(/[^a-z0-9]/g,'');
+  const name=key(ground);
+  return venueData[teamThemes.find(t=>key(t.ground)===name)?.code];
+}
+
+function kickoffConditions(data,time) {
+  // Use absolute timestamps so UK summer time and the viewer's time zone cannot
+  // shift the forecast to a different day. Never substitute current weather.
+  const rows=data?.minutely_15;
+  const i=rows?.time?.indexOf(Math.round(time/900000)*900) ?? -1;
+  const temp=rows?.temperature_2m?.[i], code=rows?.weather_code?.[i];
+  if (i<0 || !Number.isFinite(temp) || !Number.isInteger(code)) return null;
+  let label,icon='cloud';
+  if (code===0 || code===1) {
+    const day=rows.is_day?.[i]===1;
+    label=code===1?'Mostly clear':day?'Sunny':'Clear';
+    icon=day?'sun':'moon';
+  } else if (code===2) label='Partly cloudy';
+  else if (code===3) label='Overcast';
+  else if ([45,48].includes(code)) {label='Fog';icon='fog';}
+  else if ([51,53,55,56,57].includes(code)) {label=code>=56?'Icy drizzle':'Drizzle';icon='rain';}
+  else if ([61,63,65,66,67,80,81,82].includes(code)) {
+    label=code>=80?'Showers':code>=66?'Freezing rain':code===65?'Heavy rain':code===61?'Light rain':'Rain';
+    icon='rain';
+  } else if ([71,73,75,77,85,86].includes(code)) {label='Snow';icon='snow';}
+  else if ([95,96,99].includes(code)) {label='Thunderstorm';icon='storm';}
+  else return null;
+  return {label,icon,temp:Math.round(temp)};
+}
+
+function forecastWindow(time,now) {
+  if (!Number.isFinite(time)) return 'Kickoff TBC';
+  const days=Math.floor(time/86400000)-Math.floor(now/86400000);
+  if (days<0) return 'Forecast unavailable';
+  if (days>=16) return 'Closer to matchday';
+  return '';
+}
+
+function forecastFor(p,stadium) {
+  const {time}=p.game, now=Date.now();
+  const message=forecastWindow(time,now);
+  const key=stadium && !message ? stadium.join(',')+':'+time : '';
+  if (p.weather?.key!==key) {
+    p.weather?.controller.abort();
+    p.weather=null;
+  }
+  if (!key) return {message:message || 'Venue unconfirmed'};
+  const cached=forecastCache.get(key);
+  if (cached?.expires>now) return cached;
+  if (!p.weather && !document.hidden && navigator.onLine!==false) {
+    const request=p.weather={key,controller:new AbortController()};
+    loadForecast(p,request,stadium,time);
+  }
+  if (cached?.temp!=null && now-cached.expires<15*60000) return cached;
+  return {message:p.weather?'Checking weather…':'Forecast unavailable'};
+}
+
+async function loadForecast(p,request,stadium,time) {
+  const [,lat,lon]=stadium, day=new Date(time).toISOString().slice(0,10);
+  const url='https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+
+    '&minutely_15=temperature_2m,weather_code,is_day&timeformat=unixtime&timezone=GMT&start_date='+day+'&end_date='+day;
+  const timeout=setTimeout(()=>request.controller.abort(),9000);
+  let value;
+  try {
+    const response=await fetch(url,{credentials:'omit',signal:request.controller.signal});
+    if (response.ok) value=kickoffConditions(await response.json(),time);
+  } catch { /* The stadium link and capacity stay available offline. */ }
+  finally { clearTimeout(timeout); }
+  if (openPreview!==p || p.weather!==request) return;
+  p.weather=null;
+  forecastCache.set(request.key,{...(value || {message:'Forecast unavailable'}),expires:Date.now()+(value?15:2)*60000});
+  if (p.tab===0) paintPreview();
+}
+
+function venueFacts(p) {
+  const stadium=stadiumFor(p.game.home,p.ground);
+  const weather=forecastFor(p,stadium);
+  if (!stadium) return '<small>Capacity and forecast unavailable for this venue</small>';
+  const cloud='<path d="M6 17a4 4 0 0 1-.7-7.94A6.5 6.5 0 0 1 18 10a3.5 3.5 0 1 1 .5 7Z"/>';
+  const marks={
+    seats:'<circle cx="9" cy="7" r="3.5"/><path d="M2 20v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a3.5 3.5 0 0 1 0 7m2 3q4 1 4 5v1"/>',
+    sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    moon:'<path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>',
+    cloud, rain:cloud+'<path d="M8 20l-1 2m6-2-1 2m6-2-1 2"/>',
+    storm:cloud+'<path d="M13 12l-3 6h4l-2 4"/>',fog:cloud+'<path d="M4 20h16M8 23h9"/>',
+    snow:'<path d="M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M4 11l4-1-1-4m13 7-4 1 1 4M7 18l1-4-4-1m13-7-1 4 4 1"/>'
+  };
+  const symbol=kind=>'<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+marks[kind]+'</svg>';
+  const condition=weather.message || symbol(weather.icon)+'<b>'+weather.temp+'°C</b> '+weather.label;
+  return '<div class="venue-facts"><div><small>Capacity</small><span>'+symbol('seats')+'<b>'+
+    stadium[0].toLocaleString('en-GB')+'</b></span></div><div><small>Kickoff weather</small><span aria-live="polite">'+
+    condition+'</span></div></div>'+(weather.message?'':'<div class="forecast-credit">Weather by '+
+    '<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · '+
+    '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></div>');
+}
+
+function previewForm(p) {
+  const {game,names,ground}=p;
   const stadium=ground || teamThemes.find(t=>t.code===game.home)?.ground;
   const pin='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'+
     '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>';
@@ -50,7 +175,7 @@ function previewForm(game,names,ground) {
     }).join('');
     return '<section class="panel"><h3>'+clubLabel(team.name)+'</h3>'+(rows || '<p class="empty">No results yet</p>')+'</section>';
   }
-  return '<div class="preview-venue">'+venue+'</div><div class="preview-caption"><strong>Last five league games</strong>'+
+  return '<div class="preview-venue">'+venue+venueFacts(p)+'</div><div class="preview-caption"><strong>Last five league games</strong>'+
     '<small>Latest first</small></div><div class="preview-form">'+side(game.home)+side(game.away)+'</div>';
 }
 
@@ -83,7 +208,7 @@ function paintPreview() {
     $('previewHeader').innerHTML=header;
     p.header=header;
   }
-  const html=tab===0?previewForm(game,names,p.ground):tab===1?previewHistory(game,names,p.expanded):
+  const html=tab===0?previewForm(p):tab===1?previewHistory(game,names,p.expanded):
     leagueTableMarkup([game.home,game.away]);
   if (p.html===html) return;
   p.html=html;
@@ -117,6 +242,7 @@ function stopPreview() {
   if (!openPreview) return;
   clearInterval(openPreview.timer);
   openPreview.request?.abort();
+  openPreview.weather?.controller.abort();
   openPreview=null;
 }
 
@@ -188,7 +314,12 @@ function showFixturePreview(game,names) {
   },{passive:true});
   select(0);
   checkVenue(p);
-  p.timer=setInterval(()=>checkVenue(p),60000);
+  p.timer=setInterval(()=>{
+    if (!document.hidden && openPreview===p) {
+      checkVenue(p);
+      if (p.tab===0) paintPreview();
+    }
+  },60000);
   if (Date.now()-fixtureChecked>=30000) checkResults(true);
   else scheduleResults(30000);
 }
