@@ -125,6 +125,88 @@ button.fixture-row:hover{background:#ffffff07}
 .match-scoreboard .live-text{color:#ff9084}
 .match-detail .match-switch{margin:0 auto 10px;max-width:460px}
 .match-detail .match-bench .match-rating{margin-left:auto;font-size:12px}
+#preview{touch-action:pan-y pinch-zoom}
+#preview .match-switch button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--accent)}
+#preview .match-switch{margin-bottom:16px;position:sticky;top:63px;z-index:3}
+#dialog:has(#preview) .dialog-top{height:63px;padding:10px 14px}
+#dialog:has(#preview){max-width:calc(100% - 12px)}
+#preview .match-scoreboard .preview-rank{display:block;margin-top:6px;color:var(--accent);font-weight:600}
+#preview .match-scoreboard{padding:5px 0 21px}
+#preview .score-team:first-child{text-align:right}
+#preview .score-team:last-child{text-align:left}
+#preview .score-team .club-label{display:inline-flex;white-space:normal;line-height:1.15}
+#preview .match-scoreboard b{font-size:31px}
+#preview .match-scoreboard small,.preview-date,.preview-caption small,.form-game small,.meeting small,.preview-venue small{color:var(--soft);font-size:13px;font-weight:500}
+.preview-date{text-align:center;margin:0 0 2px}
+.preview-venue{text-align:center;background:#ffffff04;border:1px solid var(--line);border-radius:10px;padding:12px 8px}
+.preview-venue a{display:inline-flex;align-items:center;justify-content:center;gap:7px;text-decoration:none;font-size:15px}
+.preview-venue strong{color:var(--white);font-weight:600}
+.preview-venue a:hover strong{text-decoration:underline}
+.preview-venue small{display:block;margin-top:3px}
+.preview-caption{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:22px 0 12px}
+.preview-caption strong{font-size:17px;letter-spacing:-.03em}
+.preview-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#preview .preview-form h3{margin:0;background:#ffffff05;letter-spacing:-.025em}
+.preview-form h3{padding:12px 14px}
+.preview-form h3 .club-crest{width:25px;height:25px}
+.form-game{display:grid;grid-template-columns:26px 1fr auto;align-items:center;gap:12px;padding:9px 14px;border-top:1px solid var(--line);font-size:14px}
+.form-game .outcome{text-align:center;padding:5px 0}
+.form-game small{display:block;font-size:12px;margin:2px 0 0 23px}
+.form-game strong,.meeting b{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.h2h-total,.h2h-bar{display:flex;text-align:center}
+.h2h-total{justify-content:space-between;gap:6px;margin:22px auto 14px;color:var(--soft);font-size:14px}
+.h2h-total div{flex:1}
+.h2h-total b{display:block;font-size:29px;color:var(--white);line-height:1.2}
+.h2h-total div:first-child b{color:var(--accent)}
+.h2h-total div:last-child b{color:#96c9ff}
+.h2h-bar{border-radius:8px;height:8px;overflow:hidden;background:#697277}
+.h2h-bar i:first-child{background:var(--accent)}
+.h2h-bar i:last-child{background:#96c9ff}
+.meeting{display:grid;grid-template-columns:minmax(0,1fr) 60px minmax(0,1fr);align-items:center;gap:4px 14px;padding:12px;text-align:center;font-size:15px;color:var(--soft)}
+.meeting+.meeting{border-top:1px solid var(--line)}
+.meeting>small{grid-column:1/-1;font-size:12px}
+.meeting>span:nth-child(2){text-align:right}
+.meeting>span:last-child{text-align:left}
+.meeting>span:nth-child(2) .club-label{flex-direction:row-reverse}
+.meeting b{border-radius:6px;background:#101416;color:var(--white);padding:5px 0}
+.meeting .winner{font-weight:600;color:var(--white)}
+#preview .source-line{font-size:12px;text-align:center;margin:15px 0 0}
+#preview .league-table{margin-top:0}
+#preview .league-table table{min-width:0;width:100%}
+#preview .league-table tr:not(.preview-team){background:transparent}
+#preview .preview-team td{background:color-mix(in srgb,var(--accent) 13%,var(--panel));color:var(--accent);font-weight:600}
+#preview .preview-team td:first-child{box-shadow:inset 3px 0 var(--accent)}
+#preview .league-table :is(td,th){padding:9px 7px}
+#preview .league-table .club-label{white-space:normal}
+@media(max-width:760px){
+  #preview .league-table :is(td,th):is(:nth-child(7),:nth-child(8)){display:none}
+  #preview .league-table :is(td,th){padding:9px 5px;font-size:12px}
+  #preview .score-team:first-child,#preview .score-team:last-child{text-align:center}
+  #preview .score-team .club-label{flex-direction:column;text-align:center;font-size:14px;gap:6px}
+  #preview .match-scoreboard{grid-template-columns:1fr 80px 1fr;gap:5px;padding:8px 0 16px}
+  #preview .match-scoreboard b{font-size:24px}
+  .preview-form{gap:8px}
+  .form-game{gap:7px;padding:8px}
+  .preview-form h3{padding:10px 8px}
+  .meeting{font-size:13px;gap:4px 8px;padding:10px 5px;grid-template-columns:1fr 52px 1fr}
+}
+@media(max-width:560px){
+  #preview .league-table :is(td,th):is(:nth-child(4),:nth-child(5),:nth-child(6)){display:none}
+  #preview .league-table .panel-head{padding:12px 8px;flex-wrap:wrap}
+  #preview .league-table .panel-head h2{font-size:16px}
+  .preview-caption{margin:18px 0 10px}
+  .preview-caption strong{font-size:15px}
+  .preview-caption small,.preview-venue small,.h2h-total{font-size:12px}
+  .preview-form h3{font-size:13px;display:flex;align-items:center;min-height:52px;line-height:1.15}
+  .preview-form h3 .club-crest{width:21px;height:21px}
+  .form-game{position:relative;grid-template-columns:22px 1fr;min-height:68px;gap:6px;padding:7px 6px 24px;font-size:12px;line-height:1.15}
+  .form-game strong,.form-game small{position:absolute;bottom:7px;right:7px;font-size:12px;margin:0}
+  .form-game small{left:7px;right:auto;font-size:10px}
+  .form-game .club-crest{display:none}
+  .meeting .club-label,.meeting>span:nth-child(2) .club-label{display:flex;flex-direction:column;text-align:center;line-height:1.15}
+  .meeting{font-size:12px;align-items:start}
+  .meeting b{align-self:center}
+}
 #matchCredit .source-line{text-align:center;margin:16px 0 0;font-size:12px}
 .match-log{list-style:none;margin:16px auto 0;max-width:710px;padding:0}
 .match-log li{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}

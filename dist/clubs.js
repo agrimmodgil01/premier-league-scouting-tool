@@ -48,24 +48,29 @@ function acceptClubs(data) {
   if (view === '#clubs') renderClubs();
   if (view === '#fixtures') renderFixtures();
   if (view === '#table') renderLeagueTable();
+  if (openPreview) syncPreview(fixtureList || [...(data.upcoming || []),...(data.completed || [])]);
   return true;
 }
 
 function renderLeagueTable() {
+  content.innerHTML=leagueTableMarkup();
+}
+
+function leagueTableMarkup(highlights=[]) {
   const standings = liveStandings || clubFeed?.standings;
   if (!standings) {
-    content.innerHTML='<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
-    return;
+    return '<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
   }
   const names = new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
   const columns = [['Pos','Position'],['Club','Club'],['P','Played'],['W','Won'],['D','Drawn'],['L','Lost'],
     ['GF','Goals for'],['GA','Goals against'],['GD','Goal difference'],['Pts','Points']];
   const rows = standings.rows.map(r=>{
     const gd = r.goalsFor-r.goalsAgainst;
-    return '<tr><td>'+r.position+'</td><td>'+clubLabel(names.get(r.code))+'</td>'+
+    const selected=highlights.includes(r.code)?' class="preview-team"':'';
+    return '<tr'+selected+'><td>'+r.position+'</td><td>'+clubLabel(names.get(r.code))+'</td>'+
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
-  content.innerHTML='<section class="panel league-table"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
+  return '<section class="panel league-table"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
     '</h2><small>'+(standings.provisional?'Provisional · ':'')+
     (liveStandings?escapeText(resultsStatus()):'Verified '+clubDate(standings.verified))+'</small></div>'+
     table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+'</section>';
@@ -202,8 +207,9 @@ function receiveResults(request, fixtures, extra={}) {
     if ((embedded ? embeddedView : location.hash)==='#table') renderLeagueTable();
   }
   refreshTotals(finals, extra.roster, extra.week);
+  if (openPreview) paintPreview();
   const recent = finals.some(f=>Math.abs(resultsChecked-Date.parse(f.kickoff_time))<3*3600000);
-  if (!active && !recent) scheduleResults(300000);
+  if (!active && !recent && !openPreview) scheduleResults(300000);
   if (location.hostname === 'appassets.androidplatform.net') {
     const saved = finals.map(
       ({id,event,code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional})=>

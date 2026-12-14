@@ -7,9 +7,82 @@ const context = vm.createContext({});
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fulltime.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fixtures.js','utf8'),context);
+vm.runInContext(fs.readFileSync(__dirname+'/dist/h2h.js','utf8'),context);
+vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
+
+test('H2H combines the PL archive and only completed league results, reversing wins for the away side',()=>{
+  const fixtures=[
+    {code:20,team_h:2,team_a:1,finished:true,team_h_score:0,team_a_score:1,kickoff_time:'2026-09-19T13:00:00Z'},
+    {code:21,team_h:1,team_a:2,started:true,team_h_score:0,team_a_score:3,kickoff_time:'2026-12-15T13:00:00Z'},
+    {code:22,team_h:1,team_a:3,finished:true,team_h_score:0,team_a_score:1,kickoff_time:'2026-10-01T13:00:00Z'}
+  ];
+  const games=context.splitFixtures(fixtures,{1:3,2:1,3:8},Date.now());
+  const first=context.headToHead(3,1,games.finished),second=context.headToHead(1,3,games.finished);
+  assert.equal(first.meetings.length,69);
+  assert.equal(first.meetings[0].date,'2026-09-19');
+  assert.deepEqual([...first.counts],[23,19,27]);
+  assert.deepEqual([...second.counts],[27,19,23]);
+  assert.equal(context.headToHead(88,9,[]).meetings.length,0);
+});
+
+test('fixture preview follows rescheduling and TBC without resetting the tab, then opens live coverage',()=>{
+  const elements={dialog:{open:true},previewPanel:{},previewHeader:{},dialogTitle:{}};
+  const app=vm.createContext({$:id=>elements[id],clubFeed:feed,fixtureTime:new Intl.DateTimeFormat('en-GB'),
+    document:{hidden:true},clubLabel:String,escapeText:String,clearInterval});
+  for (const name of ['fulltime','fixtures','match-centre','preview'])
+    vm.runInContext(fs.readFileSync(__dirname+'/dist/'+name+'.js','utf8'),app);
+  app.previewHistory=()=>'<p>Archive</p>';
+  app.showMatch=game=>{app.stopPreview(); app.liveGame=game;};
+  vm.runInContext("openPreview={game:{id:'83',home:54,away:94},names:new Map(),tab:1}",app);
+  const next={code:83,team_h:1,team_a:2,event:26,kickoff_time:'2027-02-13T12:00:00Z'};
+  app.syncPreview([next]);
+  assert.match(elements.dialogTitle.textContent,/Matchweek 26/);
+  assert.match(elements.previewHeader.innerHTML,/Feb 2027/);
+  app.syncPreview([{...next,kickoff_time:null,event:null}]);
+  assert.match(elements.previewHeader.innerHTML,/TBC/);
+  assert.equal(elements.previewPanel.innerHTML,'<p>Archive</p>');
+  app.syncPreview([{...next,started:true}]);
+  assert.equal(app.liveGame.live,true);
+  assert.equal(vm.runInContext('openPreview',app),null);
+});
+
+test('horizontal touch changes the selected tab, vertical scrolling and short taps stay put',()=>{
+  const listeners={},buttons=[{},{},{}].map(b=>({...b,setAttribute(key,val){this[key]=val;}}));
+  const root={querySelectorAll:()=>buttons,addEventListener:(name,fn)=>listeners[name]=fn};
+  const elements={dialog:{},preview:root,previewPanel:{setAttribute(){}}};
+  const app=vm.createContext({$:id=>elements[id],openDialog(){},setInterval(){},fixtureChecked:Date.now(),
+    document:{hidden:true},scheduleResults(){}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
+  app.paintPreview=()=>{};
+  app.showFixturePreview({},new Map());
+  function swipe(dx,dy) {
+    listeners.touchstart({touches:[{clientX:100,clientY:150}]});
+    listeners.touchend({changedTouches:[{clientX:100+dx,clientY:150+dy}]});
+    return buttons.findIndex(b=>b.tabIndex===0);
+  }
+  assert.equal(swipe(-12,0),0);
+  assert.equal(swipe(-80,-165),0);
+  assert.equal(swipe(-85,10),1);
+  assert.equal(swipe(-90,-4),2);
+  assert.equal(swipe(-80,0),2);
+  assert.equal(swipe(120,0),1);
+});
+
+test('the preview table highlights exactly the fixture clubs and leaves the main table alone',()=>{
+  const clubFeed=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
+  const app=vm.createContext({table:(_,rows)=>rows,clubLabel:String});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
+  app.feed=clubFeed;
+  vm.runInContext('clubFeed=feed',app);
+  const html=app.leagueTableMarkup([3,1]);
+  assert.equal((html.match(/<tr/g)||[]).length,20);
+  assert.equal((html.match(/class="preview-team"/g)||[]).length,2);
+  for (const club of ['Arsenal','Manchester United']) assert.ok(html.split('<tr class="preview-team">').slice(1).some(row=>row.split('</tr>')[0].includes(club)));
+  assert.ok(!app.leagueTableMarkup().includes('preview-team'));
+});
 
 test('Fixtures is home on web and Android and explicit navigation still works',()=>{
   const html=fs.readFileSync(__dirname+'/dist/index.html','utf8');

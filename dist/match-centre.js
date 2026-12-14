@@ -176,6 +176,7 @@ function scoringSummary(game,report,timeline,roster,sheets=[]) {
 }
 
 function syncOpenMatch(fixtures) {
+  if (openPreview) syncPreview(fixtures);
   if (!openGame?.game.live || !$('dialog').open) return;
   const game=openGame.game;
   const f=fixtures.find(f=>String(f.code)===game.id);
@@ -241,6 +242,7 @@ function bindMatchUpdates() {
     if (event.source===window.parent && event.data?.type==='touchline-match') receiveMatch(event.data);
   });
   $('dialog').addEventListener('close',()=>{
+    stopPreview();
     clearTimeout(matchTimer);
     openGame=null;
   });
@@ -250,6 +252,7 @@ function bindMatchUpdates() {
 }
 
 function showMatch(game,names) {
+  stopPreview();
   const stored=clubFeed.matchReports?.[game.id];
   const report=!game.live && stored?.scores?.join()===game.scores?.join()?stored:null;
   openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set()};

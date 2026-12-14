@@ -2,6 +2,12 @@
 
 Search the 2026/27 Premier League roster for replacement players, compare position-specific per-90 actions and inspect market value estimates. The dashboard footer shows the latest published match date. The coverage counts and scouting example below describe the 6 December 2026 snapshot.
 
+## Upcoming fixtures
+
+Select a scheduled fixture and use Preview, H2H or Table. Swipe on touchscreens or use the tabs and arrow keys. Times follow the device time zone. Preview uses each club's last five completed Premier League results, scored from that club's perspective. Venue details come from the league match feed, with the usual home ground labelled separately when unconfirmed. The schedule and standings use the same automatic checks as Fixtures and Table.
+
+H2H covers the Premier League from 1992/93. Current results are combined with a filtered and reformatted extract of [English Football League Data](https://github.com/seanelvidge/England-football-results), compiled and maintained by Sean Elvidge and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). To rebuild the through-2025/26 archive for the 2026/27 clubs, download League_Results.csv from that project and run `python build_h2h.py League_Results.csv`.
+
 ## Coverage
 
 The similarity finder and value estimator let you search all 679 official FPL roster entries from 20 clubs, including 213 players with zero minutes. A player who has left may remain listed under their last league club. The profile details show the FPL availability and news. Of the 466 players with minutes, 463 have a complete set of position-specific rates. The three remaining players have their available official totals. The Value estimator’s **Include full roster** switch also shows unranked players. At the default 900 weighted minutes, 267 players qualify, up from 135 with the previous current-season cutoff. At 300 weighted minutes, 378 qualify.

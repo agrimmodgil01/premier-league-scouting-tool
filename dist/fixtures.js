@@ -103,11 +103,10 @@ function drawSchedule(filterChanged=false) {
     const centre=scheduled?time:game.scores?game.scores.join(' – '):'—';
     const label=scheduled?(game.time<now?'Awaiting start':game.provisional?'Provisional':''):
       ended?'FT':!fresh?'Last score':liveLabel(game);
-    const tag=scheduled?'div':'button';
-    const match='<'+tag+' class="fixture-row '+kind+'"'+(!scheduled?' data-result="'+game.id+'"':'')+'>'+
+    const match='<button class="fixture-row '+kind+'" data-result="'+game.id+'">'+
       '<span class="fixture-home">'+clubLabel(names.get(game.home))+'</span>'+
       '<span class="fixture-centre"><b>'+centre+'</b>'+(label?'<small'+(game.live?' data-clock="'+game.id+'"':'')+'>'+label+'</small>':'')+'</span>'+
-      '<span class="fixture-away">'+clubLabel(names.get(game.away))+'</span></'+tag+'>';
+      '<span class="fixture-away">'+clubLabel(names.get(game.away))+'</span></button>';
     return ended?match:'<div class="watch-row">'+match+bellButton(game,names)+'</div>';
   }
   function block(title,games,kind) {
@@ -143,5 +142,10 @@ function drawSchedule(filterChanged=false) {
   fixtureMarkup=html;
   board.innerHTML=html;
   if ($('moreGames')) $('moreGames').onclick=()=>{fixtureLimit=shown+12;drawSchedule();};
-  board.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>showMatch([...live,...finished].find(g=>g.id===b.dataset.result),names));
+  const games=new Map([...live,...finished,...upcoming].map(g=>[g.id,g]));
+  board.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>{
+    const game=games.get(b.dataset.result);
+    if (b.classList.contains('scheduled')) showFixturePreview(game,names);
+    else showMatch(game,names);
+  });
 }
