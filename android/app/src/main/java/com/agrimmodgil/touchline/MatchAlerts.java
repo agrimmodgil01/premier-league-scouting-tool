@@ -37,7 +37,7 @@ import java.util.Set;
 public class MatchAlerts extends JobService {
     static final int REQUEST = 343;
     static final String CHANNEL = "match-events";
-    private enum MatchSound {
+    enum MatchSound {
         KICKOFF("FIRST_HALF_START", "Kickoff whistle", R.raw.whistle_kickoff),
         HALF_TIME("FIRST_HALF_END", "Half time whistle", R.raw.whistle_halftime),
         FULL_TIME("SECOND_HALF_END", "Full time whistle", R.raw.whistle_fulltime),
@@ -58,11 +58,19 @@ public class MatchAlerts extends JobService {
         return c.getSharedPreferences("match-alerts-2026", MODE_PRIVATE);
     }
 
-    static void handle(Activity activity, String json,androidx.webkit.JavaScriptReplyProxy reply) {
+    static void handle(ScoutingActivity activity, String json,androidx.webkit.JavaScriptReplyProxy reply) {
         try {
             JSONObject data = new JSONObject(json);
             SharedPreferences prefs = store(activity);
             String type=data.optString("type");
+            if ("preview-sound".equals(type)) {
+                activity.alertPreview.play(activity,data.getString("event"),data.getInt("request"),reply);
+                return;
+            }
+            if ("stop-sound".equals(type)) {
+                activity.alertPreview.stop();
+                return;
+            }
             if ("tracker".equals(type) || "tracker-status".equals(type)) {
                 if ("tracker".equals(type)) MatchTracker.configure(activity,data.getBoolean("enabled"));
                 reply.postMessage(MatchTracker.status(activity));

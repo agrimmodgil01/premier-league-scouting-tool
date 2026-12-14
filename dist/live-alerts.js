@@ -85,7 +85,8 @@ function teamAlertPanel() {
     '<small>'+(followedClubs.size?followedClubs.size+' followed':'Choose teams')+'</small></summary>'+
     '<p>Follow a club for every remaining league match this season. Use a match bell to mute just that game.'+
     (window.TouchlineAlerts?'':' Keep Touchline open to receive alerts.')+'</p>'+
-    (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':'')+'<div>'+
+    (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':'')+
+    soundTestPanel()+'<div>'+
     clubFeed.clubs.map(c=>'<button type="button" class="match-bell" data-follow="'+c.code+'" aria-pressed="'+
       followedClubs.has(c.code)+'">'+clubLabel(c.name)+bellIcon(followedClubs.has(c.code))+'</button>').join('')+'</div></details>';
 }
@@ -134,11 +135,64 @@ const alertSounds={
 };
 let activeSound=null;
 
+const testSounds=[
+  ['FIRST_HALF_START','Kickoff'],['FIRST_HALF_END','Half-time'],
+  ['SECOND_HALF_END','Full-time'],['GOAL','Goal cheer']
+];
+const soundTestHint='Tap a sound to play it. Tap again to stop.';
+let testingSound=null, soundRequest=0;
+
+function soundTestPanel() {
+  const options=window.TouchlineAlerts?[...testSounds,['DEFAULT','Other alerts']]:testSounds;
+  return '<section class="sound-tests" aria-label="Notification sounds"><strong>Test notification sounds</strong>'+
+    '<small id="soundTestStatus" role="status">'+soundTestHint+'</small><div>'+
+    options.map(([event,label])=>'<button type="button" data-test-sound="'+event+'" aria-pressed="false" '+
+      'aria-label="Test '+label+' sound"><span aria-hidden="true"></span>'+label+'</button>').join('')+
+    '</div></section>';
+}
+
+function stopSoundTest(status='done',notify=true) {
+  const test=testingSound;
+  if (!test) return;
+  testingSound=null;
+  clearTimeout(test.timeout);
+  if (test.audio) test.audio.pause();
+  else if (notify) nativeAlert({type:'stop-sound'});
+  test.button.setAttribute('aria-pressed','false');
+  const message=$('soundTestStatus');
+  if (message) message.textContent=({
+    silent:'This sound is off in Android notification settings.',
+    muted:'Your phone is on silent, vibrate or zero notification volume.',
+    error:'Unable to play this sound. Check your sound settings.'
+  })[status] || soundTestHint;
+}
+
+async function testAlertSound(button) {
+  const same=testingSound?.button===button;
+  stopSoundTest();
+  if (same) return;
+  const event=button.dataset.testSound;
+  const test=testingSound={button,request:++soundRequest};
+  button.setAttribute('aria-pressed','true');
+  $('soundTestStatus').textContent='Playing '+button.textContent+' · Tap again to stop.';
+  test.timeout=setTimeout(()=>{if (testingSound===test) stopSoundTest();},11000);
+  try {
+    if (nativeAlert({type:'preview-sound',event,request:test.request})) return;
+    const track=$('sound-'+alertSounds[event]);
+    test.audio=track.cloneNode(false);
+    test.audio.onended=()=>{if (testingSound===test) stopSoundTest();};
+    await test.audio.play();
+  } catch {
+    if (testingSound===test) stopSoundTest('error',false);
+  }
+}
+
 async function webMatchAlert(eventType,title,body,tag) {
   const name=alertSounds[eventType];
   const sound=name && $('sound-'+name);
   let silent=false;
   if (sound) {
+    stopSoundTest();
     // Avoid overlapping identical sounds while still displaying every fixture's alert.
     if (activeSound===sound && !sound.paused) silent=true;
     else {
@@ -372,7 +426,16 @@ function restoreWatches() {
 
 function bindLiveAlerts() {
   restoreWatches();
+  document.addEventListener('toggle',event=>{
+    if (testingSound && !event.target.open && event.target.contains(testingSound.button)) stopSoundTest();
+  },true);
+  document.addEventListener('visibilitychange',()=>{if (document.hidden) stopSoundTest();});
   document.addEventListener('click',event=>{
+    const sound=event.target.closest('[data-test-sound]');
+    if (sound) {
+      testAlertSound(sound);
+      return;
+    }
     const tracker=event.target.closest('[data-tracker]');
     if (tracker) {
       nativeAlert({type:'tracker',enabled:tracker.dataset.tracker==='on'});
@@ -396,6 +459,11 @@ function bindLiveAlerts() {
   });
   if (window.TouchlineAlerts) {
     window.TouchlineAlerts.onmessage=e=>{
+      const result=/^preview:(\d+):(done|silent|muted|error)$/.exec(e.data);
+      if (result) {
+        if (testingSound?.request===Number(result[1])) stopSoundTest(result[2],false);
+        return;
+      }
       if (!['off','ready','alarms','notifications'].includes(e.data)) return;
       trackerState=e.data;
       if ($('trackerControl')) $('trackerControl').innerHTML=trackerControl();

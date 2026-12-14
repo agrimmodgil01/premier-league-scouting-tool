@@ -180,6 +180,69 @@ test('team alerts cover home and away, persist mutes and preserve shared and ind
   assert.deepEqual(ids(),['2645339']);
 });
 
+function soundPreviewHarness(native) {
+  const messages=[],tracks=[],events={},status={};
+  const bridge={postMessage:data=>messages.push(JSON.parse(data))};
+  const app=vm.createContext({
+    window:{TouchlineAlerts:native?bridge:null,addEventListener(){}},
+    document:{addEventListener(name,fn){(events[name]??=[]).push(fn);}},
+    setTimeout:()=>1,clearTimeout(){},setInterval(){},
+    $:id=>id==='soundTestStatus'?status:{cloneNode(){
+      const audio={id,paused:true,pause(){this.paused=true;},async play(){this.paused=false;}};
+      tracks.push(audio);
+      return audio;
+    }}
+  });
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
+  app.bindLiveAlerts();
+  const button=event=>({dataset:{testSound:event},textContent:event,setAttribute(name,value){this[name]=value;}});
+  return {app,button,tracks,status,events,bridge,messages};
+}
+
+test('web previews play the four real tracks and stop on repeat, switch, collapse and completion',async()=>{
+  const {app,button,tracks,events}=soundPreviewHarness(false);
+  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,4);
+  const a=button('FIRST_HALF_START'),b=button('FIRST_HALF_END');
+  await app.testAlertSound(a);
+  assert.equal(a['aria-pressed'],'true');
+  await app.testAlertSound(b);
+  assert.equal(tracks[0].paused,true);
+  tracks[0].onended();
+  assert.equal(b['aria-pressed'],'true');
+  await app.testAlertSound(b);
+  assert.equal(tracks[1].paused,true);
+  const c=button('SECOND_HALF_END');
+  await app.testAlertSound(c);
+  events.toggle[0]({target:{open:false,contains:el=>el===c}});
+  assert.equal(tracks[2].paused,true);
+  const d=button('GOAL');
+  await app.testAlertSound(d);
+  tracks[3].onended();
+  assert.equal(d['aria-pressed'],'false');
+  assert.deepEqual(tracks.map(t=>t.id),['sound-whistle_kickoff','sound-whistle_halftime','sound-whistle_fulltime','sound-goal_cheer']);
+});
+
+test('Android tests send only preview commands, handle muted settings and ignore late replies',async()=>{
+  const {app,button,tracks,status,bridge,messages}=soundPreviewHarness(true);
+  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,5);
+  const a=button('GOAL'),b=button('DEFAULT');
+  await app.testAlertSound(a);
+  await app.testAlertSound(b);
+  assert.deepEqual(messages.map(m=>m.type),['tracker-status','preview-sound','stop-sound','preview-sound']);
+  assert.equal(messages[1].event,'GOAL');
+  assert.equal(messages[3].event,'DEFAULT');
+  bridge.onmessage({data:'preview:1:done'});
+  assert.equal(b['aria-pressed'],'true');
+  bridge.onmessage({data:'preview:2:muted'});
+  assert.match(status.textContent,/notification volume/);
+  assert.equal(b['aria-pressed'],'false');
+  await app.testAlertSound(a);
+  bridge.onmessage({data:'preview:3:silent'});
+  assert.match(status.textContent,/Android notification settings/);
+  assert.equal(tracks.length,0);
+  assert.equal(vm.runInContext('subscriptions.size+followedClubs.size',app),0);
+});
+
 test('goal alerts and match whistles play once without a second notification sound',async()=>{
   const played=[],notices=[],native=[],tracks=new Map();
   class Notification {

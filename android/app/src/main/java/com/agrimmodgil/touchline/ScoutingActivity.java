@@ -31,6 +31,7 @@ import java.util.List;
 public class ScoutingActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
     private WebView dashboard;
+    final AlertPreview alertPreview=new AlertPreview();
 
     // Fixed same-origin resource for the dashboard. Never proxy a caller-supplied URL.
     private static WebResourceResponse liveData(String path) {
@@ -144,6 +145,12 @@ public class ScoutingActivity extends Activity {
         if (id==null || !id.matches("[0-9]{7}")) return;
         intent.removeExtra("fixture");
         dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:'"+id+"'}))",null);
+    }
+
+    @Override
+    protected void onPause() {
+        alertPreview.stop();
+        super.onPause();
     }
 
     @Override

@@ -53,6 +53,7 @@ function updateFixtures(fixtures) {
 }
 
 function renderFixtures() {
+  stopSoundTest();
   if (!clubFeed) {
     content.innerHTML='<p class="empty">Loading Premier League fixtures…</p>';
     return;
