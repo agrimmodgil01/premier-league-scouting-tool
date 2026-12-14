@@ -12,7 +12,7 @@ from match_reports import read as read_match_page
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
 THEMES = {club["id"]: club for club in json.loads(THEME_SCRIPT.strip().removeprefix("const teamThemes = ").removesuffix(";"))}
-st.set_page_config(page_title="Touchline. · Premier League scouting", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
+st.set_page_config(page_title="Touchline. · Premier League Companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
