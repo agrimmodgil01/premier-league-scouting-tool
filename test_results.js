@@ -200,6 +200,27 @@ function desktopHarness() {
   return {app,top,notices,requests,messages,panel,blur:()=>{focused=false;}};
 }
 
+test('match bell confirms only the fixture and keeps background guidance in desktop settings',()=>{
+  for (const permission of ['granted','default','denied']) {
+    const {app,top}=desktopHarness();
+    const confirmations=[];
+    top.Notification.permission=permission;
+    app.clubFeed={fplTeams:{1:88,2:6},clubs:[{code:88,name:'Hull City'},{code:6,name:'Tottenham Hotspur'}]};
+    app.fixtureList=[{code:2645340,team_h:1,team_a:2}];
+    app.document.querySelectorAll=()=>[];
+    app.onFixturePage=()=>false;
+    app.openGame=null;
+    app.isFinal=()=>false;
+    app.pollLive=()=>{};
+    app.announce=(...args)=>confirmations.push(args);
+    app.toggleBell('2645340');
+    app.toggleBell('2645340');
+    assert.deepEqual(confirmations,[['Match alerts on','Hull City vs Tottenham Hotspur'],
+      ['Match alerts off','Hull City vs Tottenham Hotspur']]);
+    if (permission==='granted') assert.match(app.desktopControls(),/even when minimized/);
+  }
+});
+
 test('desktop permission uses the hosting tab and only background events or explicit tests post banners',async()=>{
   const {app,top,notices,requests,messages,panel,blur}=desktopHarness();
   await app.requestWebAlerts(true);

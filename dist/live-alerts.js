@@ -83,8 +83,7 @@ function trackerControl() {
 function teamAlertPanel() {
   return '<details class="panel team-alerts"><summary><span class="match-bell">'+bellIcon(followedClubs.size)+'</span>Team alerts'+
     '<small>'+(followedClubs.size?followedClubs.size+' followed':'Choose teams')+'</small></summary>'+
-    '<p>Follow a club for every remaining league match this season. Use a match bell to mute just that game.'+
-    (window.TouchlineAlerts?'':' Keep Touchline open to receive alerts.')+'</p>'+
+    '<p>Follow a club for every remaining league match this season. Use a match bell to mute just that game.</p>'+
     (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':
       '<section id="desktopControl">'+desktopControls()+'</section>')+
     soundTestPanel()+'<div>'+
@@ -203,7 +202,7 @@ function notificationHost() {
 function desktopControls() {
   const host=notificationHost(), permission=host?.Notification.permission;
   const enabled=permission==='granted' && !desktopOff;
-  let hint='Get alerts for followed matches while this tab is in the background or the window is minimized. Keep Touchline open.';
+  let hint='Get match alerts while you use another tab or minimize the browser.';
   let buttons='<button class="small-btn" type="button" data-desktop="enable">Enable</button>';
   if (!host) {
     hint='Open Touchline directly in a desktop browser that supports notifications.';
@@ -215,7 +214,7 @@ function desktopControls() {
     hint='Choose Allow in the browser permission prompt.';
     buttons='';
   } else if (enabled) {
-    hint='On for followed matches when Touchline is minimized or out of focus. Keep this tab open.';
+    hint='Alerts work in the background, even when minimized. Closing the tab stops them.';
     buttons='<button class="small-btn" type="button" data-desktop="test">Send test</button>'+
       '<button type="button" data-desktop="disable">Turn off</button>';
   }
@@ -348,9 +347,9 @@ function toggleBell(id) {
   } else {
     mutedGames.delete(id);
     subscriptions.set(id,watch);
-    const native=nativeAlert({type:'watch',id,...watch});
+    nativeAlert({type:'watch',id,...watch});
     requestWebAlerts();
-    announce('Match alerts on',title+(native?'':' · Keep Touchline open for alerts.'));
+    announce('Match alerts on',title);
     pollLive();
   }
   saveWatches();
