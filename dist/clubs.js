@@ -103,7 +103,8 @@ function matchBadges(p,onPitch=false) {
   const card=p.card?'<span class="player-card '+(p.card==='Yellow card'?'yellow':p.card==='Red card'?'red':'second')+
     '" role="img" title="'+escapeText(p.card)+'" aria-label="'+escapeText(p.card)+'"></span>':'';
   const rating=Number.isFinite(p.rating)?'<span class="match-rating '+(p.rating>=7?'high':p.rating<6?'low':'mid')+
-    '" aria-label="Rating '+p.rating.toFixed(1)+'">'+p.rating.toFixed(1)+'</span>':'';
+    '" aria-label="Rating '+p.rating.toFixed(1)+'">'+p.rating.toFixed(1)+'</span>':p.liveRating?
+    '<span class="match-rating waiting" aria-label="Awaiting FotMob rating">–</span>':'';
   return marks || card || rating?'<span class="player-badges">'+marks+card+rating+'</span>':'';
 }
 

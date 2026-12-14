@@ -153,6 +153,18 @@ def result_updates():
     results_listener(key="results_listener", data=data, default={"request": None}, on_request_change=lambda: None)
 
 
+def rating_from_stats(player):
+    for group in player.get("stats") or []:
+        if not isinstance(group, dict) or not isinstance(group.get("stats"), dict):
+            continue
+        for field in group["stats"].values():
+            if isinstance(field, dict) and field.get("key") == "rating_title":
+                stat = field.get("stat")
+                if isinstance(stat, dict):
+                    return stat.get("value")
+    return None
+
+
 @st.cache_data(ttl=22, max_entries=24, show_spinner=False)
 def match_payload(source):
     try:
@@ -162,7 +174,7 @@ def match_payload(source):
         data = props["content"]
         return {"general": props["general"], "header": props["header"], "content": {
             "lineup": data.get("lineup"), "stats": data.get("stats"),
-            "playerStats": {key: {"optaId": player.get("optaId")}
+            "playerStats": {key: {"optaId": player.get("optaId"), "rating": rating_from_stats(player)}
                             for key, player in (data.get("playerStats") or {}).items() if isinstance(player, dict)},
             "matchFacts": {"events": (data.get("matchFacts") or {}).get("events")}}}
     except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):

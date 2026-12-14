@@ -14,6 +14,70 @@ const alertNames={
   VAR_PENALTY_AWARDED:'Penalty awarded',VAR_PENALTY_OVERTURNED:'Penalty overturned',
   VAR_RED_CARD_OVERTURNED:'Red card overturned',MATCH_SUSPENDED:'Match suspended'
 };
+const settingsKey='touchline-notifications-v1';
+const alertOptions=[
+  ['Official lineups','LINEUPS'],['Kickoff reminder','REMINDER'],
+  ['Kickoff','FIRST_HALF_START'],['Half time','FIRST_HALF_END'],['Second half','SECOND_HALF_START'],['Full time','SECOND_HALF_END'],
+  ['Goals, including own goals','GOAL','OWN_GOAL','PENALTY_SCORED'],
+  ['Red cards and second yellows','RED_CARD','SECOND_YELLOW','SECOND_YELLOW_CARD'],
+  ['Penalties awarded','PENALTY_AWARDED','PENALTY_WON'],
+  ['Missed and saved penalties','PENALTY_MISSED','PENALTY_SAVED'],
+  ['VAR decisions and disallowed goals','GOAL_DISALLOWED','VAR_GOAL_DISALLOWED','VAR_GOAL_AWARDED',
+    'VAR_PENALTY_AWARDED','VAR_PENALTY_OVERTURNED','VAR_RED_CARD_OVERTURNED'],
+  ['Match suspensions','MATCH_SUSPENDED']
+];
+let disabledEvents=new Set(), reminderMinutes=15;
+function readAlertSettings(raw) {
+  const prefs=JSON.parse(raw||'{}');
+  reminderMinutes=Number.isInteger(prefs?.minutes) && prefs.minutes>=1 && prefs.minutes<=120?prefs.minutes:15;
+  disabledEvents=new Set(alertOptions.flatMap(([,key,...others])=>
+    Array.isArray(prefs?.disabled) && prefs.disabled.includes(key)?[key,...others]:[]));
+}
+function saveAlertSettings() {
+  const prefs={minutes:reminderMinutes,disabled:[...disabledEvents]};
+  const status=$('alertStatus');
+  try {
+    localStorage.setItem(settingsKey,JSON.stringify(prefs));
+    status.textContent='Saved on this device';
+  } catch { status.textContent='Storage unavailable · changes may reset on reload'; }
+  nativeAlert({type:'settings',...prefs});
+}
+function openAlertSettings() {
+  const titles={0:'Before kickoff',2:'Match clock',6:'Match events'};
+  const rows=alertOptions.map(([label,key],i)=>
+    (titles[i]?'<h3>'+titles[i]+'</h3>':'')+
+    '<label class="alert-choice">'+label+'<input type="checkbox" role="switch" data-alert="'+i+'"'+
+    (disabledEvents.has(key)?'':' checked')+'></label>'+
+    (key==='REMINDER'?'<label class="alert-lead">Minutes before kickoff (1–120) <input type="number" id="alertMinutes" inputmode="numeric" min="1" max="120" step="1" value="'+reminderMinutes+'"'+
+      (disabledEvents.has(key)?' disabled':'')+'></label>':'')).join('');
+  openDialog('Notification settings','<section class="alert-options"><p>For all teams and matches you follow on this device.</p>'+
+    rows+'<p id="alertStatus" role="status">Changes save automatically</p></section>');
+  $('dialog').scrollTop=0;
+  const minutes=$('alertMinutes');
+  $('dialogBody').querySelectorAll('[data-alert]').forEach(input=>input.onchange=()=>{
+    const [,key,...others]=alertOptions[input.dataset.alert];
+    for (const event of [key,...others]) {
+      if (input.checked) disabledEvents.delete(event);
+      else disabledEvents.add(event);
+    }
+    minutes.disabled=disabledEvents.has('REMINDER');
+    saveAlertSettings();
+  });
+  minutes.oninput=()=>minutes.setCustomValidity('');
+  minutes.onchange=()=>{
+    if (!minutes.value || !minutes.validity.valid) {
+      minutes.setCustomValidity('Choose 1 to 120 whole minutes.');
+      minutes.reportValidity();
+      minutes.value=reminderMinutes;
+      minutes.setCustomValidity('');
+      $('alertStatus').textContent='Choose 1 to 120 whole minutes. Kept '+reminderMinutes+'.';
+      return;
+    }
+    reminderMinutes=minutes.valueAsNumber;
+    saveAlertSettings();
+  };
+}
+
 const statNames={possessionPercentage:'Possession (%)',expectedGoals:'Expected goals',
   totalScoringAtt:'Shots',ontargetScoringAtt:'Shots on target',wonCorners:'Corners',
   fouls:'Fouls committed',totalOffside:'Offsides',saves:'Saves',totalYelCard:'Yellow cards',totalRedCard:'Red cards'};
@@ -70,7 +134,7 @@ function bellIcon(on) {
 let trackerState='off';
 function trackerControl() {
   const state=trackerState;
-  const info={off:'Check for official lineups from two hours before kickoff, even after you swipe Touchline away. Live tracking uses extra battery and data and shows a quiet notification.',
+  const info={off:'Get your selected alerts even after you swipe Touchline away. Live tracking uses extra battery and data and shows a quiet notification.',
     notifications:'Allow Touchline notifications in Android settings to get match alerts.',
     alarms:'Allow Alarms & reminders for Touchline so tracking can start before kickoff.',
     ready:'Enabled for your match and team bells. Tracking stops at full time. Android may delay updates while asleep.'};
@@ -83,7 +147,7 @@ function trackerControl() {
 function teamAlertPanel() {
   return '<details class="panel team-alerts"><summary><span class="match-bell">'+bellIcon(followedClubs.size)+'</span>Team alerts'+
     '<small>'+(followedClubs.size?followedClubs.size+' followed':'Choose teams')+'</small></summary>'+
-    '<p>Get official lineups, a reminder 15 minutes before kickoff and live match alerts. Use a match bell to mute just that game.</p>'+
+    '<p>Follow a team for alerts about all its matches. Use a match bell to mute just that game.</p>'+
     (window.TouchlineAlerts?'<section id="trackerControl">'+trackerControl()+'</section>':
       '<section id="desktopControl">'+desktopControls()+'</section>')+
     soundTestPanel()+'<div>'+
@@ -388,13 +452,14 @@ function handleIncidents(id,feed) {
         if (count>prior && !watch.seen.includes(key) && !feed.timeline.some(e=>String(e.teamId)===team &&
             alertNames[e.eventType]===label && Math.abs(Date.now()-Date.parse(e.isoTimestampUtc))<120000)) {
           watch.seen.push(key);
-          incidents.push({label,key,e:{teamId:team}});
+          incidents.push({label,key,e:{teamId:team,eventType:Object.keys(alertNames).find(k=>alertNames[k]===label)}});
         }
       }
     }
     watch.penalties=feed.penalties;
   }
   for (const {label,key,e} of incidents) {
+    if (disabledEvents.has(e.eventType)) continue;
     const player=players.find(p=>p.kit===String(e.playerId))?.name;
     const team=clubFeed.clubs.find(c=>c.code===Number(e.teamId))?.name;
     const title=[label,player || team].filter(Boolean).join(' · ');
@@ -423,40 +488,49 @@ async function checkPulse(f,details) {
   }
   try {
     const [summary,events,rows]=await Promise.all([read(2),read(1,'/timeline'),details && read(3,'/stats')]);
-    const home=clubFeed.fplTeams[f.team_h],away=clubFeed.fplTeams[f.team_a];
-    if (!summary || String(summary.matchId)!==id || summary.seasonId!=='2026' || summary.competitionId!=='8' ||
-        Number(summary.homeTeam?.id)!==home || Number(summary.awayTeam?.id)!==away) {
-      feed.retry=Math.max(feed.retry||0,Date.now()+10000);
-      scoreFeeds.set(id,feed);
-      return;
-    }
-    if (!['FirstHalf','HalfTime','SecondHalf','FullTime','Live'].includes(summary.period)) return;
-    const scores=[summary.homeTeam.score,summary.awayTeam.score];
-    if (!scores.every(n=>Number.isInteger(n) && n>=0 && n<100)) return;
-    const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join();
-    const stats=statsForGame(rows,home,away);
-    if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltyWon)))
-      feed.penalties=Object.fromEntries(rows.map(({teamId,stats:s})=>[teamId,{
-        'Penalty awarded':s.penaltyWon,'Penalty saved':s.penaltySave,
-        'Penalty missed':(s.attPenMiss||0)+(s.attPenPost||0)
-      }]));
-    const statsChanged=stats && JSON.stringify(feed.stats)!==JSON.stringify(stats);
-    if (stats) feed.stats=stats;
-    const eventsChanged=Array.isArray(events) && JSON.stringify(feed.timeline)!==JSON.stringify(events);
-    if (eventsChanged) feed.timeline=events;
-    Object.assign(feed,{period:summary.period,minute:Number(summary.clock)||0,scores,checked:Date.now()});
-    scoreFeeds.set(id,feed);
-    handleIncidents(id,feed);
-    if (changed && fixtureList) {
-      fixtureList=applyLatestScores(fixtureList);
-      syncOpenMatch(fixtureList);
-      if (onFixturePage()) drawSchedule();
-      const count=fixtureList.filter(m=>m.started && !isFinal(m)).length;
-      $('liveCount').hidden=!count;
-      $('liveCount').textContent=count?count+' live':'';
-    }
-    if ((statsChanged || eventsChanged) && openGame?.game.id===id) paintMatch();
+    acceptPulse(f,summary,events,rows,feed);
   } finally { pulsePending.delete(id); }
+}
+
+function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{}) {
+  const id=String(f.code);
+  const home=clubFeed.fplTeams[f.team_h],away=clubFeed.fplTeams[f.team_a];
+  if (!summary || String(summary.matchId)!==id || summary.seasonId!=='2026' || summary.competitionId!=='8' ||
+      Number(summary.homeTeam?.id)!==home || Number(summary.awayTeam?.id)!==away) {
+    feed.retry=Math.max(feed.retry||0,Date.now()+10000);
+    scoreFeeds.set(id,feed);
+    return;
+  }
+  if (!['FirstHalf','HalfTime','SecondHalf','FullTime','Live'].includes(summary.period)) return;
+  const scores=[summary.homeTeam.score,summary.awayTeam.score];
+  if (!scores.every(n=>Number.isInteger(n) && n>=0 && n<100)) return;
+  const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join();
+  const stats=statsForGame(rows,home,away);
+  if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltyWon)))
+    feed.penalties=Object.fromEntries(rows.map(({teamId,stats:s})=>[teamId,{
+      'Penalty awarded':s.penaltyWon,'Penalty saved':s.penaltySave,
+      'Penalty missed':(s.attPenMiss||0)+(s.attPenPost||0)
+    }]));
+  const statsChanged=stats && JSON.stringify(feed.stats)!==JSON.stringify(stats);
+  if (stats) feed.stats=stats;
+  const eventsChanged=Array.isArray(events) && JSON.stringify(feed.timeline)!==JSON.stringify(events);
+  if (eventsChanged) feed.timeline=events;
+  Object.assign(feed,{period:summary.period,minute:Number(summary.clock)||0,scores,checked:Date.now()});
+  scoreFeeds.set(id,feed);
+  handleIncidents(id,feed);
+  const stale=Date.now()>=fixtureValidUntil;
+  fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
+  if (changed || stale) {
+    // The first pulse can beat the full season request on a cold start.
+    const current=scoredSchedule();
+    if (fixtureList) fixtureList=current;
+    syncOpenMatch(current);
+    if (onFixturePage()) drawSchedule();
+    const count=current.filter(m=>m.started && !isFinal(m)).length;
+    $('liveCount').hidden=!count;
+    $('liveCount').textContent=count?count+' live':'';
+  }
+  if ((statsChanged || eventsChanged) && openGame?.game.id===id) paintMatch();
 }
 
 // Share the watch and deduplication key between a match bell and either club bell.
@@ -469,7 +543,8 @@ function lineupReady(game,official) {
   watch.seen.push('lineups');
   lineupChecks.delete(id);
   saveWatches();
-  publishedSheets.set(sheetKey(game),official);
+  saveOfficialSheets(game,official);
+  if (disabledEvents.has('LINEUPS')) return;
   const title='Official lineups are in',body=watch.title;
   if (nativeAlert({type:'event',key:'lineups',id,title,body,incident:{eventType:'LINEUPS'}})) return;
   const target={id,lineup:true};
@@ -499,7 +574,7 @@ function pollLineupAlerts(fixtures,now) {
       continue;
     }
     const game={id,time,home:clubFeed.fplTeams[f.team_h],away:clubFeed.fplTeams[f.team_a]};
-    const cached=publishedSheets.get(sheetKey(game));
+    const cached=readOfficialSheets(game);
     if (cached?.home && cached?.away) {lineupReady(game,cached);continue;}
     if (!document.hidden && openPreview?.game.id===id) continue;
     const check=lineupChecks.get(id);
@@ -523,7 +598,8 @@ function pollLineupAlerts(fixtures,now) {
 }
 
 function kickoffReminder(id,watch,kickoff,now) {
-  const due=kickoff-15*60000;
+  if (disabledEvents.has('REMINDER') || now>=kickoff) return;
+  const due=kickoff-reminderMinutes*60000;
   if (!Number.isFinite(due) || now<due || now>=due+120000 || watch.since>due || mutedGames.has(id)) return;
   const key='reminder:'+kickoff;
   if (watch.seen.includes(key)) return;
@@ -531,7 +607,8 @@ function kickoffReminder(id,watch,kickoff,now) {
   saveWatches();
   if (nativeAlert({type:'reminder',id,kickoff})) return;
   const target={id,preview:true};
-  const title='Kickoff in '+Math.ceil((kickoff-now)/60000)+' minutes';
+  const left=Math.ceil((kickoff-now)/60000);
+  const title='Kickoff in '+left+(left===1?' minute':' minutes');
   const body=watch.title+' · '+fixtureTime.format(new Date(kickoff));
   announce(title,body,()=>openAlertFixture(target));
   desktopAlert(title,body,'reminder-'+id,target);
@@ -599,7 +676,7 @@ function pollLive() {
     }
     if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) checkPulse(f,selected || watched);
   }
-  if (!offline && subscriptions.size) pollLineupAlerts(fixtureList || clubFeed.upcoming || [],now);
+  if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS')) pollLineupAlerts(fixtureList || clubFeed.upcoming || [],now);
   if (document.hidden) return;
   document.querySelectorAll('[data-clock]').forEach(el=>{
     const id=el.dataset.clock,feed=scoreFeeds.get(id);
@@ -619,9 +696,20 @@ function restoreWatches() {
 
 function bindLiveAlerts() {
   restoreWatches();
+  try {
+    const raw=localStorage.getItem(settingsKey);
+    if (raw) {
+      readAlertSettings(raw);
+      nativeAlert({type:'settings',minutes:reminderMinutes,disabled:[...disabledEvents]});
+    }
+  } catch { /* Keep defaults when storage is unavailable. */ }
   if (!window.TouchlineAlerts) {
     try { desktopOff=localStorage.getItem(desktopKey)==='off'; } catch { /* Session only. */ }
     window.addEventListener('storage',event=>{
+      if (event.key===settingsKey) {
+        try { readAlertSettings(event.newValue); } catch { return; }
+        if ($('alertMinutes')) openAlertSettings();
+      }
       if (event.key===desktopKey) {
         desktopOff=event.newValue==='off';
         refreshDesktop();
@@ -673,6 +761,10 @@ function bindLiveAlerts() {
   });
   if (window.TouchlineAlerts) {
     window.TouchlineAlerts.onmessage=e=>{
+      if (typeof e.data==='string' && e.data.startsWith('sheet:')) {
+        acceptTrackerSheet(e.data.slice(6));
+        return;
+      }
       const result=/^preview:(\d+):(done|silent|muted|error)$/.exec(e.data);
       if (result) {
         if (testingSound?.request===Number(result[1])) stopSoundTest(result[2],false);

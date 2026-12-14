@@ -228,6 +228,103 @@ test('official lineup alerts require both teams, honor mutes and send once per f
   assert.equal(run('publishedSheets.size'),1);
 });
 
+function notificationApp(values={}) {
+  const app=vm.createContext({window:{},...values});
+  for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview'])
+    vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  return app;
+}
+
+test('alert settings cover every incident and silence grouped events without replay',()=>{
+  const watch={since:0,seen:[],title:'Home vs Away'},alerts=[];
+  const app=notificationApp({players:[],clubFeed:{clubs:[]},watch});
+  vm.runInContext("subscriptions.set('2645340',watch)",app);
+  assert.equal(vm.runInContext('Object.keys(alertNames).every(type=>alertOptions.some(row=>row.includes(type)))',app),true);
+  app.announce=title=>alerts.push(title);
+  app.webMatchAlert=()=>{};
+  app.readAlertSettings(JSON.stringify({disabled:['GOAL','RED_CARD','PENALTY_AWARDED']}));
+  const timeline=['GOAL','OWN_GOAL','PENALTY_SCORED','SECOND_YELLOW_CARD','FIRST_HALF_END'].map(eventType=>
+    ({eventType,isoTimestampUtc:new Date().toISOString()}));
+  const data={timeline,penalties:{54:{'Penalty awarded':1}}};
+  watch.penalties={54:{'Penalty awarded':0}};
+  app.handleIncidents('2645340',data);
+  app.readAlertSettings('{}');
+  app.handleIncidents('2645340',data);
+  assert.deepEqual(alerts,['Half time']);
+});
+
+test('custom reminder respects switch, bounds, exact due time and kickoff cutoff',()=>{
+  const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
+  const watch={title:'Home vs Away',since:now-3600000,seen:[]};
+  app.announce=title=>alerts.push(title);
+  app.desktopAlert=()=>{};
+  app.readAlertSettings('{"disabled":["REMINDER"],"minutes":27}');
+  app.kickoffReminder(id,watch,now+27*60000,now);
+  assert.equal(alerts.length,0);
+  app.readAlertSettings('{"minutes":27}');
+  app.kickoffReminder(id,watch,now+27*60000,now-1);
+  assert.equal(alerts.length,0);
+  app.kickoffReminder(id,watch,now+27*60000,now);
+  app.readAlertSettings('{"minutes":1}');
+  app.kickoffReminder(id,watch,now,now);
+  app.kickoffReminder(id,watch,now+60000,now);
+  assert.deepEqual(alerts,['Kickoff in 27 minutes','Kickoff in 1 minute']);
+  for (const minutes of [0,1.5,121,'30']) {
+    app.readAlertSettings(JSON.stringify({minutes}));
+    assert.equal(vm.runInContext('reminderMinutes',app),15);
+  }
+});
+
+test('a first league pulse paints live fixtures before the full schedule arrives',()=>{
+  const kickoff_time=new Date(Date.now()-400000).toISOString();
+  const f={code:2645340,team_h:1,team_a:2,kickoff_time};
+  const clubFeed={upcoming:[f],fplTeams:{1:54,2:94}},badge={};
+  const app=notificationApp({clubFeed,$:()=>badge});
+  let board;
+  app.onFixturePage=()=>true;
+  app.drawSchedule=()=>{board=app.splitFixtures(app.scoredSchedule(),clubFeed.fplTeams,Date.now());};
+  app.acceptPulse(f,{matchId:'2645340',seasonId:'2026',competitionId:'8',period:'FirstHalf',
+    homeTeam:{id:54,score:1},awayTeam:{id:94,score:0}},[{eventType:'FIRST_HALF_START',isoTimestampUtc:kickoff_time}]);
+  assert.equal(board.upcoming.length,0);
+  assert.equal(board.live[0].scores.join(), '1,0');
+  assert.match(app.liveLabel(board.live[0],Date.parse(kickoff_time)+400000),/6:40/);
+  assert.equal(badge.textContent,'1 live');
+  assert.equal(f.started,undefined);
+});
+
+test('Android restores verified background lineups across restarts and rejects stale fixtures and broken sheets',()=>{
+  const storage=new Map(),options={android:true,localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}};
+  const app=notificationApp(options), game={id:'2645340',time:Date.now()+900000,home:54,away:94};
+  const side=teamId=>({teamId,formation:{formation:'4-3-3',lineup:[[1],[2,3,4,5],[6,7,8],[9,10,11]]},
+    players:Array.from({length:12},(_,i)=>({id:i+1,knownName:'Player '+i}))});
+  app.acceptTrackerSheet(JSON.stringify({id:game.id,kickoff:game.time,home_team:side(54),away_team:side(94),saved:Date.now()}));
+  const cold=notificationApp(options);
+  const saved=cold.readOfficialSheets(game);
+  assert.equal(saved.home.rows.flat().length,11);
+  assert.equal(saved.away.bench.length,1);
+  assert.equal(cold.readOfficialSheets({...game,time:game.time+1}),undefined);
+  cold.saveOfficialSheets(game,{home:{...saved.home,rows:[[]]}});
+  assert.equal(cold.readOfficialSheets(game).home.rows.flat().length,11);
+  assert.ok(!cold.validOfficial({...saved.home,bench:[saved.home.rows[0][0]]}));
+});
+
+test('live rating fallback and substitution markers use player IDs and leave cached shirts intact',()=>{
+  const app=notificationApp();
+  const p={opta:'12',name:'Starter'},q={opta:'35',name:'Sub'};
+  const official={rows:[[p]],bench:[q]};
+  const rating=app.playerRating({}, {stats:[{stats:{rating:{key:'rating_title',stat:{value:7.6}}}}]});
+  const sheet=app.ratedLineup(official,null,new Map([['35',{rating,fotmob:'19'}],['12',{fotmob:'21'}]]));
+  const view=app.matchSheet(sheet,true,[{kind:'Substitution',on:19,off:21,time:'76',detail:'Sub on · Starter off'}],
+    [{eventType:'YELLOW_CARD',playerId:35}]);
+  assert.equal(view.bench[0].rating,7.6);
+  assert.equal(view.bench[0].subOn,'76');
+  assert.equal(view.bench[0].card,'Yellow card');
+  assert.equal(view.rows[0][0].subOff,'76');
+  assert.equal(view.rows[0][0].rating,null);
+  assert.equal(p.subOff,undefined);
+  assert.equal(q.rating,undefined);
+});
+
 test('15-minute reminders respect kickoff changes, mutes, late follows and duplicate checks',()=>{
   const id='2645340',now=Date.parse('2026-12-24T23:50:00Z'),kickoff=now+900000;
   const watch={title:'Home vs Away',since:now-10000,seen:['lineups']};

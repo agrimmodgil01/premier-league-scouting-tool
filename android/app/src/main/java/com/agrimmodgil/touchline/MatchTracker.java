@@ -88,7 +88,8 @@ public final class MatchTracker extends Service {
                     long check=MatchAlerts.nextCheck(c,item.getKey(),kickoff);
                     if (check>now) next=Math.min(next,check);
                     else active.put(item.getKey(),watch);
-                    long reminder=kickoff-MatchAlerts.REMINDER_LEAD;
+                    if (MatchAlerts.muted(c,"REMINDER")) continue;
+                    long reminder=kickoff-MatchAlerts.reminderLead(c);
                     if (reminder>now) next=Math.min(next,reminder);
                     else if (kickoff>now) next=Math.min(next,kickoff);
                 } catch (JSONException ignored) { /* Discard malformed saved fixtures. */ }

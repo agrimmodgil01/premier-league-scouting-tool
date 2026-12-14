@@ -66,8 +66,12 @@ function renderFixtures() {
     '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(zone)+' · <span id="fixtureChecked"></span></small></div>'+
     '<label>Club<select id="fixtureClub">'+options([[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</select></label>'+
     '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:38},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
-    teamAlertPanel()+'<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
+    '<div class="alert-tools">'+teamAlertPanel()+'<button id="notificationSettings" class="panel">'+
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'+
+    '<path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>Notification settings</button></div>'+
+    '<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
     '<div id="fixtureBoard"></div>';
+  $('notificationSettings').onclick=openAlertSettings;
   function selectList(history) {
     if (history===fixtureHistory) return;
     fixtureHistory=history;
@@ -85,14 +89,19 @@ function renderFixtures() {
   };
   fixtureMarkup=null;
   drawSchedule();
+  pollLive();
   if (Date.now()-fixtureChecked>30000) checkResults(true);
+}
+
+function scoredSchedule() {
+  return applyLatestScores(fixtureList || [...(clubFeed.upcoming || []),...(clubFeed.completed || [])]);
 }
 
 function drawSchedule(filterChanged=false) {
   if (!$('fixtureBoard') || !clubFeed) return;
   const now=Date.now(), fresh=now<fixtureValidUntil && navigator.onLine!==false;
   const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
-  const {live,upcoming,finished}=splitFixtures(fixtureList || [...(clubFeed.upcoming || []),...(clubFeed.completed || [])],clubFeed.fplTeams,now,fixtureClub,fixtureRound);
+  const {live,upcoming,finished}=splitFixtures(scoredSchedule(),clubFeed.fplTeams,now,fixtureClub,fixtureRound);
   if (filterChanged && fixtureRound && (!upcoming.length || !finished.length)) fixtureHistory=!!finished.length;
   for (const [id,label,count,active] of [['upcomingList','Upcoming',upcoming.length,!fixtureHistory],['resultsList','Results',finished.length,fixtureHistory]]) {
     $(id).textContent=label+' · '+count;
@@ -109,7 +118,8 @@ function drawSchedule(filterChanged=false) {
     const scheduled=kind==='scheduled', ended=kind==='finished';
     const time=Number.isFinite(game.time)?fixtureTime.format(game.time):'TBC';
     const centre=scheduled?time:game.scores?game.scores.join(' – '):'—';
-    const label=scheduled?(game.time<now?'Awaiting start':game.provisional?'Provisional':''):
+    const checking=game.time<now && now-game.time<3*3600000 && !fixtureChecked && fixtureWaiting && navigator.onLine!==false;
+    const label=scheduled?(checking?'Checking live status…':game.time<now?'Awaiting start':game.provisional?'Provisional':''):
       ended?'FT':!fresh?'Last score':liveLabel(game);
     const match='<button class="fixture-row '+kind+'" data-result="'+game.id+'">'+
       '<span class="fixture-home">'+clubLabel(names.get(game.home))+'</span>'+

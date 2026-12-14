@@ -1,6 +1,31 @@
 // Only the open match is polled. Ignore responses for a closed or replaced dialog.
 let openGame = null, matchRequest = 0, matchTimer;
 
+const recentReports=new Map();
+
+function playerRating(player,stats) {
+  const valid=value=>Number.isFinite(value) && value>0 && value<=10;
+  if (valid(player?.performance?.rating)) return player.performance.rating;
+  if (valid(stats?.rating)) return stats.rating;
+  for (const group of Array.isArray(stats?.stats)?stats.stats:[]) {
+    for (const field of Object.values(group?.stats || {})) {
+      if (field?.key==='rating_title' && valid(field.stat?.value)) return field.stat.value;
+    }
+  }
+  return null;
+}
+
+function ratedLineup(official,reported,byOpta) {
+  if (!official) return reported;
+  const players=[...(reported?.rows.flat() || []),...(reported?.bench || [])];
+  const enrich=p=>{
+    const match=players.find(q=>q.opta && q.opta===p.opta) || byOpta?.get(p.opta) ||
+      players.find(q=>!q.opta && q.number!=null && String(q.number)===String(p.number));
+    return {...p,fotmob:match?.fotmob,rating:match?.rating ?? null,subOn:match?.subOn,subOff:match?.subOff};
+  };
+  return {...official,rows:official.rows.map(row=>row.map(enrich)),bench:official.bench.map(enrich)};
+}
+
 function reportFromPage(page, source, game) {
   const {general,header,content} = page || {};
   const status = header?.status;
@@ -44,14 +69,19 @@ function reportFromPage(page, source, game) {
     const shape=[1,...String(side.formation).split('-').map(Number)];
     if (shape.some(n=>!Number.isInteger(n)||n<1) || shape.reduce((a,b)=>a+b,0)!==11) return null;
     function player(p) {
-      const rating=p.performance?.rating;
+      const rating=playerRating(p,content.playerStats?.[p.id]);
       return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),opta:String(content.playerStats?.[p.id]?.optaId || ''),captain:p.isCaptain===true,
         rating:Number.isFinite(rating) && rating>0 && rating<=10?rating:null,...changes.get(String(p.id))};
     }
     const starters=side.starters.map(player);
     return {formation:side.formation,rows:shape.map(size=>starters.splice(0,size).reverse()),bench:(side.subs || []).map(player)};
   }
-  return {source,scores,events,stats,home:sheet(lineup?.homeTeam),away:sheet(lineup?.awayTeam)};
+  const byOpta=new Map();
+  for (const [fotmob,player] of Object.entries(content?.playerStats || {})) {
+    if (player?.optaId) byOpta.set(String(player.optaId),{fotmob,rating:playerRating(null,player),...changes.get(fotmob)});
+  }
+  const clock=String(status.liveTime?.long || '').match(/^\d{1,3}:\d{2}$/)?.[0];
+  return {source,scores,events,stats,byOpta,clock,home:sheet(lineup?.homeTeam),away:sheet(lineup?.awayTeam)};
 }
 
 function leagueSheet(side,code) {
@@ -199,13 +229,22 @@ function receiveMatch(data) {
   const game=current.game;
   let report=null;
   try {
+    if (data.lineups) {
+      const home=leagueSheet(data.lineups.home_team,game.home);
+      const away=leagueSheet(data.lineups.away_team,game.away);
+      if (validOfficial(home)) current.home=home;
+      if (validOfficial(away)) current.away=away;
+      saveOfficialSheets(game,{home,away});
+    }
+  } catch { /* Malformed team sheets must not prevent live rating updates. */ }
+  try {
     report=reportFromPage(data.report,clubFeed.matchSources?.[game.id],game);
-    current.home=leagueSheet(data.lineups?.home_team,game.home) || current.home;
-    current.away=leagueSheet(data.lineups?.away_team,game.away) || current.away;
   } catch { /* Keep the previous verified sections if a source changes its format. */ }
+  if (data.sheetOnly) { paintMatch(); return; }
   if (report) {
     current.report=report;
     current.checked=Date.now();
+    if (game.live) recentReports.set(sheetKey(game),{report,checked:current.checked});
   }
   current.pending=false;
   current.delayed=!report;
@@ -233,8 +272,15 @@ async function pollMatch() {
     const match=(await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
     return match?JSON.parse(match[1]).props.pageProps:null;
   };
-  const [report,lineups]=await Promise.all([read('match/'+source,true).catch(()=>null),read('lineups/'+id).catch(()=>null)]);
-  receiveMatch({id,request,report,lineups});
+  // Don't block a live rating refresh on a second request for the same starting XI.
+  const cached=readOfficialSheets(game);
+  if (!cached?.home || !cached?.away || Date.now()-cached.saved>300000) {
+    read('lineups/'+id).then(lineups=>{
+      if (lineups) receiveMatch({id,request,lineups,sheetOnly:true});
+    }).catch(()=>{});
+  }
+  const report=await read('match/'+source,true).catch(()=>null);
+  receiveMatch({id,request,report});
 }
 
 function bindMatchUpdates() {
@@ -259,8 +305,9 @@ function bindMatchUpdates() {
 function showMatch(game,names) {
   stopPreview();
   const stored=clubFeed.matchReports?.[game.id];
-  const report=!game.live && stored?.scores?.join()===game.scores?.join()?stored:null;
-  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),...publishedSheets.get(sheetKey(game))};
+  const recent=game.live && recentReports.get(sheetKey(game));
+  const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
+  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),checked:recent?.checked,...readOfficialSheets(game)};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
     '<div class="match-switch" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button></div>'+
@@ -276,7 +323,7 @@ function showMatch(game,names) {
   });
   $('dialog').scrollTop=0;
   paintMatch();
-  if (!report) pollMatch();
+  if (game.live || !report) pollMatch();
 }
 
 function paintMatch() {
@@ -295,8 +342,13 @@ function paintMatch() {
   const timeline=scoreFeeds.get(g.id)?.timeline || [];
   const sheets=['home','away'].map((side,i)=>{
     const code=i?g.away:g.home;
-    const sheet=report?.[side] || openGame[side] || clubFeed.clubs.find(c=>c.code===code)?.matches.find(m=>m.id===g.id);
-    return matchSheet(sheet,!i,report?.events || [],timeline);
+    const sheet=(g.live?ratedLineup(openGame[side],report?.[side],report?.byOpta):report?.[side] || openGame[side]) ||
+      clubFeed.clubs.find(c=>c.code===code)?.matches.find(m=>m.id===g.id);
+    const result=matchSheet(sheet,!i,report?.events || [],timeline);
+    if (result && g.live) {
+      for (const p of [...result.rows.flat(),...result.bench.filter(p=>p.subOn)]) p.liveRating=true;
+    }
+    return result;
   });
   const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
   const scorers=scoringSummary(g,report,timeline,roster,sheets);
@@ -345,7 +397,8 @@ function paintMatch() {
   const source=clubFeed.matchSources?.[g.id] || report?.source;
   $('matchCredit').innerHTML='<p class="source-line">'+note+(source?' · <a href="https://www.fotmob.com/match/'+
     encodeURIComponent(source)+'" target="_blank" rel="noopener">FotMob</a>':'')+
-    (g.live?' · Ratings appear as published.':'')+(delayed?' <button id="retryReport">Retry</button>':'')+'</p>';
+    (g.live && report?.clock?' · Ratings at '+report.clock:'')+
+    (g.live && tab==='lineups' && html.includes('match-rating waiting')?' · Dash = no rating yet':'')+(delayed?' <button id="retryReport">Retry</button>':'')+'</p>';
   if ($('retryReport')) $('retryReport').onclick=()=>{openGame.pending=true;paintMatch();pollMatch();};
   $('dialog').scrollTop=scroll;
 }

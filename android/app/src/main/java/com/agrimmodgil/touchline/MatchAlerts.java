@@ -53,7 +53,13 @@ public class MatchAlerts extends JobService {
     }
     static final long HOUR = 3600000L;
     static final long LINEUP_WINDOW = 2*HOUR;
-    static final long REMINDER_LEAD = 15*60000L;
+    static long reminderLead(Context c) {
+        return store(c).getInt("leadMinutes",15)*60000L;
+    }
+
+    static boolean muted(Context c,String event) {
+        return store(c).getStringSet("disabledEvents",java.util.Collections.emptySet()).contains(event);
+    }
     private volatile Thread worker;
 
     static SharedPreferences store(Context c) {
@@ -65,6 +71,19 @@ public class MatchAlerts extends JobService {
             JSONObject data = new JSONObject(json);
             SharedPreferences prefs = store(activity);
             String type=data.optString("type");
+            if ("settings".equals(type)) {
+                int minutes=data.getInt("minutes");
+                JSONArray disabled=data.getJSONArray("disabled");
+                if (minutes<1 || minutes>120 || disabled.length()>40) return;
+                Set<String> events=new HashSet<>();
+                for (int i=0;i<disabled.length();i++) events.add(disabled.getString(i));
+                if (minutes!=prefs.getInt("leadMinutes",15) ||
+                        !events.equals(prefs.getStringSet("disabledEvents",java.util.Collections.emptySet()))) {
+                    prefs.edit().putInt("leadMinutes",minutes).putStringSet("disabledEvents",events).apply();
+                    schedule(activity);
+                }
+                return;
+            }
             if ("preview-sound".equals(type)) {
                 activity.alertPreview.play(activity,data.getString("event"),data.getInt("request"),reply);
                 return;
@@ -76,6 +95,14 @@ public class MatchAlerts extends JobService {
             if ("tracker".equals(type) || "tracker-status".equals(type)) {
                 if ("tracker".equals(type)) MatchTracker.configure(activity,data.getBoolean("enabled"));
                 reply.postMessage(MatchTracker.status(activity));
+                // Transfer verified team sheets received while the WebView was closed.
+                long now=System.currentTimeMillis();
+                for (String key:prefs.getAll().keySet()) {
+                    if (!key.matches("sheet[0-9]{7}")) continue;
+                    JSONObject sheet=new JSONObject(prefs.getString(key,"{}"));
+                    if (sheet.optLong("kickoff")+4*HOUR<now) prefs.edit().remove(key).apply();
+                    else reply.postMessage("sheet:"+sheet);
+                }
                 return;
             }
             if ("batch".equals(data.optString("type"))) {
@@ -116,7 +143,7 @@ public class MatchAlerts extends JobService {
                     JSONObject incident=data.optJSONObject("incident");
                     String key=data.getString("key");
                     if (MatchBoard.isGoal(incident)) {
-                        if (claim(activity,id,key)) MatchBoard.goal(activity.getApplicationContext(),id,key,incident,null,
+                        if (claim(activity,id,key) && !muted(activity,incident.optString("eventType"))) MatchBoard.goal(activity.getApplicationContext(),id,key,incident,null,
                             data.getString("title"),data.getString("body"));
                     } else send(activity,id,key,data.getString("title"),data.getString("body"),
                             incident==null ? "" : incident.optString("eventType"));
@@ -199,10 +226,10 @@ public class MatchAlerts extends JobService {
 
     private static void send(Context c,String id,String key,String title,String body,String event) {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
-        if (!manager.areNotificationsEnabled() || !claim(c,id,key)) return;
+        if (!manager.areNotificationsEnabled() || !claim(c,id,key) || muted(c,event)) return;
         Notification notice=new Notification.Builder(c,eventChannel(c,manager,event)).setSmallIcon(R.drawable.alert_icon)
             .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,event))
-            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?REMINDER_LEAD:4*HOUR).build();
+            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?reminderLead(c):4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
 
@@ -220,7 +247,8 @@ public class MatchAlerts extends JobService {
                     prefs.edit().remove(id).remove("seen"+id).apply();
                 } else {
                     next=Math.min(next,Math.max(30000L,nextCheck(c,id,kickoff)-now));
-                    long due=kickoff-REMINDER_LEAD;
+                    if (muted(c,"REMINDER")) continue;
+                    long due=kickoff-reminderLead(c);
                     if (due>now) next=Math.min(next,due-now);
                     else remind(c,id,watch,now);
                 }
@@ -273,17 +301,17 @@ public class MatchAlerts extends JobService {
     }
 
     static void remind(Context c,String id,JSONObject watch,long now) throws JSONException {
-        long kickoff=watch.optLong("kickoff"),due=kickoff-REMINDER_LEAD;
+        long kickoff=watch.optLong("kickoff"),due=kickoff-reminderLead(c);
         // Allow brief scheduling delays, but don't replay missed alerts on a late follow or restart.
-        if (now<due || now>=due+120000L || watch.optLong("since")>due) return;
+        if (muted(c,"REMINDER") || now>=kickoff || now<due || now>=due+120000L || watch.optLong("since")>due) return;
         if (new JSONObject(store(c).getString(id,"{}")).optLong("kickoff")!=kickoff) return;
         long minutes=(kickoff-now+59999L)/60000L;
         String localTime=android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(kickoff));
-        send(c,id,"reminder:"+kickoff,"Kickoff in "+minutes+" minutes",watch.getString("title")+" · "+localTime,"REMINDER");
+        send(c,id,"reminder:"+kickoff,"Kickoff in "+minutes+(minutes==1?" minute":" minutes"),watch.getString("title")+" · "+localTime,"REMINDER");
     }
 
     static long nextCheck(Context context,String id,long kickoff) {
-        return store(context).getStringSet("seen"+id,new HashSet<>()).contains("lineups")
+        return muted(context,"LINEUPS") || store(context).getStringSet("seen"+id,new HashSet<>()).contains("lineups")
                 ? kickoff : kickoff-LINEUP_WINDOW;
     }
 
@@ -321,8 +349,12 @@ public class MatchAlerts extends JobService {
             JSONObject home=data.optJSONObject("home_team"),away=data.optJSONObject("away_team");
             if (completeSheet(home,watch) && completeSheet(away,watch) &&
                     !home.getString("teamId").equals(away.getString("teamId")) &&
-                    new JSONObject(store(context).getString(id,"{}")).optLong("kickoff")==kickoff)
+                    new JSONObject(store(context).getString(id,"{}")).optLong("kickoff")==kickoff) {
+                JSONObject sheet=new JSONObject().put("id",id).put("kickoff",kickoff).put("saved",now)
+                    .put("home_team",home).put("away_team",away);
+                store(context).edit().putString("sheet"+id,sheet.toString()).apply();
                 send(context,id,"lineups","Official lineups are in",watch.getString("title"),"LINEUPS");
+            }
             return;
         }
         if (now>kickoff+4*HOUR) return;
@@ -344,7 +376,7 @@ public class MatchAlerts extends JobService {
             String team=event.optString("teamId");
             if (!team.isEmpty() && watch.has(team)) title+=" · "+watch.getString(team);
             if (MatchBoard.isGoal(event)) {
-                if (claim(context,id,key)) MatchBoard.goal(context.getApplicationContext(),id,key,event,board,title,watch.getString("title"));
+                if (claim(context,id,key) && !muted(context,type)) MatchBoard.goal(context.getApplicationContext(),id,key,event,board,title,watch.getString("title"));
             } else send(context,id,key,title,board==null?watch.getString("title"):board.title(),type);
         }
         if (ended) store(context).edit().remove(id).remove("seen"+id).apply();

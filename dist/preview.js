@@ -320,6 +320,65 @@ const publishedSheets=new Map();
 function sheetKey(game) {
   return [game.id,game.home,game.away,game.time].join(':');
 }
+const sheetStore='touchline-official-xi-2026-27';
+function validOfficial(side) {
+  if (!Array.isArray(side?.rows) || !Array.isArray(side.bench) || side.rows[0]?.length!==1 ||
+      !side.rows.every(row=>Array.isArray(row) && row.length) ||
+      side.rows.slice(1).map(row=>row.length).join('-')!==side.formation) return false;
+  const starters=side.rows.flat(), all=[...starters,...side.bench];
+  return starters.length===11 && all.every(p=>typeof p?.name==='string' && p.name.trim() && /^\d+$/.test(p.opta)) &&
+    new Set(all.map(p=>String(p.opta))).size===all.length;
+}
+function readOfficialSheets(game) {
+  const key=sheetKey(game);
+  if (!publishedSheets.has(key) && typeof android!=='undefined' && android) {
+    try {
+      const cached=JSON.parse(localStorage.getItem(sheetStore) || '{}')[key];
+      if (cached && [cached.home,cached.away].every(side=>!side || validOfficial(side)) && (cached.home || cached.away))
+        publishedSheets.set(key,cached);
+    } catch { /* An invalid cache is a miss. */ }
+  }
+  return publishedSheets.get(key);
+}
+function acceptTrackerSheet(raw) {
+  try {
+    const data=JSON.parse(raw);
+    const game={id:data.id,time:data.kickoff,home:Number(data.home_team.teamId),away:Number(data.away_team.teamId)};
+    if (!/^\d{7}$/.test(game.id) || !Number.isFinite(data.saved) || !Number.isFinite(game.time) ||
+        data.saved>Date.now() || game.time<Date.now()-14400000 || readOfficialSheets(game)?.saved>=data.saved) return;
+    const sides={home:leagueSheet(data.home_team,game.home),away:leagueSheet(data.away_team,game.away)};
+    if (!validOfficial(sides.home) || !validOfficial(sides.away)) return;
+    saveOfficialSheets(game,sides,data.saved);
+    if (openPreview && sheetKey(openPreview.game)===sheetKey(game)) {
+      openPreview.official=sides;
+      paintPreview();
+    }
+    if (openGame && sheetKey(openGame.game)===sheetKey(game)) {
+      Object.assign(openGame,sides);
+      paintMatch();
+    }
+  } catch { /* Retry from the league if the background data is invalid. */ }
+}
+function saveOfficialSheets(game,sides,saved=Date.now()) {
+  const key=sheetKey(game), entry={...readOfficialSheets(game)};
+  let updated=false;
+  for (const side of ['home','away']) {
+    if (validOfficial(sides[side])) {
+      entry[side]=sides[side];
+      updated=true;
+    }
+  }
+  if (!updated) return;
+  entry.saved=saved;
+  publishedSheets.set(key,entry);
+  if (typeof android==='undefined' || !android || !Number.isFinite(game.time)) return;
+  try {
+    let cache;
+    try { cache=JSON.parse(localStorage.getItem(sheetStore)); } catch { /* Replace corrupt data. */ }
+    const entries=Object.entries(cache || {}).filter(([k])=>k!==key).slice(-39);
+    localStorage.setItem(sheetStore,JSON.stringify(Object.fromEntries([...entries,[key,entry]])));
+  } catch { /* In-memory cache still works if device storage is full. */ }
+}
 function stopLineupCheck(p) {
   if (p.lineupTimer) clearTimeout(p.lineupTimer);
   p.lineupController?.abort();
@@ -330,14 +389,14 @@ function receivePreviewLineups({id,request,lineups}) {
   const p=openPreview;
   if (!p || !request || request!==p.lineupRequest || id!==p.game.id || !$('dialog').open) return;
   stopLineupCheck(p);
-  const official={...p.official};
+  const official={...p.official}, received={};
   for (const key of ['home','away']) {
     try {
       const sheet=leagueSheet(lineups?.[key+'_team'],p.game[key]);
-      if (sheet && sheet.rows.flat().every(player=>player.name.trim())) official[key]=sheet;
+      if (validOfficial(sheet)) official[key]=received[key]=sheet;
     } catch { /* A partial team sheet must never replace the last verified XI. */ }
   }
-  if (official.home || official.away) publishedSheets.set(sheetKey(p.game),official);
+  if (received.home || received.away) saveOfficialSheets(p.game,received);
   p.official=official;
   if (official.home && official.away) lineupReady(p.game,official);
   p.lineupDelayed=!lineups;
@@ -350,6 +409,12 @@ function receivePreviewLineups({id,request,lineups}) {
 async function checkPreviewLineups(p) {
   if (openPreview!==p || document.hidden || p.lineupRequest || !$('dialog').open) return;
   stopLineupCheck(p);
+  const cached=readOfficialSheets(p.game);
+  const remaining=cached?.saved+60000-Date.now();
+  if (cached?.home && cached?.away && remaining>0 && remaining<=60000) {
+    p.lineupTimer=setTimeout(()=>checkPreviewLineups(p),remaining);
+    return;
+  }
   const id=p.game.id,request=++matchRequest;
   p.lineupRequest=request;
   p.lastLineupCheck=Date.now();
@@ -446,7 +511,7 @@ function syncPreview(fixtures) {
   p.game=next;
   if (changed) {
     stopLineupCheck(p);
-    p.official=publishedSheets.get(sheetKey(next));
+    p.official=readOfficialSheets(next);
     p.lineupDelayed=false;
     p.header=null;
     checkVenue(p);
@@ -461,7 +526,7 @@ function swipeStep(dx,dy) {
 
 function showFixturePreview(game,names,initialTab=0) {
   stopPreview();
-  const p=openPreview={game,names,tab:0,expanded:false,official:publishedSheets.get(sheetKey(game))};
+  const p=openPreview={game,names,tab:0,expanded:false,official:readOfficialSheets(game)};
   const tabs=previewTabs.map((title,i)=>'<button role="tab" aria-controls="previewPanel" id="previewTab'+i+'">'+title+'</button>').join('');
   openDialog('Premier League','<div class="match-detail" id="preview"><div id="previewHeader"></div>'+
     '<div class="match-switch" role="tablist" aria-label="Fixture details">'+tabs+'</div>'+
