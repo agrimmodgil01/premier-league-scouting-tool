@@ -53,6 +53,7 @@ public class MatchAlerts extends JobService {
     }
     static final long HOUR = 3600000L;
     static final long LINEUP_WINDOW = 2*HOUR;
+    static final long REMINDER_LEAD = 15*60000L;
     private volatile Thread worker;
 
     static SharedPreferences store(Context c) {
@@ -105,6 +106,11 @@ public class MatchAlerts extends JobService {
                 case "off":
                     prefs.edit().remove(id).remove("seen"+id).apply();
                     schedule(activity);
+                    break;
+                case "reminder":
+                    JSONObject saved=new JSONObject(prefs.getString(id,"{}"));
+                    if (saved.optLong("kickoff")==data.getLong("kickoff"))
+                        remind(activity,id,saved,System.currentTimeMillis());
                     break;
                 case "event":
                     JSONObject incident=data.optJSONObject("incident");
@@ -178,13 +184,15 @@ public class MatchAlerts extends JobService {
     }
 
     static PendingIntent openMatch(Context c,String id) {
-        return openMatch(c,id,false);
+        return openMatch(c,id,"");
     }
 
-    static PendingIntent openMatch(Context c,String id,boolean lineup) {
+    static PendingIntent openMatch(Context c,String id,String event) {
         Intent open=new Intent(c,ScoutingActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        open.putExtra("fixture",id).putExtra("lineup",lineup);
-        // PendingIntent identity ignores extras. Keep the lineup tap independent of later events.
+        boolean lineup="LINEUPS".equals(event),preview="REMINDER".equals(event);
+        open.putExtra("fixture",id).putExtra("lineup",lineup).putExtra("preview",preview);
+        // PendingIntent identity ignores extras. Use a separate action for Preview.
+        if (preview) open.setAction("com.agrimmodgil.touchline.PREVIEW");
         int request=lineup?-Integer.parseInt(id):Integer.parseInt(id);
         return PendingIntent.getActivity(c,request,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
@@ -193,8 +201,8 @@ public class MatchAlerts extends JobService {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled() || !claim(c,id,key)) return;
         Notification notice=new Notification.Builder(c,eventChannel(c,manager,event)).setSmallIcon(R.drawable.alert_icon)
-            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,"LINEUPS".equals(event)))
-            .setGroup("fixture-"+id).setTimeoutAfter(4*HOUR).build();
+            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,event))
+            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?REMINDER_LEAD:4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
 
@@ -205,11 +213,17 @@ public class MatchAlerts extends JobService {
         for (String id:prefs.getAll().keySet()) {
             if (!id.matches("[0-9]{7}")) continue;
             try {
-                long kickoff=new JSONObject(prefs.getString(id,"{}")).optLong("kickoff");
+                JSONObject watch=new JSONObject(prefs.getString(id,"{}"));
+                long kickoff=watch.optLong("kickoff");
                 if (kickoff==0) continue;
                 if (now>kickoff+4*HOUR) {
                     prefs.edit().remove(id).remove("seen"+id).apply();
-                } else next=Math.min(next,Math.max(30000L,nextCheck(c,id,kickoff)-now));
+                } else {
+                    next=Math.min(next,Math.max(30000L,nextCheck(c,id,kickoff)-now));
+                    long due=kickoff-REMINDER_LEAD;
+                    if (due>now) next=Math.min(next,due-now);
+                    else remind(c,id,watch,now);
+                }
             } catch (JSONException ignored) {}
         }
         JobScheduler jobs=c.getSystemService(JobScheduler.class);
@@ -258,6 +272,16 @@ public class MatchAlerts extends JobService {
         return text.toString();
     }
 
+    static void remind(Context c,String id,JSONObject watch,long now) throws JSONException {
+        long kickoff=watch.optLong("kickoff"),due=kickoff-REMINDER_LEAD;
+        // Allow brief scheduling delays, but don't replay missed alerts on a late follow or restart.
+        if (now<due || now>=due+120000L || watch.optLong("since")>due) return;
+        if (new JSONObject(store(c).getString(id,"{}")).optLong("kickoff")!=kickoff) return;
+        long minutes=(kickoff-now+59999L)/60000L;
+        String localTime=android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(kickoff));
+        send(c,id,"reminder:"+kickoff,"Kickoff in "+minutes+" minutes",watch.getString("title")+" · "+localTime,"REMINDER");
+    }
+
     static long nextCheck(Context context,String id,long kickoff) {
         return store(context).getStringSet("seen"+id,new HashSet<>()).contains("lineups")
                 ? kickoff : kickoff-LINEUP_WINDOW;
@@ -291,6 +315,7 @@ public class MatchAlerts extends JobService {
     static void check(Context context,String id,JSONObject watch,MatchBoard board) throws Exception {
         long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
         if (now<kickoff) {
+            remind(context,id,watch,now);
             if (now<nextCheck(context,id,kickoff)) return;
             JSONObject data=new JSONObject(fetch("v3/matches/"+id+"/lineups"));
             JSONObject home=data.optJSONObject("home_team"),away=data.optJSONObject("away_team");

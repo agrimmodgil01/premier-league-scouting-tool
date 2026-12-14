@@ -228,7 +228,36 @@ test('official lineup alerts require both teams, honor mutes and send once per f
   assert.equal(run('publishedSheets.size'),1);
 });
 
-test('lineup notification taps open the right fixture and route to the match after kickoff',()=>{
+test('15-minute reminders respect kickoff changes, mutes, late follows and duplicate checks',()=>{
+  const id='2645340',now=Date.parse('2026-12-24T23:50:00Z'),kickoff=now+900000;
+  const watch={title:'Home vs Away',since:now-10000,seen:['lineups']};
+  const alerts=[],cards=[],taps=[],app=vm.createContext({window:{}});
+  for (const file of ['live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  app.desktopAlert=(...args)=>alerts.push(args);
+  app.announce=(...args)=>cards.push(args);
+  app.openAlertFixture=target=>taps.push(target);
+  app.kickoffReminder(id,watch,kickoff,now-1);
+  app.kickoffReminder(id,watch,NaN,now);
+  app.kickoffReminder(id,{...watch,since:now+1},kickoff,now+5);
+  app.kickoffReminder(id,watch,kickoff,now+120000);
+  vm.runInContext("mutedGames.add('2645340')",app);
+  app.kickoffReminder(id,watch,kickoff,now);
+  assert.equal(alerts.length,0);
+  vm.runInContext('mutedGames.clear()',app);
+  app.kickoffReminder(id,watch,kickoff,now);
+  app.kickoffReminder(id,watch,kickoff,now+2000);
+  assert.equal(alerts.length,1);
+  assert.equal(alerts[0][0],'Kickoff in 15 minutes');
+  assert.match(alerts[0][1],/Home vs Away/);
+  assert.equal(alerts[0][3].preview,true);
+  cards[0][2]();
+  assert.equal(taps[0].id,id);
+  assert.equal(taps[0].preview,true);
+  app.kickoffReminder(id,watch,kickoff+3600000,now+3600000);
+  assert.equal(alerts.length,2);
+});
+
+test('lineup and reminder taps open distinct tabs and route to the match after kickoff',()=>{
   const fixture={code:2645340,team_h:1,team_a:2,kickoff_time:new Date(Date.now()+600000).toISOString()};
   const opened=[];
   const app=vm.createContext({embedded:true,clubFeed:{...feed,upcoming:[fixture]},fixture,
@@ -242,10 +271,13 @@ test('lineup notification taps open the right fixture and route to the match aft
   app.openAlertFixture({id:'2645340',lineup:true});
   app.pollLive();
   assert.deepEqual(opened,['2645340-3']);
+  app.openAlertFixture({id:'2645340',preview:true});
+  assert.deepEqual(opened,['2645340-3','2645340-0']);
   fixture.started=true;
   vm.runInContext('fixtureList=[fixture]',app);
   app.openAlertFixture({id:'2645340',lineup:true});
-  assert.deepEqual(opened,['2645340-3','live2645340']);
+  app.openAlertFixture({id:'2645340',preview:true});
+  assert.deepEqual(opened,['2645340-3','2645340-0','live2645340','live2645340']);
 });
 
 

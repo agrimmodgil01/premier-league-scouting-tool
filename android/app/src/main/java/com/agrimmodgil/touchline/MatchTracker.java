@@ -88,13 +88,15 @@ public final class MatchTracker extends Service {
                     long check=MatchAlerts.nextCheck(c,item.getKey(),kickoff);
                     if (check>now) next=Math.min(next,check);
                     else active.put(item.getKey(),watch);
-                    if (kickoff>now) next=Math.min(next,kickoff);
+                    long reminder=kickoff-MatchAlerts.REMINDER_LEAD;
+                    if (reminder>now) next=Math.min(next,reminder);
+                    else if (kickoff>now) next=Math.min(next,kickoff);
                 } catch (JSONException ignored) { /* Discard malformed saved fixtures. */ }
             }
         }
     }
 
-    // Wake for the next lineup window or kickoff. Stop pre-match polling once both XIs arrive.
+    // A reminder still needs an alarm when lineup polling has already finished.
     static void plan(Context c) {
         if (enabled(c)) MatchAlerts.ensureChannels(c);
         AlarmManager alarms=c.getSystemService(AlarmManager.class);
@@ -128,9 +130,12 @@ public final class MatchTracker extends Service {
             if (STOP.equals(intent.getAction())) {
                 MatchAlerts.store(c).edit().putBoolean(ENABLED,false).apply();
                 MatchAlerts.schedule(c);
-            } else if (START.equals(intent.getAction()) && status(c).equals("ready") && !new Fixtures(c).active.isEmpty()) {
-                launch(c);
-            } else MatchAlerts.schedule(c);
+            } else {
+                if (START.equals(intent.getAction()) && status(c).equals("ready") && !new Fixtures(c).active.isEmpty())
+                    launch(c);
+                // Post every due reminder from saved fixtures even without a network connection.
+                MatchAlerts.schedule(c);
+            }
         }
     }
 

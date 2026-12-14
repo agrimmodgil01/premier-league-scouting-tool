@@ -190,9 +190,11 @@ public class ScoutingActivity extends Activity {
         String id=intent.getStringExtra("fixture");
         if (id==null || !id.matches("[0-9]{7}")) return;
         boolean lineup=intent.getBooleanExtra("lineup",false);
+        boolean preview=intent.getBooleanExtra("preview",false);
         intent.removeExtra("fixture");
         intent.removeExtra("lineup");
-        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:{id:'"+id+"',lineup:"+lineup+"}}))",null);
+        intent.removeExtra("preview");
+        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:{id:'"+id+"',lineup:"+lineup+",preview:"+preview+"}}))",null);
     }
 
     @Override
