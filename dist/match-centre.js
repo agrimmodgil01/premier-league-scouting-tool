@@ -260,9 +260,13 @@ function showMatch(game,names) {
     '<div class="match-switch" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button></div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
-  $('dialog').querySelectorAll('[data-match-view]').forEach(b=>b.onclick=()=>{
+  const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
+  tabs.forEach((b,index)=>b.onclick=()=>{
+    const previous=tabs.findIndex(t=>t.dataset.matchView===openGame.tab);
+    if (index===previous) return;
     openGame.tab=b.dataset.matchView;
     paintMatch();
+    revealPanel($('matchView'),index-previous);
     $('dialog').scrollTop=0;
   });
   $('dialog').scrollTop=0;

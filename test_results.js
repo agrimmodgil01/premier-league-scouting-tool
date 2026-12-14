@@ -49,11 +49,34 @@ test('fixture preview follows rescheduling and TBC without resetting the tab, th
   assert.equal(vm.runInContext('openPreview',app),null);
 });
 
+test('panel motion respects user preferences and cancels the previous transition on fast switches',()=>{
+  const script=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const frames=[],cancelled=[];
+  const panel={animate(sequence,timing){
+    frames.push({sequence,timing});
+    return {cancel(){cancelled.push(true);}};
+  }};
+  let enabled=false;
+  const app=vm.createContext({window:{matchMedia:query=>({matches:enabled && query==='(prefers-reduced-motion: no-preference)'})}});
+  vm.runInContext(script.slice(script.indexOf('const panelAnimations'),script.indexOf('const formatMinutes')),app);
+  app.revealPanel(panel);
+  assert.equal(frames.length,0);
+  enabled=true;
+  app.revealPanel(panel,1);
+  app.revealPanel(panel,-1);
+  assert.equal(cancelled.length,1);
+  assert.match(frames[0].sequence[0].transform,/translateX\(\d/);
+  assert.match(frames[1].sequence[0].transform,/translateX\(-/);
+  assert.ok(frames.every(f=>f.timing.duration<=200));
+  assert.doesNotThrow(()=>app.revealPanel({}));
+});
+
 test('horizontal touch changes the selected tab, vertical scrolling and short taps stay put',()=>{
   const listeners={},buttons=[{},{},{}].map(b=>({...b,setAttribute(key,val){this[key]=val;}}));
   const root={querySelectorAll:()=>buttons,addEventListener:(name,fn)=>listeners[name]=fn};
   const elements={dialog:{},preview:root,previewPanel:{setAttribute(){}}};
-  const app=vm.createContext({$:id=>elements[id],openDialog(){},setInterval(){},fixtureChecked:Date.now(),
+  const directions=[];
+  const app=vm.createContext({$:id=>elements[id],revealPanel:(_,d)=>directions.push(d),openDialog(){},setInterval(){},fixtureChecked:Date.now(),
     document:{hidden:true},scheduleResults(){}});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
   app.paintPreview=()=>{};
@@ -69,6 +92,7 @@ test('horizontal touch changes the selected tab, vertical scrolling and short ta
   assert.equal(swipe(-90,-4),2);
   assert.equal(swipe(-80,0),2);
   assert.equal(swipe(120,0),1);
+  assert.deepEqual(directions,[1,1,-1]);
 });
 
 test('the preview table highlights exactly the fixture clubs and leaves the main table alone',()=>{

@@ -106,6 +106,18 @@ if (embedded) {
   });
 }
 const content = $('content');
+// Only user-initiated changes call this. Live data can repaint without restarting motion.
+const panelAnimations = new WeakMap();
+function revealPanel(panel, direction=0) {
+  if (!panel?.animate) return;
+  panelAnimations.get(panel)?.cancel();
+  if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+  const offset=direction ? 'translateX('+Math.sign(direction)*8+'px)' : 'translateY(4px)';
+  panelAnimations.set(panel,panel.animate([
+    {opacity:0.58,transform:offset},
+    {opacity:1,transform:'none'}
+  ],{duration:160,easing:'cubic-bezier(.2,.75,.25,1)'}));
+}
 const formatMinutes = n => n.toLocaleString('en-GB', {maximumFractionDigits:1});
 function sampleSummary(p) {
   if (!p) return '<span class="sample-summary">Minutes unavailable <span class="sample-badge">Unrated</span></span>';
@@ -243,7 +255,12 @@ function renderSimilarity() {
   content.innerHTML='<div class="cards">'+playerPanel()+radar(selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
     '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page<select id="shortlistSize" class="filter">'+selectOptions([5,10,20,50],shortlistSize)+'</select></label></div>'+
     table(['Rank','Player','Position','Age','Minutes / sample','Contract expiry','Similarity','Market value','Savings','Compare'],rows)+(results.length?'':'<p class="empty">'+(!reference.percentiles?'Rankings need a current appearance, 300 weighted minutes and complete current rates.':'No players meet these filters.')+'</p>')+pagination(simPage,results.length)+'</section>';
-  if ($('chartToggle')) $('chartToggle').onclick=()=>{showBars=!showBars;renderSimilarity();$('chartToggle').focus({preventScroll:true});};
+  if ($('chartToggle')) $('chartToggle').onclick=()=>{
+    showBars=!showBars;
+    renderSimilarity();
+    revealPanel(content.querySelector('.chart-wrap,.bar-panel'));
+    $('chartToggle').focus({preventScroll:true});
+  };
   bindMinutes(renderSimilarity);
   for(const id of ['ageLimit','contractLimit','sameStyle','strictBudget']) {
     $(id).onchange=e=>{
@@ -438,6 +455,7 @@ function renderIdeal() {
   renderIdealResults();
 }
 
+let renderedView=null;
 function render(){
   const view = currentView();
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';
@@ -465,8 +483,10 @@ function render(){
   $('clubsNav').setAttribute('aria-current',clubs?'page':'false');
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
-  if(fixtures) { renderFixtures(); return; }
-  if(ideal)renderIdeal();else if(league)renderLeagueTable();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
+  if(fixtures) renderFixtures();
+  else if(ideal)renderIdeal();else if(league)renderLeagueTable();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
+  if (renderedView && renderedView!==view) revealPanel(content);
+  renderedView=view;
 }
 window.addEventListener('hashchange',render);render();
 

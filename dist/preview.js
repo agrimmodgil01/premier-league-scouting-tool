@@ -157,6 +157,7 @@ function showFixturePreview(game,names) {
   const buttons=$('preview').querySelectorAll('[role=tab]');
   function select(i,focus=false) {
     if (i<0 || i>=buttons.length || openPreview!==p) return;
+    const direction=i-p.tab;
     p.tab=i;
     buttons.forEach((b,j)=>{
       b.setAttribute('aria-selected',String(j===i));
@@ -164,6 +165,7 @@ function showFixturePreview(game,names) {
     });
     $('previewPanel').setAttribute('aria-labelledby',buttons[i].id);
     paintPreview();
+    if (direction) revealPanel($('previewPanel'),direction);
     if (focus) buttons[i].focus();
     $('dialog').scrollTop=0;
   }

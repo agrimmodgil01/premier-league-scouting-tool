@@ -128,6 +128,33 @@ button.fixture-row:hover{background:#ffffff07}
 #preview{touch-action:pan-y pinch-zoom}
 #preview .match-switch button[aria-selected=true]{background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--accent)}
 #preview .match-switch{margin-bottom:16px;position:sticky;top:63px;z-index:3}
+@media(prefers-reduced-motion:no-preference){
+  nav a,.match-switch button,.match-bell,.small-btn,.icon-button,button.fixture-row,.result-fixture{
+    transition:color 120ms ease-out,background-color 120ms ease-out,border-color 120ms ease-out;
+  }
+  nav a[aria-current=page]::after{animation:nav-mark 150ms ease-out}
+  @keyframes nav-mark{from{opacity:.4;transform:scaleX(.65)}}
+  #dialog[open]{animation:dialog-in 175ms cubic-bezier(.2,.75,.25,1)}
+  #dialog[open]::backdrop{animation:backdrop-in 140ms ease-out}
+  @keyframes dialog-in{from{opacity:0;transform:translateY(7px)}}
+  @keyframes backdrop-in{from{opacity:0}}
+  /* Slide one highlight between equal-width buttons. Keep the selected button
+     backgrounds as a fallback on older WebViews and when motion is disabled. */
+  @supports selector(:has(*)){
+    .match-switch{position:relative;--tabs:2;--gap:4px;gap:var(--gap);padding:var(--gap)}
+    .match-switch:has(>button:nth-child(3)){--tabs:3}
+    .match-switch::before{
+      content:"";pointer-events:none;position:absolute;inset:var(--gap) auto var(--gap) var(--gap);
+      width:calc((100% - var(--gap)) / var(--tabs) - var(--gap));
+      border-radius:6px;background:color-mix(in srgb,var(--accent) 12%,var(--panel));
+      transition:transform 175ms cubic-bezier(.2,.75,.25,1);
+    }
+    .match-switch:has(>button:nth-child(2):is([aria-selected=true],[aria-pressed=true]))::before{transform:translateX(calc(100% + var(--gap)))}
+    .match-switch:has(>button:nth-child(3):is([aria-selected=true],[aria-pressed=true]))::before{transform:translateX(calc(200% + 2 * var(--gap)))}
+    .match-switch button{position:relative}
+    .match-switch button[aria-pressed=true],#preview .match-switch button[aria-selected=true]{background:transparent}
+  }
+}
 #dialog:has(#preview) .dialog-top{height:63px;padding:10px 14px}
 #dialog:has(#preview){max-width:calc(100% - 12px)}
 #preview .match-scoreboard .preview-rank{display:block;margin-top:6px;color:var(--accent);font-weight:600}

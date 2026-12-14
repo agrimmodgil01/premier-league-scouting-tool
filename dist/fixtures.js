@@ -67,8 +67,15 @@ function renderFixtures() {
     '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:38},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
     teamAlertPanel()+'<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
     '<div id="fixtureBoard"></div>';
-  $('upcomingList').onclick=()=>{fixtureHistory=false;fixtureLimit=12;drawSchedule();};
-  $('resultsList').onclick=()=>{fixtureHistory=true;fixtureLimit=12;drawSchedule();};
+  function selectList(history) {
+    if (history===fixtureHistory) return;
+    fixtureHistory=history;
+    fixtureLimit=12;
+    drawSchedule();
+    revealPanel($('fixtureBoard'),history?1:-1);
+  }
+  $('upcomingList').onclick=()=>selectList(false);
+  $('resultsList').onclick=()=>selectList(true);
   $('fixtureClub').onchange=$('fixtureRound').onchange=()=>{
     fixtureClub=Number($('fixtureClub').value);
     fixtureRound=Number($('fixtureRound').value);

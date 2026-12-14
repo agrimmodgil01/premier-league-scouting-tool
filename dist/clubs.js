@@ -295,8 +295,19 @@ function renderClubs() {
     (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">FPL lists no injured or doubtful players for this club.</p>')+'</section></div></div>'+
     '<section class="panel members-panel"><div class="panel-head"><h2 class="section-name">Current squad</h2><span class="count">'+club.squad.players.length+'</span></div>'+
     '<p class="source-line">Premier League squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
-  $('clubPick').onchange=e=>{selectedClub=Number(e.target.value);selectedMatch='';renderClubs();$('clubPick').focus();};
-  $('fixturePick').onchange=e=>{selectedMatch=e.target.value;renderClubs();$('fixturePick').focus();};
+  $('clubPick').onchange=e=>{
+    selectedClub=Number(e.target.value);
+    selectedMatch='';
+    renderClubs();
+    revealPanel(content);
+    $('clubPick').focus();
+  };
+  $('fixturePick').onchange=e=>{
+    selectedMatch=e.target.value;
+    renderClubs();
+    revealPanel(content.querySelector('.squad-pitch'));
+    $('fixturePick').focus();
+  };
   content.querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>showMatch(formFor(club).find(m=>m.id===b.dataset.match),names));
   checkResults();
 }
