@@ -49,16 +49,29 @@
     <h1 id="heading"></h1><p id="subtitle"></p></div>
     <div class="banner-tools">
       <div class="season"><span data-icon="calendar"></span>2026/27 season</div>
-      <label class="theme-picker"><span>Theme</span>
-        <select id="themeSelect">
-          <option value="default">Default</option>
-          <optgroup label="Team themes"></optgroup>
-        </select>
-      </label>
+      <button type="button" class="theme-picker" id="themeSelect" aria-haspopup="dialog" aria-controls="themeDialog" aria-expanded="false">
+        <span class="theme-swatches" aria-hidden="true"><i></i><i></i><i></i></span>Theme
+      </button>
     </div>
   </section>
   <div id="content"></div>
   <footer><span>Touchline. <b>/</b> Premier League</span><span id="coverage"></span></footer>
 </main>
+<dialog id="themeDialog" aria-labelledby="themeTitle">
+  <div class="theme-heading">
+    <h2 id="themeTitle" tabindex="-1" autofocus>Choose a theme</h2>
+    <button type="button" id="themeClose" aria-label="Close themes"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+  </div>
+  <button type="button" class="theme-choice theme-default" data-theme-choice="default">
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span>Touchline<span class="brand-dot">.</span></span><span class="theme-tag">Default</span>
+  </button>
+  <div class="theme-tools">
+    <h3 id="clubThemeLabel">Club themes</h3>
+    <label class="theme-search"><span data-icon="search"></span><input type="search" id="themeSearch" placeholder="Search clubs" aria-label="Search clubs" autocomplete="off" enterkeyhint="search" aria-controls="themeClubs"></label>
+  </div>
+  <div id="themeClubs" role="group" aria-labelledby="clubThemeLabel"></div>
+  <p id="themeEmpty" role="status" hidden>No clubs found. Try another name.</p>
+</dialog>
 <dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-top"><h2 id="dialogTitle"></h2><button id="close" class="icon-button" aria-label="Close dialog">×</button></div><div id="dialogBody"></div></dialog>
 </body></html>

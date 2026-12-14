@@ -1,6 +1,6 @@
 @font-face{font-family:Display;src:url(display.ttf);font-weight:700;font-style:italic;font-display:swap}
 @font-face{font-family:DM;src:url(sans.ttf);font-display:swap}
-:root{--stadium-image:url(stadium.jpg);color-scheme:dark;--bg:#0f1214;--panel:#191d20;--line:#343a3d;--soft:#a6afb2;--brand-lime:#c2fa68;--accent:var(--brand-lime);--lilac:#b7a2f8;--white:#f3f5f0}
+:root{--default-stadium:url(stadium.jpg);--stadium-image:var(--default-stadium);--united-crest:url(manchester-united-crest.png);color-scheme:dark;--bg:#0f1214;--panel:#191d20;--line:#343a3d;--soft:#a6afb2;--brand-lime:#c2fa68;--accent:var(--brand-lime);--lilac:#b7a2f8;--white:#f3f5f0}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--white);font:16px/1.45 DM,Arial,sans-serif}
 button,input,select{font:inherit}button,select,a{touch-action:manipulation}a{color:inherit}button,select,input{color:inherit}button,select{cursor:pointer}
 button{background:none;border:0}button:hover,a:hover{color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
@@ -134,8 +134,8 @@ button.fixture-row:hover{background:#ffffff07}
   }
   nav a[aria-current=page]::after{animation:nav-mark 150ms ease-out}
   @keyframes nav-mark{from{opacity:.4;transform:scaleX(.65)}}
-  #dialog[open]{animation:dialog-in 175ms cubic-bezier(.2,.75,.25,1)}
-  #dialog[open]::backdrop{animation:backdrop-in 140ms ease-out}
+  dialog[open]{animation:dialog-in 175ms cubic-bezier(.2,.75,.25,1)}
+  dialog[open]::backdrop{animation:backdrop-in 140ms ease-out}
   @keyframes dialog-in{from{opacity:0;transform:translateY(7px)}}
   @keyframes backdrop-in{from{opacity:0}}
   /* Slide one highlight between equal-width buttons. Keep the selected button
@@ -441,14 +441,76 @@ button.fixture-row:hover{background:#ffffff07}
 .banner-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 var(--banner-inset);background:#0f1214bd;border-top:1px solid #ffffff24}
 .banner-tools .season{position:static;padding:0;border:0;background:transparent;font-size:12px;color:#d6d9d8}
 .banner-tools .season .ico{width:14px;height:14px}
-.theme-picker{display:inline-flex;align-items:center;gap:7px;position:relative;min-height:44px;padding:0 6px;cursor:pointer;font-size:13px;font-weight:bold;color:var(--white)}
-.theme-picker::before{content:"";width:8px;height:8px;background:var(--accent);border-radius:50%}
+.theme-picker{display:flex;align-items:center;gap:9px;min-height:36px;margin:5px 0;padding:0 14px;border:1px solid #ffffff30;border-radius:20px;background:#191e20d9;font-size:13px;font-weight:bold}
 .theme-picker::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
-.theme-picker select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
-.theme-picker:hover{color:var(--accent)}
-.theme-picker:focus-within{outline:2px solid var(--accent);outline-offset:-3px;border-radius:5px}
+.theme-picker:is(:hover,[aria-expanded=true]){border-color:var(--accent)}
+.theme-swatches{display:flex;gap:2px;transform:skew(-16deg)}
+.theme-swatches i{width:4px;height:14px;border-radius:1px;background:var(--accent)}
+.theme-swatches i:nth-child(2){opacity:.65}
+.theme-swatches i:last-child{opacity:.32}
+html:has(#themeDialog[open]){overflow:hidden}
+#themeDialog{width:min(726px,95%);max-height:92vh;max-height:92dvh;padding:16px 22px 22px;border:1px solid #ffffff26;border-radius:18px;overscroll-behavior:contain}
+#themeDialog[open]{display:flex;flex-direction:column}
+#themeDialog::backdrop{background:#05080ad1;backdrop-filter:blur(5px)}
+.theme-heading,.theme-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
+.theme-heading{margin-bottom:13px}
+#themeTitle{font-size:23px;letter-spacing:-.8px;outline:none}
+#themeClose{display:grid;place-items:center;width:40px;height:40px;margin-right:-5px;border-radius:50%;background:#ffffff0a}
+#themeClose .ico{width:20px;height:20px}
+.theme-tools{margin:18px 0 12px}
+.theme-tools h3{font-size:16px;letter-spacing:-.3px}
+.theme-search{display:flex;align-items:center;gap:8px;padding:0 11px;min-width:0;width:min(210px,55%);height:38px;border:1px solid #ffffff24;border-radius:10px;background:#101416;color:var(--soft)}
+.theme-search:focus-within{border-color:var(--accent);color:var(--accent)}
+#themeSearch{width:100%;min-width:0;height:100%;border:0;outline:0;background:none;padding:0;color:var(--white);font-size:14px}
+#themeSearch::placeholder{color:var(--soft)}
+#themeClubs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;align-content:start;flex:1 1 411px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#505759 transparent}
+#themeEmpty{padding:32px 0;text-align:center;font-size:14px;color:var(--soft)}
+.theme-choice{position:relative;border:1px solid #ffffff14;border-radius:11px;color:var(--white);background:#212629}
+.theme-choice:focus-visible{outline-offset:-3px;outline-color:var(--team-accent)}
+.theme-choice[aria-pressed=true]{border-color:var(--team-accent);box-shadow:inset 0 0 0 .5px var(--team-accent)}
+.theme-choice[aria-pressed=true]::after{content:"";position:absolute;right:7px;top:7px;width:18px;height:18px;border-radius:50%;background:var(--team-accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m5 9 2.7 2.7L13 6' fill='none' stroke='%23101416' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.theme-default{--team-accent:var(--brand-lime);display:flex;flex:none;align-items:center;min-height:72px;padding:0 45px 0 19px;background:linear-gradient(100deg,#14211dfa 8%,#14211de6 26%,#10201b33 75%,#0e1717a6),var(--default-stadium) center 58%/cover;font:bold 23px/1 Arial,sans-serif;letter-spacing:-1.3px}
+.theme-default .mark{height:22px;width:auto;gap:2px}
+.theme-default .mark i{width:6px}
+.theme-default[aria-pressed=true]::after{top:50%;transform:translateY(-50%);right:16px;width:22px;height:22px}
+.theme-tag{margin-left:12px;border-radius:5px;padding:4px 8px;background:#101916a6;border:1px solid #ffffff40;font:600 12px/1 DM,sans-serif;letter-spacing:0}
+#themeClubs .theme-choice:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:96px;padding:10px 6px 8px;font-size:13px;line-height:1.16;font-weight:600;letter-spacing:-.2px;text-wrap:balance;overflow-wrap:anywhere}
+#themeClubs .theme-choice[aria-pressed=true]{background:color-mix(in srgb,var(--team-accent) 10%,#1c2022);color:var(--team-accent)}
+#themeClubs .theme-choice span:last-child{display:grid;place-items:center;min-height:2.32em}
+.theme-badge{width:38px;height:38px;background:var(--badge,var(--united-crest)) center/contain no-repeat;filter:drop-shadow(0 2px 3px #0004)}
+@media(hover:hover){
+  .theme-choice:hover{border-color:var(--team-accent);color:var(--team-accent)}
+  .theme-choice:hover .theme-badge{transform:translateY(-2px)}
+  #themeClose:hover{background:#ffffff14}
+}
+@media(prefers-reduced-motion:no-preference){
+  .theme-choice,.theme-picker{transition:border-color .14s,color .14s}
+  .theme-badge{transition:transform .14s ease-out}
+}
+@media(max-width:680px){#themeClubs{grid-template-columns:repeat(4,minmax(0,1fr));flex-basis:516px}}
+@media(max-width:540px){
+  #themeDialog{margin:auto auto 0;width:100%;max-width:100%;padding:12px 14px max(14px,env(safe-area-inset-bottom));border-radius:20px 20px 0 0;border-bottom:0;height:88vh;height:88dvh}
+  #themeTitle{font-size:21px}
+  .theme-heading{margin-bottom:10px}
+  .theme-default{min-height:64px;padding-left:14px}
+  .theme-tools{margin:14px 0 10px}
+  .theme-tools h3{font-size:15px}
+  #themeSearch{font-size:16px}
+  #themeClubs{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  #themeClubs .theme-choice:not([hidden]){font-size:12px;min-height:90px;padding-inline:3px}
+  .theme-badge{width:35px;height:35px}
+  #themeClubs .theme-choice[aria-pressed=true]::after{right:5px;top:5px;width:16px;height:16px}
+  .theme-picker{min-height:40px;padding-inline:11px}
+}
+@media(max-height:490px){
+  #themeDialog{padding-block:6px 10px;height:96vh;height:96dvh;max-height:96dvh}
+  .theme-heading{margin-bottom:4px}
+  .theme-default{min-height:44px}
+  .theme-tools{margin:6px 0}
+  #themeClubs{min-height:94px}
+}
 :root[data-theme="manchester-united"]{
-  --crest-image:url(manchester-united-crest.png);--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
+  --crest-image:var(--united-crest);--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
 }
 .club-signature{display:none}
 [data-club-theme] .brand{--brand-lime:var(--accent);color:var(--accent)}

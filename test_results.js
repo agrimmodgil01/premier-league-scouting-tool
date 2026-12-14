@@ -13,6 +13,24 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),contex
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
 
+test('theme search covers the full league and supports common club abbreviations',()=>{
+  const scope = vm.createContext({});
+  const clubs = vm.runInContext(fs.readFileSync(__dirname+'/dist/themes.js','utf8')+'\nteamThemes',scope);
+  const source = fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  vm.runInContext(source.slice(source.indexOf('function clubThemeMatches'),source.indexOf('function setupThemePicker')),scope);
+  const results = query => Array.from(clubs).filter(club=>scope.clubThemeMatches(club,query)).map(club=>club.name);
+  assert.equal(results('  ').length,20);
+  assert.deepEqual(results(' Man  UTD '),['Manchester United']);
+  assert.deepEqual(results('man city'),['Manchester City']);
+  assert.deepEqual(results('Brighton and Hove'),['Brighton & Hove Albion']);
+  assert.deepEqual(results('no matching club'),[]);
+  for (const club of clubs) {
+    assert.deepEqual(results(club.name),[club.name]);
+    const folder = club.code === 1 ? 'dist' : 'static';
+    assert.ok(fs.existsSync(__dirname+'/'+folder+'/'+club.crest),club.name);
+  }
+});
+
 test('all 20 home venues resolve, including league aliases and venue changes',()=>{
   const app=vm.createContext({});
   for (const name of ['themes','preview'])

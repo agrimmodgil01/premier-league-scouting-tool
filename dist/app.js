@@ -9,6 +9,7 @@ const metrics = {
   GK:['Saves','Goals conceded','Clean sheets','Accurate passes','Accurate long balls']
 };
 const paths = {
+  search:'<circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/>',
   table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 9v11"/>',
   pitch:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16M3 9h3v6H3m18-6h-3v6h3"/><circle cx="12" cy="12" r="3"/>',
   radar:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7"/>',
@@ -22,7 +23,6 @@ const paths = {
 const icon = key => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[key]+'</svg>';
 document.querySelectorAll('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
 const themeSelect = $('themeSelect');
-themeSelect.querySelector('optgroup').append(...teamThemes.map(club => new Option(club.name, club.id)));
 themeSelect.value = document.documentElement.dataset.theme || 'default';
 const appIcon = $('appIcon');
 const defaultIcon = appIcon.href;
@@ -35,6 +35,7 @@ if (inDashboardFrame) {
 function syncThemeIcon() {
   const theme = themeSelect.value;
   const club = themesById.get(theme);
+  themeSelect.setAttribute('aria-label', 'Theme, current selection ' + (club?.name || 'Touchline default'));
   document.querySelector('.club-signature strong').textContent = club?.name || '';
   document.querySelector('.club-signature span').textContent = club?.ground || '';
   appIcon.href = club ? (club.code === 1 ? appIcon.dataset.united : themeAssetBase + 'team-assets/' + club.code + '.svg') : defaultIcon;
@@ -46,11 +47,85 @@ function syncThemeIcon() {
   }
 }
 syncThemeIcon();
-themeSelect.onchange = () => {
-  applyClubTheme(themeSelect.value);
-  try { localStorage.setItem('touchline-theme', themeSelect.value); } catch { /* Keep this session's selection. */ }
-  syncThemeIcon();
-};
+function clubThemeMatches(club, query) {
+  const name = club.name.toLowerCase().replace(/&/g, 'and');
+  const words = query.toLowerCase().replace(/&/g, 'and').replace(/\butd\b/g, 'united').trim().split(/\s+/);
+  return words.every(word => name.includes(word));
+}
+
+function setupThemePicker() {
+  const dialog = $('themeDialog');
+  const search = $('themeSearch');
+  const grid = $('themeClubs');
+  const empty = $('themeEmpty');
+  function filterClubs() {
+    let count = 0;
+    for (const button of grid.children) {
+      button.hidden = !clubThemeMatches(themesById.get(button.dataset.themeChoice), search.value);
+      if (!button.hidden) count++;
+    }
+    empty.hidden = count > 0;
+    grid.scrollTop = 0;
+  }
+  themeSelect.onclick = () => {
+    if (!grid.childElementCount) {
+      for (const club of teamThemes) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'theme-choice';
+        button.dataset.themeChoice = club.id;
+        button.style.setProperty('--team-accent', club.accent);
+        if (club.code !== 1) {
+          button.style.setProperty('--badge', 'url("' + new URL(themeAssetBase + club.crest, document.baseURI).href + '")');
+        }
+        button.innerHTML = '<span class="theme-badge" aria-hidden="true"></span><span>' + escapeText(club.name) + '</span>';
+        grid.append(button);
+      }
+    }
+    search.value = '';
+    filterClubs();
+    for (const button of dialog.querySelectorAll('[data-theme-choice]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.themeChoice === themeSelect.value));
+    }
+    themeSelect.setAttribute('aria-expanded', 'true');
+    dialog.showModal();
+    const selected = grid.querySelector('[aria-pressed="true"]');
+    if (selected && selected.offsetTop + selected.offsetHeight > grid.offsetTop + grid.clientHeight) {
+      selected.scrollIntoView({block:'center'});
+    }
+  };
+  search.oninput = filterClubs;
+  search.onkeydown = event => {
+    if (event.isComposing) return;
+    const matches = grid.querySelectorAll('button:not([hidden])');
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      matches[0]?.focus();
+    } else if (event.key === 'Enter' && matches.length === 1) {
+      event.preventDefault();
+      matches[0].click();
+    }
+  };
+  $('themeClose').onclick = () => dialog.close();
+  dialog.onclose = () => themeSelect.setAttribute('aria-expanded', 'false');
+  dialog.onclick = event => {
+    if (event.target === dialog) {
+      const rect = dialog.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+      return;
+    }
+    const choice = event.target.closest('[data-theme-choice]');
+    if (!choice) return;
+    dialog.close();
+    const id = choice.dataset.themeChoice;
+    if (id === themeSelect.value) return;
+    themeSelect.value = id;
+    applyClubTheme(id);
+    try { localStorage.setItem('touchline-theme', id); } catch { /* Keep this session's selection. */ }
+    syncThemeIcon();
+  };
+}
+setupThemePicker();
 
 let {players, registry, published, stability} = bundledSnapshot;
 let modelPlayers = players;

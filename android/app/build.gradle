@@ -44,8 +44,8 @@ android {
         applicationId 'com.agrimmodgil.touchline'
         minSdk 26
         targetSdk 36
-        versionCode 40
-        versionName '1.20.0'
+        versionCode 41
+        versionName '1.21.0'
     }
     sourceSets.main.assets.srcDirs = ['../../dist', '../../static']
     sourceSets.main.res.srcDir(generatedThemes.get().dir('res').asFile)
