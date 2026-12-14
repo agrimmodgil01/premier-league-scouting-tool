@@ -52,6 +52,7 @@ public class MatchAlerts extends JobService {
         }
     }
     static final long HOUR = 3600000L;
+    static final long LINEUP_WINDOW = 2*HOUR;
     private volatile Thread worker;
 
     static SharedPreferences store(Context c) {
@@ -177,17 +178,22 @@ public class MatchAlerts extends JobService {
     }
 
     static PendingIntent openMatch(Context c,String id) {
+        return openMatch(c,id,false);
+    }
+
+    static PendingIntent openMatch(Context c,String id,boolean lineup) {
         Intent open=new Intent(c,ScoutingActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        open.putExtra("fixture",id);
-        return PendingIntent.getActivity(c,Integer.parseInt(id),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        open.putExtra("fixture",id).putExtra("lineup",lineup);
+        // PendingIntent identity ignores extras. Keep the lineup tap independent of later events.
+        int request=lineup?-Integer.parseInt(id):Integer.parseInt(id);
+        return PendingIntent.getActivity(c,request,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static void send(Context c,String id,String key,String title,String body,String event) {
-        if (!claim(c,id,key)) return;
         NotificationManager manager=c.getSystemService(NotificationManager.class);
-        if (!manager.areNotificationsEnabled()) return;
+        if (!manager.areNotificationsEnabled() || !claim(c,id,key)) return;
         Notification notice=new Notification.Builder(c,eventChannel(c,manager,event)).setSmallIcon(R.drawable.alert_icon)
-            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id))
+            .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,"LINEUPS".equals(event)))
             .setGroup("fixture-"+id).setTimeoutAfter(4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
@@ -203,7 +209,7 @@ public class MatchAlerts extends JobService {
                 if (kickoff==0) continue;
                 if (now>kickoff+4*HOUR) {
                     prefs.edit().remove(id).remove("seen"+id).apply();
-                } else next=Math.min(next,Math.max(30000L,kickoff-now));
+                } else next=Math.min(next,Math.max(30000L,nextCheck(c,id,kickoff)-now));
             } catch (JSONException ignored) {}
         }
         JobScheduler jobs=c.getSystemService(JobScheduler.class);
@@ -239,6 +245,7 @@ public class MatchAlerts extends JobService {
     static String fetch(String path) throws Exception {
         URL url=new URL("https://sdp-prem-prod.premier-league-prod.pulselive.com/api/"+path);
         HttpURLConnection conn=(HttpURLConnection)url.openConnection();
+        conn.setUseCaches(false);
         conn.setInstanceFollowRedirects(false);
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(6000);
@@ -251,9 +258,49 @@ public class MatchAlerts extends JobService {
         return text.toString();
     }
 
+    static long nextCheck(Context context,String id,long kickoff) {
+        return store(context).getStringSet("seen"+id,new HashSet<>()).contains("lineups")
+                ? kickoff : kickoff-LINEUP_WINDOW;
+    }
+
+    static boolean completeSheet(JSONObject team,JSONObject watch) throws JSONException {
+        if (team==null || !watch.has(team.getString("teamId"))) return false;
+        JSONObject shape=team.optJSONObject("formation");
+        JSONArray rows=shape==null?null:shape.optJSONArray("lineup");
+        if (rows==null || rows.length()<2 || rows.getJSONArray(0).length()!=1) return false;
+        Set<String> roster=new HashSet<>(), starters=new HashSet<>();
+        JSONArray players=team.getJSONArray("players");
+        for (int i=0;i<players.length();i++) {
+            JSONObject player=players.getJSONObject(i);
+            if (!(player.optString("knownName")+player.optString("firstName")+player.optString("lastName")).trim().isEmpty())
+                roster.add(player.getString("id"));
+        }
+        StringBuilder formation=new StringBuilder();
+        for (int r=0;r<rows.length();r++) {
+            JSONArray row=rows.getJSONArray(r);
+            if (r>1) formation.append('-');
+            if (r>0) formation.append(row.length());
+            for (int i=0;i<row.length();i++) {
+                String id=row.getString(i);
+                if (!roster.contains(id) || !starters.add(id)) return false;
+            }
+        }
+        return starters.size()==11 && formation.toString().equals(shape.optString("formation"));
+    }
+
     static void check(Context context,String id,JSONObject watch,MatchBoard board) throws Exception {
         long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
-        if (now<kickoff || now>kickoff+4*HOUR) return;
+        if (now<kickoff) {
+            if (now<nextCheck(context,id,kickoff)) return;
+            JSONObject data=new JSONObject(fetch("v3/matches/"+id+"/lineups"));
+            JSONObject home=data.optJSONObject("home_team"),away=data.optJSONObject("away_team");
+            if (completeSheet(home,watch) && completeSheet(away,watch) &&
+                    !home.getString("teamId").equals(away.getString("teamId")) &&
+                    new JSONObject(store(context).getString(id,"{}")).optLong("kickoff")==kickoff)
+                send(context,id,"lineups","Official lineups are in",watch.getString("title"),"LINEUPS");
+            return;
+        }
+        if (now>kickoff+4*HOUR) return;
         JSONArray events=new JSONArray(fetch("v1/matches/"+id+"/timeline"));
         HashMap<String,Long> previous=new HashMap<>();
         boolean ended=false;

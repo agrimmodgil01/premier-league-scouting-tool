@@ -134,11 +134,13 @@ button.fixture-row:hover{background:#ffffff07}
   }
   nav a[aria-current=page]::after{animation:nav-mark 150ms ease-out}
   @keyframes nav-mark{from{opacity:.4;transform:scaleX(.65)}}
-  dialog[open]{animation:dialog-in 175ms cubic-bezier(.2,.75,.25,1)}
+  dialog[open]{animation:dialog-in 195ms cubic-bezier(.18,.78,.22,1)}
   dialog[open]::backdrop{animation:backdrop-in 140ms ease-out}
+  dialog[open].closing::backdrop{animation:backdrop-out 145ms ease-in forwards}
+  .team-alerts summary:after{transition:transform 185ms ease}
   dialog[open].swipe-away::backdrop{animation:backdrop-out 205ms ease-in forwards}
   @keyframes backdrop-out{to{opacity:0}}
-  @keyframes dialog-in{from{opacity:0;transform:translateY(7px)}}
+  @keyframes dialog-in{from{opacity:0;transform:translateY(14px) scale(.985)}}
   @keyframes backdrop-in{from{opacity:0}}
   /* Slide one highlight between equal-width buttons. Keep the selected button
      backgrounds as a fallback on older WebViews and when motion is disabled. */

@@ -106,17 +106,12 @@ function setupThemePicker() {
       matches[0].click();
     }
   };
-  $('themeClose').onclick = () => dialog.close();
+  $('themeClose').onclick = () => dismissDialog(dialog);
   dialog.onclose = () => themeSelect.setAttribute('aria-expanded', 'false');
   dialog.onclick = event => {
-    if (event.target === dialog) {
-      const rect = dialog.getBoundingClientRect();
-      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
-      return;
-    }
     const choice = event.target.closest('[data-theme-choice]');
-    if (!choice) return;
-    dialog.close();
+    if (!choice || dialog.classList.contains('closing')) return;
+    dismissDialog(dialog);
     const id = choice.dataset.themeChoice;
     if (id === themeSelect.value) return;
     themeSelect.value = id;
@@ -364,8 +359,58 @@ function openDialog(title,html,player) {
   $('dialogBody').innerHTML='<div class="modal-content">'+html+'</div>';
   if (!$('dialog').open) $('dialog').showModal();
 }
-$('close').onclick=()=>$('dialog').close();
-$('dialog').onclick=e=>{if(e.target===$('dialog')){const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)e.target.close();}};
+function dismissDialog(dialog,after) {
+  if (!dialog.open || dialog.classList.contains('closing')) return;
+  const finish=()=>{
+    dialog.classList.remove('closing');
+    if (dialog.open) dialog.close();
+    after?.();
+  };
+  if (!dialog.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
+  dialog.classList.add('closing');
+  const move=dialog.animate([
+    {opacity:1,transform:'none'},
+    {opacity:0,transform:'translateY(12px) scale(.985)'}
+  ],{duration:145,easing:'cubic-bezier(.4,0,1,1)'});
+  move.onfinish=finish;
+}
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.addEventListener('cancel',event=>{event.preventDefault();dismissDialog(dialog);});
+  dialog.addEventListener('click',event=>{
+    if (event.target!==dialog) return;
+    const box=dialog.getBoundingClientRect();
+    if (event.clientX<box.left || event.clientX>box.right || event.clientY<box.top || event.clientY>box.bottom)
+      dismissDialog(dialog);
+  });
+}
+
+// Animate disclosure height without leaving a fixed size after the contents change.
+const disclosures=new WeakMap();
+document.addEventListener('click',event=>{
+  const summary=event.target.closest('summary');
+  const menu=summary?.parentElement;
+  if (event.defaultPrevented || menu?.tagName!=='DETAILS' || !menu.animate ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  event.preventDefault();
+  const previous=disclosures.get(menu);
+  if (previous) {
+    previous.reverse();
+    return;
+  }
+  const start=menu.getBoundingClientRect().height;
+  const opening=!menu.open;
+  if (opening) menu.open=true;
+  const end=opening?menu.getBoundingClientRect().height:
+    summary.getBoundingClientRect().height+menu.offsetHeight-menu.clientHeight;
+  const animation=menu.animate([{height:start+'px',overflow:'hidden'},{height:end+'px',overflow:'hidden'}],
+    {duration:opening?215:165,easing:'cubic-bezier(.2,.75,.25,1)'});
+  disclosures.set(menu,animation);
+  animation.onfinish=()=>{
+    menu.open=animation.playbackRate>0?opening:!opening;
+    disclosures.delete(menu);
+  };
+});
+$('close').onclick=()=>dismissDialog($('dialog'));
 function pickPlayer() {
   openDialog('Select reference player','<input id="pickQuery" class="search pick-search" placeholder="Search player or club" aria-label="Search reference players"><div id="pickList" class="pick-list"></div>');
   const list=()=>{
@@ -374,7 +419,7 @@ function pickPlayer() {
     $('pickList').scrollTop=0;
   };
   $('pickQuery').oninput=list;list();$('pickQuery').focus();
-  $('pickList').onclick=e=>{const btn=e.target.closest('[data-pick]');if(!btn)return;reference=players.find(p=>p.id===btn.dataset.pick);if(reference.value==null)onlyCheaper=false;selectedId=null;simPage=0;$('dialog').close();renderSimilarity();$('change').focus({preventScroll:true});};
+  $('pickList').onclick=e=>{const btn=e.target.closest('[data-pick]');if(!btn)return;reference=players.find(p=>p.id===btn.dataset.pick);if(reference.value==null)onlyCheaper=false;selectedId=null;simPage=0;dismissDialog($('dialog'),()=>{renderSimilarity();$('change').focus({preventScroll:true});});};
 }
 function renderValueTable(){
   const filtered=players.filter(p=>(fullRoster || (p.percentiles && p.weightedMinutes>=minuteFloor))&&(flagFilter==='All flags'||p.flag===flagFilter)&&(positionFilter==='All positions'||role[p.pos]===positionFilter)&&contains(p,query))
@@ -604,7 +649,7 @@ function enablePullToClose(dialog) {
   dialog.addEventListener('close',reset);
   dialog.addEventListener('touchstart',event=>{
     if (pull) settle(false);
-    if (motion || event.touches.length!==1 || !atTop() ||
+    if (motion || dialog.classList.contains('closing') || event.touches.length!==1 || !atTop() ||
         event.target.closest('input, textarea, select, [contenteditable]')) return;
     const {clientX:x,clientY:y}=event.touches[0];
     const box=dialog.getBoundingClientRect();

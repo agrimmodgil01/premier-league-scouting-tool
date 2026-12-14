@@ -339,6 +339,7 @@ function receivePreviewLineups({id,request,lineups}) {
   }
   if (official.home || official.away) publishedSheets.set(sheetKey(p.game),official);
   p.official=official;
+  if (official.home && official.away) lineupReady(p.game,official);
   p.lineupDelayed=!lineups;
   if (p.tab===3) paintPreview();
   const until=p.game.time-Date.now();
@@ -458,7 +459,7 @@ function swipeStep(dx,dy) {
   return Math.abs(dx)>=48 && Math.abs(dx)>1.6*Math.abs(dy)?-Math.sign(dx):0;
 }
 
-function showFixturePreview(game,names) {
+function showFixturePreview(game,names,initialTab=0) {
   stopPreview();
   const p=openPreview={game,names,tab:0,expanded:false,official:publishedSheets.get(sheetKey(game))};
   const tabs=previewTabs.map((title,i)=>'<button role="tab" aria-controls="previewPanel" id="previewTab'+i+'">'+title+'</button>').join('');
@@ -499,7 +500,7 @@ function showFixturePreview(game,names) {
     start=null;
     if (step) select(p.tab+step);
   },{passive:true});
-  select(0);
+  select(initialTab);
   checkVenue(p);
   checkPreviewLineups(p);
   p.timer=setInterval(()=>{

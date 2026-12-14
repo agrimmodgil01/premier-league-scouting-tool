@@ -84,14 +84,17 @@ public final class MatchTracker extends Service {
                 try {
                     JSONObject watch=new JSONObject((String)item.getValue());
                     long kickoff=watch.optLong("kickoff");
+                    if (kickoff<=0 || now>=kickoff+4*MatchAlerts.HOUR) continue;
+                    long check=MatchAlerts.nextCheck(c,item.getKey(),kickoff);
+                    if (check>now) next=Math.min(next,check);
+                    else active.put(item.getKey(),watch);
                     if (kickoff>now) next=Math.min(next,kickoff);
-                    else if (kickoff>0 && now<kickoff+4*MatchAlerts.HOUR) active.put(item.getKey(),watch);
                 } catch (JSONException ignored) { /* Discard malformed saved fixtures. */ }
             }
         }
     }
 
-    // Only the next kickoff needs an alarm. Reschedule on edits, reboot and permission changes.
+    // Wake for the next lineup window or kickoff. Stop pre-match polling once both XIs arrive.
     static void plan(Context c) {
         if (enabled(c)) MatchAlerts.ensureChannels(c);
         AlarmManager alarms=c.getSystemService(AlarmManager.class);
@@ -179,6 +182,7 @@ public final class MatchTracker extends Service {
         int start=latestStart;
         Fixtures fixtures=new Fixtures(this);
         if (!status(this).equals("ready") || fixtures.active.isEmpty()) {
+            if (fixtures.active.isEmpty()) plan(this);
             stopSelf(start);
             return;
         }
@@ -192,6 +196,13 @@ public final class MatchTracker extends Service {
         for (Map.Entry<String,JSONObject> entry:fixtures.active.entrySet()) {
             if (worker.isShutdown() || !enabled(this)) return;
             String id=entry.getKey();
+            if (entry.getValue().optLong("kickoff")>System.currentTimeMillis()) {
+                if (statusText.length()>0) statusText.append("  •  ");
+                statusText.append("Waiting for lineups · ").append(entry.getValue().optString("title"));
+                try { MatchAlerts.check(this,id,entry.getValue(),null); }
+                catch (Exception ignored) { /* Wait for both official sheets. */ }
+                continue;
+            }
             MatchBoard board=MatchBoard.read(id);
             if (board!=null) boards.put(id,board);
             else boards.remove(id);

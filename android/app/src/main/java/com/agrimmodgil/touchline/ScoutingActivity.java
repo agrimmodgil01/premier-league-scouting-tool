@@ -189,8 +189,10 @@ public class ScoutingActivity extends Activity {
     private void openNotification(Intent intent) {
         String id=intent.getStringExtra("fixture");
         if (id==null || !id.matches("[0-9]{7}")) return;
+        boolean lineup=intent.getBooleanExtra("lineup",false);
         intent.removeExtra("fixture");
-        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:'"+id+"'}))",null);
+        intent.removeExtra("lineup");
+        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:{id:'"+id+"',lineup:"+lineup+"}}))",null);
     }
 
     @Override
@@ -267,7 +269,7 @@ public class ScoutingActivity extends Activity {
     }
 
     private void navigateBack() {
-        dashboard.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d)d.close();return !!d})()", result -> {
+        dashboard.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d)dismissDialog(d);return !!d})()", result -> {
             if ("true".equals(result)) return;
             if (dashboard.canGoBack()) dashboard.goBack(); else finish();
         });

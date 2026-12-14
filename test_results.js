@@ -163,7 +163,7 @@ test('verified XIs replace predictions independently and survive delayed or unre
   let html='',delay;
   const app=vm.createContext({p,clubFeed:feed,$:()=>({open:true}),escapeText:String,clearTimeout(){},
     setTimeout(fn,ms){delay=ms;return 1;},lineupPitch:s=>s.rows.flat().map(x=>x.name).join(','),benchList:()=>''});
-  for(const file of ['match-centre','preview']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  for(const file of ['live-alerts','match-centre','preview']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   vm.runInContext('openPreview=p',app);
   app.paintPreview=()=>{html=app.previewLineups(p);};
   app.paintPreview();
@@ -190,6 +190,64 @@ test('verified XIs replace predictions independently and survive delayed or unre
   assert.equal(html.match(/Official XI/g).length,2);
   assert.equal(delay,60000);
 });
+
+test('official lineup alerts require both teams, honor mutes and send once per fixture',()=>{
+  const fixture={code:2645340,team_h:1,team_a:2,kickoff_time:new Date(Date.now()+600000).toISOString()};
+  const game={id:'2645340',time:Date.parse(fixture.kickoff_time),home:54,away:94};
+  const messages=[],desktop=[],toasts=[];
+  const app=vm.createContext({game,fixture,clubFeed:{...feed,clubs:[{code:54,name:'Home'},{code:94,name:'Away'}]},
+    embedded:true,document:{hidden:false},window:{parent:{postMessage:m=>messages.push(m)}}});
+  for (const f of ['fulltime','live-alerts','match-centre','preview'])
+    vm.runInContext(fs.readFileSync(__dirname+'/dist/'+f+'.js','utf8'),app);
+  app.desktopAlert=(...args)=>desktop.push(args);
+  app.announce=(...args)=>toasts.push(args);
+  const run=code=>vm.runInContext(code,app);
+  run("followedClubs.add(54);followedClubs.add(94);subscriptions.set(game.id,makeWatch(fixture,false))");
+  const at=Date.now();
+  app.pollLineupAlerts([fixture],at);
+  assert.deepEqual([...messages[0].ids],[game.id]);
+  const sheet=teamId=>({teamId,formation:{formation:'4-3-3',lineup:[[1],[2,3,4,5],[6,7,8],[9,10,11]]},
+    players:Array.from({length:11},(_,i)=>({id:i+1,knownName:'Player '+i}))});
+  const data={home_team:sheet(54),away_team:sheet(94)};
+  app.receiveWatchedSheets(game.id,at,{home_team:data.home_team});
+  app.receiveWatchedSheets(game.id,at-1,data);
+  assert.equal(desktop.length,0);
+  run('mutedGames.add(game.id)');
+  app.receiveWatchedSheets(game.id,at,data);
+  assert.equal(desktop.length,0);
+  run('mutedGames.clear()');
+  app.receiveWatchedSheets(game.id,at,data);
+  app.receiveWatchedSheets(game.id,at,data);
+  app.pollLineupAlerts([fixture],at+15000);
+  assert.equal(desktop.length,1);
+  assert.equal(messages.length,1);
+  assert.equal(desktop[0][3].id,game.id);
+  assert.equal(desktop[0][3].lineup,true);
+  assert.equal(toasts.length,1);
+  assert.equal(run('subscriptions.get(game.id).seen[0]'),'lineups');
+  assert.equal(run('publishedSheets.size'),1);
+});
+
+test('lineup notification taps open the right fixture and route to the match after kickoff',()=>{
+  const fixture={code:2645340,team_h:1,team_a:2,kickoff_time:new Date(Date.now()+600000).toISOString()};
+  const opened=[];
+  const app=vm.createContext({embedded:true,clubFeed:{...feed,upcoming:[fixture]},fixture,
+    document:{querySelector:()=>null},window:{scrollTo(){}},checkResults(){}});
+  for (const file of ['fulltime','live-alerts','fixtures','preview'])
+    vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
+  app.onFixturePage=()=>true;
+  app.showMatch=g=>opened.push('live'+g.id);
+  app.showFixturePreview=(g,names,tab)=>opened.push(g.id+'-'+tab);
+  app.pollLive=()=>app.showPendingFixture(Date.now());
+  app.openAlertFixture({id:'2645340',lineup:true});
+  app.pollLive();
+  assert.deepEqual(opened,['2645340-3']);
+  fixture.started=true;
+  vm.runInContext('fixtureList=[fixture]',app);
+  app.openAlertFixture({id:'2645340',lineup:true});
+  assert.deepEqual(opened,['2645340-3','live2645340']);
+});
+
 
 test('Android calendar shortcut follows the current kickoff, clubs and confirmed venue',()=>{
   const app=vm.createContext({URLSearchParams,icon:key=>'['+key+']',escapeText:s=>s.replaceAll('&','&amp;')});
@@ -242,7 +300,7 @@ test('Android pull-to-close requires a fresh downward gesture at the top of ever
   const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const listeners={}, motion=[], list={scrollTop:0}, reduced={matches:false};
   const dialog={
-    scrollTop:0,open:true,style:{},classList:{add(){},remove(){}},
+    scrollTop:0,open:true,style:{},classList:{add(){},remove(){},contains(){return false;}},
     getBoundingClientRect:()=>({left:10,top:40,right:380,bottom:740,height:700}),
     querySelectorAll:()=>[list],
     addEventListener:(name,handler)=>listeners[name]=handler,

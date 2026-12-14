@@ -206,8 +206,37 @@ def match_updates():
     match_listener(key="match_listener", data=data, default={"match":None}, on_match_change=lambda:None)
 
 
+# Keep simultaneous watches separate from the single visible match request.
+lineup_listener = st.components.v2.component("touchline_lineup_alerts", js="""
+export default function({data, setStateValue}) {
+    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const receive = event => {
+        if (event.source === dashboard() && event.data?.type === 'touchline-check-lineups' &&
+            Number.isSafeInteger(event.data.request) && Array.isArray(event.data.ids))
+            setStateValue('watch', {ids:event.data.ids.slice(0,10), request:event.data.request});
+    };
+    window.addEventListener('message', receive);
+    if (data.request) dashboard()?.postMessage({type:'touchline-watched-sheets', ...data}, '*');
+    return () => window.removeEventListener('message', receive);
+}
+""")
+
+
+@st.fragment
+def lineup_alert_updates():
+    watch = st.session_state.get("lineup_listener", {}).get("watch") or {}
+    data = {"request": watch.get("request"), "sheets": {}}
+    if watch.get("ids"):
+        sources = json.loads((ASSETS / "clubs-v1.json").read_text(encoding="utf8")).get("matchSources", {})
+        for code in watch["ids"][:10]:
+            if isinstance(code, str) and code in sources:
+                data["sheets"][code] = official_lineups(code)
+    lineup_listener(key="lineup_listener", data=data, default={"watch":None}, on_watch_change=lambda:None)
+
+
 st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
 with st.container(key="favicon_sync"):
     browser_icon()
     result_updates()
     match_updates()
+    lineup_alert_updates()
