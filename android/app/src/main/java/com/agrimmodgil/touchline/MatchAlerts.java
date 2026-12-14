@@ -14,6 +14,8 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.media.AudioAttributes;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -26,6 +28,7 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Set;
@@ -34,6 +37,19 @@ import java.util.Set;
 public class MatchAlerts extends JobService {
     static final int REQUEST = 343;
     static final String CHANNEL = "match-events";
+    private enum Whistle {
+        KICKOFF("FIRST_HALF_START", "Kickoff", R.raw.whistle_kickoff),
+        HALF_TIME("FIRST_HALF_END", "Half time", R.raw.whistle_halftime),
+        FULL_TIME("SECOND_HALF_END", "Full time", R.raw.whistle_fulltime);
+
+        final String event, name;
+        final int sound;
+        Whistle(String event, String name, int sound) {
+            this.event=event;
+            this.name=name;
+            this.sound=sound;
+        }
+    }
     static final long HOUR = 3600000L;
     private volatile Thread worker;
 
@@ -86,7 +102,8 @@ public class MatchAlerts extends JobService {
                     if (MatchBoard.isGoal(incident)) {
                         if (claim(activity,id,key)) MatchBoard.goal(activity.getApplicationContext(),id,key,incident,null,
                             data.getString("title"),data.getString("body"));
-                    } else send(activity,id,key,data.getString("title"),data.getString("body"));
+                    } else send(activity,id,key,data.getString("title"),data.getString("body"),
+                            incident==null ? "" : incident.optString("eventType"));
                     break;
                 case "reschedule":
                     if (prefs.contains(id)) {
@@ -100,9 +117,39 @@ public class MatchAlerts extends JobService {
         } catch (JSONException ignored) { /* Reject incomplete messages. */ }
     }
 
+    static void ensureChannels(Context context) {
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        ArrayList<NotificationChannel> channels=new ArrayList<>();
+        channels.add(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
+        AudioAttributes audio=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+        for (Whistle whistle:Whistle.values()) {
+            // The channel and its sound URI survive upgrades, while numeric resource IDs can change.
+            String file=context.getResources().getResourceEntryName(whistle.sound);
+            NotificationChannel channel=new NotificationChannel(file,whistle.name+" whistle",NotificationManager.IMPORTANCE_HIGH);
+            channel.setSound(Uri.parse("android.resource://"+context.getPackageName()+"/raw/"+file),audio);
+            channels.add(channel);
+        }
+        manager.createNotificationChannels(channels);
+    }
+
+    private static String eventChannel(Context context,NotificationManager manager,String event) {
+        for (Whistle whistle:Whistle.values()) {
+            if (!whistle.event.equals(event)) continue;
+            // Respect existing users who already silenced or disabled match alerts.
+            NotificationChannel base=manager.getNotificationChannel(CHANNEL);
+            if (base!=null && (base.getImportance()<NotificationManager.IMPORTANCE_DEFAULT || base.getSound()==null))
+                return CHANNEL;
+            String id=context.getResources().getResourceEntryName(whistle.sound);
+            if (manager.getNotificationChannel(id)==null) ensureChannels(context);
+            return id;
+        }
+        return CHANNEL;
+    }
+
     static void enableNotifications(Activity activity) {
         NotificationManager manager = activity.getSystemService(NotificationManager.class);
-        manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
+        ensureChannels(activity);
         if (Build.VERSION.SDK_INT>=33 && activity.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                 !=PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},REQUEST);
@@ -126,11 +173,11 @@ public class MatchAlerts extends JobService {
         return PendingIntent.getActivity(c,Integer.parseInt(id),open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void send(Context c,String id,String key,String title,String body) {
+    private static void send(Context c,String id,String key,String title,String body,String event) {
         if (!claim(c,id,key)) return;
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
-        Notification notice=new Notification.Builder(c,CHANNEL).setSmallIcon(R.drawable.alert_icon)
+        Notification notice=new Notification.Builder(c,eventChannel(c,manager,event)).setSmallIcon(R.drawable.alert_icon)
             .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id))
             .setGroup("fixture-"+id).setTimeoutAfter(4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
@@ -217,7 +264,7 @@ public class MatchAlerts extends JobService {
             if (!team.isEmpty() && watch.has(team)) title+=" · "+watch.getString(team);
             if (MatchBoard.isGoal(event)) {
                 if (claim(context,id,key)) MatchBoard.goal(context.getApplicationContext(),id,key,event,board,title,watch.getString("title"));
-            } else send(context,id,key,title,board==null?watch.getString("title"):board.title());
+            } else send(context,id,key,title,board==null?watch.getString("title"):board.title(),type);
         }
         if (ended) store(context).edit().remove(id).remove("seen"+id).apply();
     }

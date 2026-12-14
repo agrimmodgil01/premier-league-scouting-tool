@@ -93,8 +93,7 @@ public final class MatchTracker extends Service {
 
     // Only the next kickoff needs an alarm. Reschedule on edits, reboot and permission changes.
     static void plan(Context c) {
-        if (enabled(c)) c.getSystemService(NotificationManager.class).createNotificationChannel(
-            new NotificationChannel(MatchAlerts.CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
+        if (enabled(c)) MatchAlerts.ensureChannels(c);
         AlarmManager alarms=c.getSystemService(AlarmManager.class);
         PendingIntent alarm=PendingIntent.getBroadcast(c,NOTICE,new Intent(c,Kickoff.class).setAction(START),
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);

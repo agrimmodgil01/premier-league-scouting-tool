@@ -180,6 +180,48 @@ test('team alerts cover home and away, persist mutes and preserve shared and ind
   assert.deepEqual(ids(),['2645339']);
 });
 
+test('only the three match boundaries play whistles, once each, without a second notification sound',async()=>{
+  const played=[],notices=[],native=[],tracks=new Map();
+  class Notification {
+    static permission='granted';
+    constructor(title,options){notices.push(options);}
+  }
+  const app=vm.createContext({
+    window:{Notification},Notification,players:[],clubFeed:feed,
+    $:id=>{
+      if (!tracks.has(id)) tracks.set(id,{
+        paused:true, pause(){this.paused=true;},
+        async play(){this.paused=false;played.push(id);}
+      });
+      return tracks.get(id);
+    }
+  });
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
+  app.announce=()=>{};
+  const watches=vm.runInContext('subscriptions',app);
+  const watch=id=>watches.set(id,{title:'Fulham vs Brentford',since:0,seen:[]});
+  const eventTypes=['FIRST_HALF_START','FIRST_HALF_END','SECOND_HALF_START','GOAL','SECOND_HALF_END'];
+  const timeline=eventTypes.map((eventType,i)=>({eventType,minutes:i,isoTimestampUtc:new Date().toISOString()}));
+  watch('2645337');
+  app.handleIncidents('2645337',{timeline});
+  app.handleIncidents('2645337',{timeline});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(played,['whistle-kickoff','whistle-halftime','whistle-fulltime']);
+  assert.equal(notices.length,5);
+  assert.equal(notices.filter(n=>n.silent).length,3);
+  await app.webMatchAlert('SECOND_HALF_END','Full time','Another fixture','other');
+  assert.equal(played.length,3);
+  tracks.get('whistle-kickoff').play=async()=>{throw Error('Autoplay blocked');};
+  await app.webMatchAlert('FIRST_HALF_START','Kickoff','Another fixture','later');
+  assert.equal(notices.at(-1).silent,undefined);
+  app.window.TouchlineAlerts={postMessage:s=>native.push(JSON.parse(s))};
+  watch('2645338');
+  app.handleIncidents('2645338',{timeline});
+  assert.deepEqual(native.map(n=>n.incident.eventType),eventTypes);
+  assert.equal(played.length,3);
+  assert.equal(notices.length,7);
+});
+
 test('match alerts only fire once and skip events from before opting in',()=>{
   const now=Date.now();
   const events=['FIRST_HALF_START','GOAL','RED_CARD','FIRST_HALF_END','SECOND_HALF_START',

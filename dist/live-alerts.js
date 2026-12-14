@@ -128,6 +128,31 @@ function followsMatch(f) {
   return [f.team_h,f.team_a].some(t=>followedClubs.has(clubFeed.fplTeams[t]));
 }
 
+const whistleNames={FIRST_HALF_START:'kickoff',FIRST_HALF_END:'halftime',SECOND_HALF_END:'fulltime'};
+let activeWhistle=null;
+
+async function webMatchAlert(eventType,title,body,tag) {
+  const name=whistleNames[eventType];
+  const sound=name && $('whistle-'+name);
+  let silent=false;
+  if (sound) {
+    // Simultaneous kickoffs share one whistle, but each fixture still gets its own alert.
+    if (activeWhistle===sound && !sound.paused) silent=true;
+    else {
+      try {
+        activeWhistle?.pause();
+        activeWhistle=sound;
+        sound.currentTime=0;
+        await sound.play();
+        silent=true;
+      } catch { /* Autoplay blocked. Leave the system notification sound enabled. */ }
+    }
+  }
+  if ('Notification' in window && Notification.permission==='granted') {
+    try { new Notification(title,silent?{body,tag,silent:true}:{body,tag}); } catch { /* In-app banner is still shown. */ }
+  }
+}
+
 function requestWebAlerts() {
   if (!window.TouchlineAlerts && 'Notification' in window && Notification.permission==='default' && window===window.top)
     Notification.requestPermission().catch(()=>{});
@@ -239,9 +264,7 @@ function handleIncidents(id,feed) {
     const title=[label,player || team].filter(Boolean).join(' · ');
     const body=feed.scores?watch.title.replace(' vs ',' '+feed.scores.join('–')+' '):watch.title;
     announce(title,body);
-    if (!nativeAlert({type:'event',id,key,title,body,incident:e}) && 'Notification' in window && Notification.permission==='granted') {
-      try { new Notification(title,{body,tag:id+key}); } catch { /* In-app banner is still shown. */ }
-    }
+    if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key);
   }
   if (watch.seen.length!==before || incidents.length) saveWatches();
 }
