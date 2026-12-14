@@ -454,8 +454,12 @@ button.fixture-row:hover{background:#ffffff07}
 .theme-swatches i{width:4px;height:14px;border-radius:1px;background:var(--accent)}
 .theme-swatches i:nth-child(2){opacity:.65}
 .theme-swatches i:last-child{opacity:.32}
-html:has(#themeDialog[open]){overflow:hidden}
-#themeDialog{width:min(726px,95%);max-height:92vh;max-height:92dvh;padding:16px 22px 22px;border:1px solid #ffffff26;border-radius:18px;overscroll-behavior:contain}
+/* Lock the page for every modal, including ones dismissed by Escape or Android Back. */
+html{scrollbar-gutter:stable}
+html:has(dialog[open]){overflow:hidden;overscroll-behavior:none}
+dialog[open]{overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{touch-action:none}
+#themeDialog{width:min(726px,95%);max-height:92vh;max-height:92dvh;padding:16px 22px 22px;border:1px solid #ffffff26;border-radius:18px}
 #themeDialog[open]{display:flex;flex-direction:column}
 #themeDialog::backdrop{background:#05080ad1;backdrop-filter:blur(5px)}
 .theme-heading,.theme-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
