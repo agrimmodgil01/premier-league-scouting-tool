@@ -22,6 +22,10 @@
 <script>
 (() => {
   const splash = document.getElementById('launch-screen');
+  if (location.hostname==='appassets.androidplatform.net') {
+    document.documentElement.classList.add('android-app');
+    splash.style.animationDelay='.8s';
+  }
   const finish = () => splash.remove();
   splash.addEventListener('click', finish, {once:true});
   splash.addEventListener('animationend', e => { if (e.target===splash) finish(); });

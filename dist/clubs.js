@@ -7,7 +7,8 @@ let resultsRequest = 0, resultsTimer = null, resultsChecked = 0;
 let liveForm = new Map();
 let liveStandings = null;
 const clubRemote = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/clubs-v1.json';
-const clubDate = date => new Intl.DateTimeFormat('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}).format(new Date(date));
+const clubDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const clubDate=date=>clubDateFormat.format(new Date(date));
 
 function validClubs(data) {
   const dated = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d));
@@ -25,7 +26,7 @@ function validClubs(data) {
 }
 
 function acceptClubs(data) {
-  if (!validClubs(data) || clubFeed && Date.parse(clubFeed.published) >= Date.parse(data.published)) return false;
+  if ((clubFeed && Date.parse(clubFeed.published)>=Date.parse(data?.published)) || !validClubs(data)) return false;
   const standings = data.standings;
   if (standings) {
     const keys = ['position','played','won','drawn','lost','goalsFor','goalsAgainst','points'];
@@ -111,7 +112,7 @@ function matchBadges(p,onPitch=false) {
 function benchList(sheet, showChanges=false) {
   if (!sheet?.bench?.length) return '';
   const items=sheet.bench.map(p=>{
-    const portrait=/^\d+$/.test(p.fotmob)?'<img alt="" width="32" height="32" loading="lazy" src="https://images.fotmob.com/image_resources/playerimages/'+p.fotmob+'.png" onerror="this.hidden=true">':'';
+    const portrait=/^\d+$/.test(p.fotmob)?'<img alt="" width="32" height="32" loading="lazy" decoding="async" src="https://images.fotmob.com/image_resources/playerimages/'+p.fotmob+'.png" onerror="this.hidden=true">':'';
     return '<li>'+portrait+'<div>'+(showChanges?subMarker(p.subOn,true)+subMarker(p.subOff,false):'')+'<span>'+escapeText(p.name)+'</span></div>'+
       (showChanges?matchBadges(p):'')+'</li>';
   }).join('');
@@ -142,7 +143,7 @@ function managerPortrait(manager) {
     credit = 'https://www.fotmob.com/players/'+photo.fotmob;
   } else return '';
   return '<a class="coach-portrait" href="'+escapeText(credit)+'" target="_blank" rel="noopener noreferrer" aria-label="Photo credits for '+escapeText(manager.name)+'" title="View photo source">'+
-    '<img src="'+escapeText(url)+'" width="60" height="60" alt="" onerror="this.parentElement.hidden=true"></a>';
+    '<img decoding="async" loading="lazy" src="'+escapeText(url)+'" width="60" height="60" alt="" onerror="this.parentElement.hidden=true"></a>';
 }
 
 function formFor(club) {
@@ -223,6 +224,7 @@ function receiveResults(request, fixtures, extra={}) {
   else if ($('resultsChecked')) $('resultsChecked').textContent = resultsStatus();
 }
 
+let fixtureRequestStarted=0;
 async function checkResults(force=false) {
   if (document.hidden || !clubFeed) {
     clearTimeout(resultsTimer);
@@ -231,13 +233,17 @@ async function checkResults(force=false) {
   }
   const request = Date.now();
   if (!force && resultsTimer !== null) return;
+  // Multiple views can request the initial Android schedule in the same frame.
+  if (fixtureRequestStarted && request-fixtureRequestStarted<10000) return;
   resultsRequest = request;
   scheduleResults(30000);
   if (embedded) {
     window.parent.postMessage({type:'touchline-check-results', request, matches:modelMatches}, '*');
   } else if (location.hostname === 'appassets.androidplatform.net') {
     const read = path=>fetch('/live/'+path,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
+    fixtureRequestStarted=request;
     const fixtures = await read('fixtures');
+    if (fixtureRequestStarted===request) fixtureRequestStarted=0;
     if (!Array.isArray(fixtures) || request!==resultsRequest) return;
     updateFixtures(fixtures);
     const finals = fixtures.filter(isFinal).sort((a,b)=>b.kickoff_time.localeCompare(a.kickoff_time));
@@ -290,7 +296,7 @@ function renderClubs() {
     options(clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</select></label></section>'+
     recentResults(club,names)+'<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
     '<label class="fixture-pick">Recent league match<select id="fixturePick">'+options(club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</select></label>'+
-    lineupPitch(match)+benchList(reportSide)+'</section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
+    '<div id="squadLineup">'+lineupPitch(match)+benchList(reportSide)+'</div></section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
     '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
     '<p class="source-line">FPL availability · Verified '+clubDate(club.medical.verified)+'</p>'+
     (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">FPL lists no injured or doubtful players for this club.</p>')+'</section></div></div>'+
@@ -304,8 +310,12 @@ function renderClubs() {
     $('clubPick').focus();
   };
   $('fixturePick').onchange=e=>{
-    selectedMatch=e.target.value;
-    renderClubs();
+    const next=club.matches.find(m=>m.id===e.target.value);
+    if (!next) return;
+    selectedMatch=next.id;
+    const side=clubFeed.matchReports?.[next.id]?.[next.home?'home':'away'];
+    content.querySelector('.formation').textContent=next.formation;
+    $('squadLineup').innerHTML=lineupPitch(next)+benchList(side);
     revealPanel(content.querySelector('.squad-pitch'));
     $('fixturePick').focus();
   };

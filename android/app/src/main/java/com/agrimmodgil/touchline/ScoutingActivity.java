@@ -226,7 +226,15 @@ public class ScoutingActivity extends Activity {
         dashboard.saveState(state);
     }
 
+    // Serialize theme changes without blocking WebView input on PackageManager calls.
+    private static final java.util.concurrent.ExecutorService iconUpdates =
+        java.util.concurrent.Executors.newSingleThreadExecutor();
+
     private void setLauncherIcon(String theme) {
+        iconUpdates.execute(() -> updateLauncherIcon(theme));
+    }
+
+    private void updateLauncherIcon(String theme) {
         PackageManager manager = getPackageManager();
         String alias;
         if ("default".equals(theme)) alias = ".MainActivity";

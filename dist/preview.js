@@ -40,11 +40,13 @@ function tickKickoff(p) {
   }
 }
 
+const previewDay=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+const previewZone=new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'});
 function previewHeader(game,names,standings) {
   const dated=Number.isFinite(game.time);
   const when=dated?new Date(game.time):null;
-  const day=dated?when.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'}):'Date to be confirmed';
-  const zone=dated?new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'}).formatToParts(when)
+  const day=dated?previewDay.format(when):'Date to be confirmed';
+  const zone=dated?previewZone.formatToParts(when)
     .find(p=>p.type==='timeZoneName')?.value:'';
   const team=code=>{
     const row=standings?.rows.find(r=>r.code===code);
@@ -296,12 +298,15 @@ function predictedSheet(club) {
   return used.size===11?{formation,rows:slots}:null;
 }
 
+// A refreshed club feed supplies new club objects, invalidating predictions.
+const predictedByClub=new WeakMap();
 function previewLineups(p) {
   const {game,names,official}=p;
   function side(key) {
     const code=game[key], confirmed=official?.[key];
     const club=clubFeed.clubs.find(c=>c.code===code);
-    const sheet=confirmed || predictedSheet(club);
+    if (!confirmed && club && !predictedByClub.has(club)) predictedByClub.set(club,predictedSheet(club));
+    const sheet=confirmed || predictedByClub.get(club);
     const status=confirmed?'Official XI':sheet?'Predicted XI':'Awaiting lineup';
     return '<section><h3><span>'+escapeText(names.get(code))+
       '<small class="xi-status '+(confirmed?'confirmed':'forecast')+'">'+status+'</small></span>'+
@@ -329,11 +334,18 @@ function validOfficial(side) {
   return starters.length===11 && all.every(p=>typeof p?.name==='string' && p.name.trim() && /^\d+$/.test(p.opta)) &&
     new Set(all.map(p=>String(p.opta))).size===all.length;
 }
+let savedSheetIndex;
+function savedSheets() {
+  if (savedSheetIndex) return savedSheetIndex;
+  try { savedSheetIndex=JSON.parse(localStorage.getItem(sheetStore)); } catch { /* Ignore corrupt storage. */ }
+  if (!savedSheetIndex || typeof savedSheetIndex!=='object') savedSheetIndex={};
+  return savedSheetIndex;
+}
 function readOfficialSheets(game) {
   const key=sheetKey(game);
   if (!publishedSheets.has(key) && typeof android!=='undefined' && android) {
     try {
-      const cached=JSON.parse(localStorage.getItem(sheetStore) || '{}')[key];
+      const cached=savedSheets()[key];
       if (cached && [cached.home,cached.away].every(side=>!side || validOfficial(side)) && (cached.home || cached.away))
         publishedSheets.set(key,cached);
     } catch { /* An invalid cache is a miss. */ }
@@ -373,10 +385,9 @@ function saveOfficialSheets(game,sides,saved=Date.now()) {
   publishedSheets.set(key,entry);
   if (typeof android==='undefined' || !android || !Number.isFinite(game.time)) return;
   try {
-    let cache;
-    try { cache=JSON.parse(localStorage.getItem(sheetStore)); } catch { /* Replace corrupt data. */ }
-    const entries=Object.entries(cache || {}).filter(([k])=>k!==key).slice(-39);
-    localStorage.setItem(sheetStore,JSON.stringify(Object.fromEntries([...entries,[key,entry]])));
+    const entries=Object.entries(savedSheets()).filter(([k])=>k!==key).slice(-39);
+    savedSheetIndex=Object.fromEntries([...entries,[key,entry]]);
+    localStorage.setItem(sheetStore,JSON.stringify(savedSheetIndex));
   } catch { /* In-memory cache still works if device storage is full. */ }
 }
 function stopLineupCheck(p) {
@@ -440,10 +451,27 @@ function resumePreview() {
   else checkPreviewLineups(p);
 }
 
+// One detached tree per tab, owned by this popup. Only reuse it when the
+// freshly computed markup still matches, including weather and official XIs.
+function swapMatchPanel(panel,view,html) {
+  if (!view.panels) { panel.innerHTML=html; return; }
+  if (view.visibleTab!==undefined && view.visibleTab!==view.tab) {
+    const fragment=document.createDocumentFragment();
+    fragment.append(...panel.childNodes);
+    view.panels.set(view.visibleTab,{fragment,html:view.html});
+  }
+  const saved=view.panels.get(view.tab);
+  view.panels.delete(view.tab);
+  if (saved?.html===html) panel.replaceChildren(saved.fragment);
+  else panel.innerHTML=html;
+  view.visibleTab=view.tab;
+}
+
 function paintPreview() {
   if (!openPreview || !$('previewPanel')) return;
   const p=openPreview,{game,names,tab}=p;
-  $('dialogTitle').textContent='Premier League'+(game.round?' · Matchweek '+game.round:'');
+  const title='Premier League'+(game.round?' · Matchweek '+game.round:'');
+  if ($('dialogTitle').textContent!==title) $('dialogTitle').textContent=title;
   const header=previewHeader(game,names,tab===2?(liveStandings || clubFeed.standings):null);
   if (p.header!==header) {
     $('previewHeader').innerHTML=header;
@@ -453,8 +481,8 @@ function paintPreview() {
   const html=tab===0?previewForm(p):tab===1?previewHistory(game,names,p.expanded):
     tab===2?leagueTableMarkup([game.home,game.away]):previewLineups(p);
   if (p.html===html) return;
+  swapMatchPanel($('previewPanel'),p,html);
   p.html=html;
-  $('previewPanel').innerHTML=html;
   if ($('allMeetings')) $('allMeetings').onclick=()=>{
     p.expanded=!p.expanded;
     paintPreview();
@@ -526,7 +554,7 @@ function swipeStep(dx,dy) {
 
 function showFixturePreview(game,names,initialTab=0) {
   stopPreview();
-  const p=openPreview={game,names,tab:0,expanded:false,official:readOfficialSheets(game)};
+  const p=openPreview={game,names,tab:0,expanded:false,panels:new Map(),official:readOfficialSheets(game)};
   const tabs=previewTabs.map((title,i)=>'<button role="tab" aria-controls="previewPanel" id="previewTab'+i+'">'+title+'</button>').join('');
   openDialog('Premier League','<div class="match-detail" id="preview"><div id="previewHeader"></div>'+
     '<div class="match-switch" role="tablist" aria-label="Fixture details">'+tabs+'</div>'+

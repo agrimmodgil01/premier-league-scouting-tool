@@ -306,6 +306,52 @@ test('commentary poll runs independently, with one request per five seconds',asy
   assert.deepEqual(notifications,['Penalty awarded · Hull City']);
 });
 
+test('player picker pages through the full squad and searches beyond the visible slice',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const players=Array.from({length:71},(_,i)=>({id:String(i),name:i===70?'Zúñiga':'Player '+i,club:'Home',pos:'MF'}));
+  const ids=[],events={},list={
+    set innerHTML(value){ ids.length=0; },
+    addEventListener(name,fn){events[name]=fn;},
+    insertAdjacentHTML(where,html){ids.push(...Array.from(html.matchAll(/data-pick="([0-9]+)"/g),m=>m[1]));},
+    clientHeight:420,scrollHeight:900,scrollTop:0
+  };
+  const input={value:'',focus(){}};
+  const app=vm.createContext({players,role:{MF:'Midfielder'},openDialog(){},$:id=>id==='pickList'?list:input,
+    money:()=>'',clubLabel:String,sampleSummary:()=>'',escapeText:String});
+  vm.runInContext(source.slice(source.indexOf('const normalized ='),source.indexOf('const contains ='))+
+    source.slice(source.indexOf('let pickerSource,'),source.indexOf('function renderValueTable')),app);
+  app.pickPlayer();
+  assert.equal(ids.length,24);
+  input.value='zuniga';input.oninput();
+  assert.deepEqual(ids,['70']);
+  input.value='';input.oninput();
+  events.scroll();events.scroll();events.scroll();
+  assert.equal(ids.length,71);
+  assert.equal(new Set(ids).size,71);
+  app.players=[{...players[0],name:'Zúñiga',id:'101'}];
+  input.value='zuniga';input.oninput();
+  assert.deepEqual(ids,['101']);
+});
+
+test('reusing match tabs never masks new or corrected lineups',()=>{
+  const view={panels:new Map()};
+  const app=notificationApp({document:{createDocumentFragment:()=>({append(...nodes){this.nodes=nodes;}})}});
+  const panel={childNodes:[],set innerHTML(html){this.childNodes=[{html}];},replaceChildren(f){this.childNodes=f.nodes;}};
+  function show(tab,html) {
+    view.tab=tab;
+    app.swapMatchPanel(panel,view,html);
+    view.html=html;
+    return panel.childNodes[0];
+  }
+  const predicted=show('xi','predicted');
+  show('table','standings');
+  assert.equal(show('xi','predicted'),predicted);
+  show('table','standings');
+  assert.equal(show('xi','official').html,'official');
+  assert.equal(show('xi','correction').html,'correction');
+  assert.equal(view.panels.size,1);
+});
+
 test('custom reminder respects switch, bounds, exact due time and kickoff cutoff',()=>{
   const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
   const watch={title:'Home vs Away',since:now-3600000,seen:[]};

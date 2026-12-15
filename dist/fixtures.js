@@ -52,12 +52,32 @@ function updateFixtures(fixtures) {
   if (onFixturePage()) drawSchedule();
 }
 
+// Keep a single Android fixture screen between visits. Data and clocks still
+// refresh on every return, and a new club snapshot rebuilds its filters.
+let fixtureScreen;
 function renderFixtures() {
   stopSoundTest();
   if (!clubFeed) {
     content.innerHTML='<p class="empty">Loading Premier League fixtures…</p>';
     return;
   }
+  if (fixtureScreen?.feed===clubFeed && fixtureScreen.codes===clubCodes) {
+    if (!$('fixtureBoard')) {
+      content.replaceChildren(...fixtureScreen.nodes);
+      const alerts=content.querySelector('.team-alerts');
+      alerts.open=false;
+      if ($('trackerControl')) $('trackerControl').innerHTML=trackerControl();
+    }
+  } else {
+    buildFixtureScreen();
+    if (android) fixtureScreen={feed:clubFeed,codes:clubCodes,nodes:Array.from(content.children)};
+  }
+  drawSchedule();
+  pollLive();
+  if (Date.now()-fixtureChecked>30000) checkResults(true);
+}
+
+function buildFixtureScreen() {
   const options = (items,selected)=>items.map(([id,label])=>
     '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+escapeText(label)+'</option>').join('');
   const zone = new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'}).formatToParts(new Date())
@@ -88,9 +108,6 @@ function renderFixtures() {
     drawSchedule(true);
   };
   fixtureMarkup=null;
-  drawSchedule();
-  pollLive();
-  if (Date.now()-fixtureChecked>30000) checkResults(true);
 }
 
 function scoredSchedule() {
@@ -104,14 +121,17 @@ function drawSchedule(filterChanged=false) {
   const {live,upcoming,finished}=splitFixtures(scoredSchedule(),clubFeed.fplTeams,now,fixtureClub,fixtureRound);
   if (filterChanged && fixtureRound && (!upcoming.length || !finished.length)) fixtureHistory=!!finished.length;
   for (const [id,label,count,active] of [['upcomingList','Upcoming',upcoming.length,!fixtureHistory],['resultsList','Results',finished.length,fixtureHistory]]) {
-    $(id).textContent=label+' · '+count;
-    $(id).setAttribute('aria-pressed',String(active));
+    const button=$(id),text=label+' · '+count;
+    if (button.textContent!==text) button.textContent=text;
+    if (button.getAttribute('aria-pressed')!==String(active)) button.setAttribute('aria-pressed',String(active));
   }
   const status=$('liveState');
   status.classList.toggle('is-live',fresh && !!live.length);
-  status.textContent=!fresh?(fixtureChecked?'Updates delayed':fixtureWaiting && navigator.onLine!==false?'Checking live scores…':'Live scores unavailable'):
+  const state=!fresh?(fixtureChecked?'Updates delayed':fixtureWaiting && navigator.onLine!==false?'Checking live scores…':'Live scores unavailable'):
     live.length?live.length+(live.length===1?' match live':' matches live'):'No matches live';
-  $('fixtureChecked').textContent=fixtureChecked?'Checked '+fixtureTime.format(fixtureChecked):'Saved schedule';
+  if (status.textContent!==state) status.textContent=state;
+  const checked=fixtureChecked?'Checked '+fixtureTime.format(fixtureChecked):'Saved schedule';
+  if ($('fixtureChecked').textContent!==checked) $('fixtureChecked').textContent=checked;
   const today=new Date(now), tomorrow=new Date(now);
   tomorrow.setDate(tomorrow.getDate()+1);
   function row(game,kind) {
@@ -134,9 +154,10 @@ function drawSchedule(filterChanged=false) {
       (weeks.length===1?'Matchweek '+weeks[0]:games.length+(games.length===1?' match':' matches'))+
       '</small></div>'+games.map(g=>row(g,kind)).join('')+'</section>';
   }
-  let html=live.length?block(fresh?'Live now':'Last known scores',live,'in-play'):'';
+  const sections=[];
+  if (live.length) sections.push(block(fresh?'Live now':'Last known scores',live,'in-play'));
   const todayResults=finished.filter(g=>new Date(g.time).toDateString()===today.toDateString());
-  if (!fixtureHistory && todayResults.length) html+=block('Full time today',todayResults,'finished');
+  if (!fixtureHistory && todayResults.length) sections.push(block('Full time today',todayResults,'finished'));
   const list=fixtureHistory?finished:upcoming;
   const groups=new Map();
   let shown=0;
@@ -150,20 +171,32 @@ function drawSchedule(filterChanged=false) {
   for (const [key,games] of groups) {
     const date=key==='TBC'?'Date to be confirmed':fixtureDay.format(games[0].time);
     const prefix=key===today.toDateString()?'Today · ':key===tomorrow.toDateString()?'Tomorrow · ':'';
-    html+=block(prefix+date,games,fixtureHistory?'finished':'scheduled');
+    sections.push(block(prefix+date,games,fixtureHistory?'finished':'scheduled'));
   }
-  if (shown<list.length) html+='<button class="small-btn fixture-more" id="moreGames">Show more '+(fixtureHistory?'results':'fixtures')+'</button>';
-  if (!html) html='<p class="empty">'+(fixtureList || clubFeed.upcoming?
-    'No fixtures for this selection. Try another club or matchweek.':'Schedule unavailable. Reconnect to check fixtures.')+'</p>';
+  if (shown<list.length) sections.push('<button class="small-btn fixture-more" id="moreGames">Show more '+(fixtureHistory?'results':'fixtures')+'</button>');
+  if (!sections.length) sections.push('<p class="empty">'+(fixtureList || clubFeed.upcoming?
+    'No fixtures for this selection. Try another club or matchweek.':'Schedule unavailable. Reconnect to check fixtures.')+'</p>');
   const board=$('fixtureBoard');
-  if (fixtureMarkup===html) return;
-  fixtureMarkup=html;
-  board.innerHTML=html;
-  if ($('moreGames')) $('moreGames').onclick=()=>{fixtureLimit=shown+12;drawSchedule();};
+  // A live score or bell change should leave the rest of the schedule intact.
+  if (!fixtureMarkup) board.innerHTML=sections.join('');
+  else {
+    for (let i=0;i<sections.length;i++) {
+      if (fixtureMarkup[i]===sections[i]) continue;
+      const current=board.children[i];
+      if (current) current.outerHTML=sections[i];
+      else board.insertAdjacentHTML('beforeend',sections[i]);
+    }
+    while (board.children.length>sections.length) board.lastElementChild.remove();
+  }
+  fixtureMarkup=sections;
   const games=new Map([...live,...finished,...upcoming].map(g=>[g.id,g]));
-  board.querySelectorAll('[data-result]').forEach(b=>b.onclick=()=>{
+  board.onclick=event=>{
+    if (event.target.closest('#moreGames')) {fixtureLimit=shown+12;drawSchedule();return;}
+    const b=event.target.closest('[data-result]');
+    if (!b) return;
     const game=games.get(b.dataset.result);
+    if (!game) return;
     if (b.classList.contains('scheduled')) showFixturePreview(game,names);
     else showMatch(game,names);
-  });
+  };
 }

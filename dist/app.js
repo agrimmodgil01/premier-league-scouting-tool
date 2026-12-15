@@ -1,6 +1,8 @@
 const $ = id => document.getElementById(id);
+const android = location.hostname === 'appassets.androidplatform.net';
 const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
-const money = value => value == null ? '—' : '€' + Number(value.toFixed(1)).toLocaleString('en-GB') + 'm';
+const shortNumber=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1});
+const money = value => value == null ? '—' : '€' + shortNumber.format(Number(value.toFixed(1))) + 'm';
 const role = {MF:'Midfielder', DF:'Defender', FW:'Forward', GK:'Goalkeeper'};
 const metrics = {
   MF:['Accurate passes','Chances created','Expected assists','Interceptions','Tackles','Ball recoveries'],
@@ -188,7 +190,7 @@ function revealPanel(panel, direction=0) {
     {opacity:1,transform:'none'}
   ],{duration:160,easing:'cubic-bezier(.2,.75,.25,1)'}));
 }
-const formatMinutes = n => n.toLocaleString('en-GB', {maximumFractionDigits:1});
+const formatMinutes = n => shortNumber.format(n);
 function sampleSummary(p) {
   if (!p) return '<span class="sample-summary">Minutes unavailable <span class="sample-badge">Unrated</span></span>';
   const tone = p.confidence==='Low sample'?'low':p.confidence==='Larger sample'?'large':'';
@@ -233,10 +235,17 @@ function portraitUrl(p) {
   return p.fotmob ? 'https://images.fotmob.com/image_resources/playerimages/'+encodeURIComponent(p.fotmob)+'.png' : kitUrl(p);
 }
 let clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
+
+const clubLabels=new Map();
 function clubLabel(name) {
+  if (clubLabels.has(name)) return clubLabels.get(name);
   const code = clubCodes.get(name);
-  const crest = code ? '<img class="club-crest" src="https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
-  return '<span class="club-label">'+crest+'<span>'+escapeText(name)+'</span></span>';
+  const badge=android?(code===1?'manchester-united-crest.png':'team-assets/'+code+'.png'):
+    'https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png';
+  const crest = code ? '<img class="club-crest" decoding="async" src="'+badge+'" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
+  const label='<span class="club-label">'+crest+'<span>'+escapeText(name)+'</span></span>';
+  clubLabels.set(name,label);
+  return label;
 }
 function playerPanel() {
   const p = reference;
@@ -250,7 +259,7 @@ function playerPanel() {
 function playerAvatar(player) {
   const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
     .map(word => word[0]).join('');
-  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
+  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" decoding="async" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
 }
 function chartLegend(other) {
   function entry(player, label) {
@@ -350,7 +359,12 @@ function renderSimilarity() {
   setPagination(false);
 }
 const normalized = str => str.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const contains = (p,q) => normalized(p.name+' '+p.alias+' '+p.club).includes(normalized(q.trim()));
+const searchLabels=new WeakMap();
+function searchLabel(p) {
+  if (!searchLabels.has(p)) searchLabels.set(p,normalized(p.name+' '+(p.alias || '')+' '+p.club));
+  return searchLabels.get(p);
+}
+const contains = (p,q) => !q || searchLabel(p).includes(normalized(q.trim()));
 function openDialog(title,html,player) {
   delete $('dialog').dataset.playerId;
   const heading = $('dialogTitle');
@@ -371,7 +385,7 @@ function dismissDialog(dialog,after) {
   const move=dialog.animate([
     {opacity:1,transform:'none'},
     {opacity:0,transform:'translateY(12px) scale(.985)'}
-  ],{duration:145,easing:'cubic-bezier(.4,0,1,1)'});
+  ],{duration:android?120:145,easing:'cubic-bezier(.4,0,1,1)'});
   move.onfinish=finish;
 }
 for (const dialog of document.querySelectorAll('dialog')) {
@@ -411,14 +425,37 @@ document.addEventListener('click',event=>{
   };
 });
 $('close').onclick=()=>dismissDialog($('dialog'));
+// Search the entire roster, but only build buttons as the user approaches them.
+let pickerSource, sortedPlayers;
 function pickPlayer() {
   openDialog('Select reference player','<input id="pickQuery" class="search pick-search" placeholder="Search player or club" aria-label="Search reference players"><div id="pickList" class="pick-list"></div>');
-  const list=()=>{
-    const options=players.filter(p=>contains(p,$('pickQuery').value)).sort((a,b)=>a.name.localeCompare(b.name));
-    $('pickList').innerHTML=options.map(p=>'<button class="pick" data-pick="'+p.id+'"><span><strong>'+escapeText(p.name)+'</strong><small class="sub">'+clubLabel(p.club)+' · '+role[p.pos]+'</small>'+sampleSummary(p)+'</span><span>'+money(p.value)+'</span></button>').join('')||'<p>No matching players.</p>';
-    $('pickList').scrollTop=0;
-  };
-  $('pickQuery').oninput=list;list();$('pickQuery').focus();
+  const list=$('pickList'), input=$('pickQuery');
+  let options=[],shown=0;
+  function appendPage() {
+    if (shown>=options.length) return;
+    const batch=options.slice(shown,shown+24);
+    shown+=batch.length;
+    list.insertAdjacentHTML('beforeend',batch.map(p=>'<button class="pick" data-pick="'+p.id+'"><span><strong>'+escapeText(p.name)+'</strong><small class="sub">'+clubLabel(p.club)+' · '+role[p.pos]+'</small>'+sampleSummary(p)+'</span><span>'+money(p.value)+'</span></button>').join(''));
+  }
+  function search() {
+    if (pickerSource!==players) {
+      sortedPlayers=players.slice().sort((a,b)=>a.name.localeCompare(b.name));
+      pickerSource=players;
+    }
+    const term=normalized(input.value.trim());
+    options=term?sortedPlayers.filter(p=>searchLabel(p).includes(term)):sortedPlayers;
+    shown=0;
+    list.innerHTML=options.length?'':'<p>No matching players.</p>';
+    list.scrollTop=0;
+    appendPage();
+  }
+  list.addEventListener('scroll',()=>{
+    if (shown<options.length && list.scrollHeight-list.scrollTop<=list.clientHeight*2.5) appendPage();
+  },{passive:true});
+  list.onfocusin=e=>{if (e.target===list.lastElementChild) appendPage();};
+  input.oninput=search;
+  search();
+  input.focus();
   $('pickList').onclick=e=>{const btn=e.target.closest('[data-pick]');if(!btn)return;reference=players.find(p=>p.id===btn.dataset.pick);if(reference.value==null)onlyCheaper=false;selectedId=null;simPage=0;dismissDialog($('dialog'),()=>{renderSimilarity();$('change').focus({preventScroll:true});});};
 }
 function renderValueTable(){
@@ -471,7 +508,7 @@ function renderRegister() {
   $('regQuery').value=registerQuery;
   function rows() {
     const filtered = registry.filter(r=>(registerClub==='All clubs'||r.club===registerClub) &&
-      (registerGroup==='All registrations'||r.group===registerGroup) && contains({name:r.name,alias:'',club:r.club},registerQuery));
+      (registerGroup==='All registrations'||r.group===registerGroup) && contains(r,registerQuery));
     const size=20, start=registerPage*size;
     $('regCount').textContent=filtered.length;
     const records=filtered.slice(start,start+size).map(r=>'<tr><td><strong>'+escapeText(r.name)+'</strong></td><td>'+clubLabel(r.club)+'</td><td>'+r.group+(r.loan?' · Loan':'')+'</td><td>'+sampleSummary(profiles.get(r.player))+'</td><td>'+(r.player?'<button class="row-btn" data-detail="'+r.player+'">Details</button>':'—')+'</td></tr>').join('');
@@ -506,18 +543,38 @@ function renderIdealResults() {
   const size = 8;
   idealPage = Math.min(idealPage, Math.max(0, Math.ceil(ranked.length / size) - 1));
   const start = idealPage * size;
-  $('idealCount').textContent = ranked.length;
-  const rows = ranked.slice(start, start + size).map(({p, fit}, i) =>
-    '<li class="ideal-match"><span class="rank">' + (start + i + 1) + '</span><div><button class="ideal-name" data-fit-player="' + p.id + '">' +
-    playerAvatar(p) + '<span>' + escapeText(p.name) + '</span></button><span class="sub">' + clubLabel(p.club) + ' · Age ' + ageText(p) + ' · ' + money(p.value) + '</span>' + sampleSummary(p) +
-    '</div><strong class="ideal-score">' + fit.toFixed(1) + '%</strong></li>').join('');
-  $('idealRows').innerHTML = (rows ? '<ol class="ideal-list" start="' + (start + 1) + '">' + rows + '</ol>' :
-    '<p class="empty">No players meet these filters. Try a higher age or budget limit, fewer minimum minutes, or another position.</p>') + pagination(idealPage, ranked.length, size);
-  $('prev').onclick = () => { idealPage--; renderIdealResults(); };
-  $('next').onclick = () => { idealPage++; renderIdealResults(); };
-  $('idealRows').querySelectorAll('[data-fit-player]').forEach(button => {
-    button.onclick = () => {
-      const {p, fit} = ranked.find(row => row.p.id === button.dataset.fitPlayer);
+  const count=$('idealCount'), host=$('idealRows');
+  if (count.textContent!==String(ranked.length)) count.textContent=ranked.length;
+  // Retain portraits, focus and unchanged rows when the slider changes a score.
+  let list=host.querySelector('.ideal-list');
+  if (!list || host.dataset.total!==String(ranked.length) || host.dataset.page!==String(idealPage)) {
+    host.dataset.total=ranked.length;
+    host.dataset.page=idealPage;
+    host.innerHTML=(ranked.length?'<ol class="ideal-list" start="'+(start+1)+'"></ol>':
+      '<p class="empty">No players meet these filters. Try a higher age or budget limit, fewer minimum minutes, or another position.</p>')+
+      pagination(idealPage,ranked.length,size);
+    $('prev').onclick=()=>{idealPage--;renderIdealResults();};
+    $('next').onclick=()=>{idealPage++;renderIdealResults();};
+    list=host.querySelector('.ideal-list');
+  }
+  if (!list) return;
+  const rows=new Map(Array.from(list.children,li=>[li.dataset.player,li]));
+  ranked.slice(start,start+size).forEach(({p,fit},i)=>{
+    let li=rows.get(p.id);
+    if (!li) {
+      li=document.createElement('li');
+      li.className='ideal-match';
+      li.dataset.player=p.id;
+      li.innerHTML='<span class="rank"></span><div><button class="ideal-name" data-fit-player="'+p.id+'">'+
+        playerAvatar(p)+'<span>'+escapeText(p.name)+'</span></button><span class="sub">'+clubLabel(p.club)+' · Age '+
+        ageText(p)+' · '+money(p.value)+'</span>'+sampleSummary(p)+'</div><strong class="ideal-score"></strong>';
+    }
+    rows.delete(p.id);
+    const rank=String(start+i+1),score=fit.toFixed(1)+'%';
+    if (li.firstElementChild.textContent!==rank) li.firstElementChild.textContent=rank;
+    if (li.lastElementChild.textContent!==score) li.lastElementChild.textContent=score;
+    if (list.children[i]!==li) list.insertBefore(li,list.children[i] || null);
+    li.querySelector('button').onclick=()=>{
       const comparison = metrics[idealPosition].map((name, i) => '<tr><td>' + name + '</td><td>' + targets[i] +
         '</td><td>' + (100 * p.percentiles[i]).toFixed(1) + '</td></tr>').join('');
       const chart = percentileRadar(metrics[p.pos], [
@@ -529,6 +586,7 @@ function renderIdealResults() {
         table(['Attribute', 'Target percentile', 'Player percentile'], comparison), p);
     };
   });
+  for (const li of rows.values()) li.remove();
 }
 
 function renderIdeal() {
@@ -552,13 +610,23 @@ function renderIdeal() {
     <p class="ideal-help">Fit starts at 100% and falls by one point per percentile point of average difference. Select a player to compare attributes.</p>
     <div id="idealRows"></div></section></div>`;
   $('idealPosition').onchange = e => { idealPosition = e.target.value; idealPage = 0; renderIdeal(); $('idealPosition').focus(); };
+  // Many touch events can arrive before one frame. Render just the latest profile.
+  const host=$('idealRows');
+  let frame=0;
+  function scheduleRanking() {
+    if (frame) return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      if (host.isConnected) renderIdealResults();
+    });
+  }
   function updateLimits() {
     const age = $('idealAgeLimit'), budget = $('idealBudget');
     if (!age.reportValidity() || !budget.reportValidity()) return;
     idealAgeLimit = age.value === '' ? null : age.valueAsNumber;
     idealBudget = budget.value === '' ? null : budget.valueAsNumber;
     idealPage = 0;
-    renderIdealResults();
+    scheduleRanking();
   }
   $('idealAgeLimit').oninput = updateLimits;
   $('idealBudget').oninput = updateLimits;
@@ -567,7 +635,7 @@ function renderIdeal() {
       targets[Number(input.dataset.stat)] = Number(input.value);
       input.parentElement.querySelector('output').value = input.value;
       idealPage = 0;
-      renderIdealResults();
+      scheduleRanking();
     };
   });
   $('idealReset').onclick = () => { targets.fill(50); idealPage = 0; renderIdeal(); $('idealReset').focus(); };
@@ -613,8 +681,6 @@ window.addEventListener('hashchange',render);render();
 
 const feedUrl = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/season-v1.json';
 const cacheKey = 'touchline-season-2026-27-v1';
-const android = location.hostname === 'appassets.androidplatform.net';
-
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
 function enablePullToClose(dialog) {
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -752,6 +818,7 @@ function applySnapshot(data) {
   stability = data.stability;
   snapshotDate = modelPlayers[0].asof;
   clubCodes = new Map(modelPlayers.map(p=>[p.club,p.clubCode]));
+  clubLabels.clear();
   displayPlayers();
   return true;
 }

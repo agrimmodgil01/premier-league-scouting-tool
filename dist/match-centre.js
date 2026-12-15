@@ -290,9 +290,12 @@ function bindMatchUpdates() {
     else receiveMatch(event.data);
   });
   $('dialog').addEventListener('close',()=>{
+    if ($('dialog').open) return;
     stopPreview();
     clearTimeout(matchTimer);
     openGame=null;
+    // Release detached tab trees and long picker lists as soon as the dialog closes.
+    $('dialogBody').replaceChildren();
   });
   const resume=()=>{
     if (openPreview) resumePreview();
@@ -307,7 +310,7 @@ function showMatch(game,names) {
   const stored=clubFeed.matchReports?.[game.id];
   const recent=game.live && recentReports.get(sheetKey(game));
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
-  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),checked:recent?.checked,...readOfficialSheets(game)};
+  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
     '<div class="match-switch" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button></div>'+
@@ -355,7 +358,10 @@ function paintMatch() {
   const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+'<div class="scorers">'+scorers[i]+'</div></div>';
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);
-  if (header.innerHTML!==banner) header.innerHTML=banner;
+  if (openGame.banner!==banner) {
+    header.innerHTML=banner;
+    openGame.banner=banner;
+  }
   $('dialog').querySelectorAll('[data-match-view]').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.matchView)));
   function side(code,sheet) {
     return '<section><h3>'+escapeText(names.get(code))+'<small>'+escapeText(sheet?.formation || '')+'</small></h3>'+
@@ -382,8 +388,8 @@ function paintMatch() {
     }).join('')+'</div>':'<p class="empty">'+(pending?'Loading statistics…':'Team statistics have not been published yet.')+'</p>';
   }
   if (openGame.html!==html) {
+    swapMatchPanel($('matchView'),openGame,html);
     openGame.html=html;
-    $('matchView').innerHTML=html;
     $('matchView').querySelectorAll('.match-sides>section').forEach((section,i)=>{
       const bench=section.querySelector('details');
       if (!bench) return;

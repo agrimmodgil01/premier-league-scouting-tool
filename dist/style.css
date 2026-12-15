@@ -513,6 +513,14 @@ dialog::backdrop{touch-action:none}
 #themeDialog{width:min(726px,95%);max-height:92vh;max-height:92dvh;padding:16px 22px 22px;border:1px solid #ffffff26;border-radius:18px}
 #themeDialog[open]{display:flex;flex-direction:column}
 #themeDialog::backdrop{background:#05080ad1;backdrop-filter:blur(5px)}
+/* Keep expensive off-screen rows out of Android's layout and paint work. */
+.android-app .pick-list .pick:nth-child(n+25){content-visibility:auto;contain-intrinsic-block-size:auto 96px}
+.android-app .members-panel{content-visibility:auto;contain-intrinsic-block-size:auto 920px}
+.android-app .fixture-day,.android-app .ideal-list{contain:layout style}
+.android-app #themeDialog::backdrop{backdrop-filter:none;background:#05080ae6}
+@media(prefers-reduced-motion:no-preference){
+  .android-app dialog[open]{animation-duration:155ms}
+}
 .theme-heading,.theme-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none}
 .theme-heading{margin-bottom:13px}
 #themeTitle{font-size:23px;letter-spacing:-.8px;outline:none}
