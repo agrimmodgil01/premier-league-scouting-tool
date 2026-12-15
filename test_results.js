@@ -253,6 +253,59 @@ test('alert settings cover every incident and silence grouped events without rep
   assert.deepEqual(alerts,['Half time']);
 });
 
+test('penalty conceded alerts the other club once across languages, won and VAR records',()=>{
+  const id='2645340',at=Date.parse('2026-12-14T20:19:32Z'),alerts=[];
+  const watch={6:'Spurs',88:'Hull City',title:'Hull City vs Spurs',since:at-1800000,kickoff:at-1200000,seen:[]};
+  const app=notificationApp({watch});
+  vm.runInContext("subscriptions.set('2645340',watch)",app);
+  app.announce=title=>alerts.push(title);
+  app.webMatchAlert=()=>{};
+  const lost={type:'penalty lost',team1:'6',timestamp:'2026-12-14 20:19:32'};
+  app.checkDecisions(id,watch,[],[lost,lost,lost],at+2000);
+  assert.deepEqual(alerts,['Penalty awarded · Hull City']);
+  app.checkDecisions(id,watch,[{eventType:'VAR_PENALTY_AWARDED',teamId:88,isoTimestampUtc:new Date(at+8000).toISOString()}],
+    [{...lost,type:'penalty won',team1:'88'}],at+10000);
+  assert.equal(alerts.length,1);
+  app.checkDecisions(id,watch,[],[{type:'penalty won',team1:'6',timestamp:'2026-12-14 20:40:32'}],at+1261000);
+  assert.equal(alerts[1],'Penalty awarded · Spurs');
+});
+
+test('no late awards from totals, settled decisions, stale commentary or disabled follows',()=>{
+  const id='2645340',at=Date.now()-10000,alerts=[];
+  const watch={6:'Spurs',88:'Hull City',title:'Hull City vs Spurs',since:at-200000,kickoff:at-200000,seen:[]};
+  const app=notificationApp({watch,players:[],clubFeed:{clubs:[]}});
+  vm.runInContext("subscriptions.set('2645340',watch)",app);
+  app.announce=title=>alerts.push(title);
+  app.webMatchAlert=()=>{};
+  const award={eventType:'PENALTY_AWARDED',teamId:'88',isoTimestampUtc:new Date(at).toISOString()};
+  const lost={type:'penalty lost',team1:'6',timestamp:new Date(at).toISOString().slice(0,19).replace('T',' ')};
+  app.handleIncidents(id,{timeline:[],penalties:{88:{'Penalty awarded':1}}});
+  app.checkDecisions(id,watch,[],[lost],at+46000);
+  app.checkDecisions(id,watch,[],[{...lost,team1:'111'}]);
+  app.checkDecisions(id,watch,[],[{...lost,type:'penalty goal'},lost]);
+  app.handleIncidents(id,{timeline:[award,{...award,eventType:'PENALTY_SCORED',isoTimestampUtc:new Date(at+3000).toISOString()}]});
+  app.checkDecisions(id,watch,[],[lost]);
+  app.readAlertSettings('{"disabled":["PENALTY_AWARDED"]}');
+  app.checkDecisions(id,watch,[],[{...lost,timestamp:new Date().toISOString().slice(0,19).replace('T',' ')}]);
+  assert.ok(alerts.every(t=>!t.includes('Penalty awarded')));
+  assert.equal(alerts.length,1);
+});
+
+test('commentary poll runs independently, with one request per five seconds',async()=>{
+  const id='2645340',now=Date.now(),calls=[],notifications=[];
+  const watch={6:'Spurs',88:'Hull City',title:'Hull City vs Spurs',since:now-200000,kickoff:now-200000,seen:[]};
+  const app=notificationApp({watch,AbortController,setTimeout,clearTimeout,players:[],clubFeed:{clubs:[]},
+    fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({data:[{type:'penalty won',team1:'88',
+      timestamp:new Date(now-2000).toISOString().slice(0,19).replace('T',' ')}]})};}});
+  vm.runInContext("subscriptions.set('2645340',watch)",app);
+  app.announce=title=>notifications.push(title);
+  app.webMatchAlert=()=>{};
+  for (const offset of [0,1000,4999,5000]) await app.pollPenalties(id,watch,now+offset);
+  assert.equal(calls.length,2);
+  assert.match(calls[0],/commentary.*timestamp:desc/);
+  assert.deepEqual(notifications,['Penalty awarded · Hull City']);
+});
+
 test('custom reminder respects switch, bounds, exact due time and kickoff cutoff',()=>{
   const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
   const watch={title:'Home vs Away',since:now-3600000,seen:[]};

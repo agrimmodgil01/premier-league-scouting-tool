@@ -20,10 +20,10 @@ const alertOptions=[
   ['Kickoff','FIRST_HALF_START'],['Half time','FIRST_HALF_END'],['Second half','SECOND_HALF_START'],['Full time','SECOND_HALF_END'],
   ['Goals, including own goals','GOAL','OWN_GOAL','PENALTY_SCORED'],
   ['Red cards and second yellows','RED_CARD','SECOND_YELLOW','SECOND_YELLOW_CARD'],
-  ['Penalties awarded','PENALTY_AWARDED','PENALTY_WON'],
+  ['Penalties awarded','PENALTY_AWARDED','PENALTY_WON','VAR_PENALTY_AWARDED'],
   ['Missed and saved penalties','PENALTY_MISSED','PENALTY_SAVED'],
   ['VAR decisions and disallowed goals','GOAL_DISALLOWED','VAR_GOAL_DISALLOWED','VAR_GOAL_AWARDED',
-    'VAR_PENALTY_AWARDED','VAR_PENALTY_OVERTURNED','VAR_RED_CARD_OVERTURNED'],
+    'VAR_PENALTY_OVERTURNED','VAR_RED_CARD_OVERTURNED'],
   ['Match suspensions','MATCH_SUSPENDED']
 ];
 let disabledEvents=new Set(), reminderMinutes=15;
@@ -439,15 +439,81 @@ function newIncidents(watch,events,now) {
   return out;
 }
 
+// Commentary timestamps are UTC, and its "penalty lost" team is the defending side.
+// Check it separately: the timeline often includes only the outcome of a kick.
+const penaltyPolls=new Map();
+const awardTypes=new Set(['PENALTY_AWARDED','PENALTY_WON','VAR_PENALTY_AWARDED']);
+const penaltyResults=new Set(['PENALTY_SCORED','PENALTY_SAVED','PENALTY_MISSED','VAR_PENALTY_OVERTURNED']);
+function penaltyDecision(id,watch,team,at,now) {
+  if (!watch[team] || !Number.isFinite(at) || at<watch.since || at<watch.kickoff ||
+      at>now+5000 || now-at>45000 || mutedGames.has(id)) return;
+  const prefix='award|'+team+'|';
+  if (watch.seen.some(key=>key.startsWith(prefix) && Math.abs(at-Number(key.slice(prefix.length)))<90000)) return;
+  const key=prefix+at;
+  watch.seen.push(key);
+  saveWatches();
+  if (disabledEvents.has('PENALTY_AWARDED')) return;
+  const title='Penalty awarded · '+watch[team],body=watch.title;
+  const incident={eventType:'PENALTY_AWARDED',teamId:team,isoTimestampUtc:new Date(at).toISOString()};
+  announce(title,body);
+  if (!nativeAlert({type:'event',id,key,title,body,incident}))
+    webMatchAlert(incident.eventType,title,body,id+key,id);
+}
+
+function checkDecisions(id,watch,timeline,comments=[],now=Date.now()) {
+  if (!watch || subscriptions.get(id)!==watch) return;
+  let resolved=watch.lastPenaltyResult || 0;
+  const awards=[];
+  for (const e of timeline) {
+    const at=Date.parse(e.isoTimestampUtc);
+    if (!Number.isFinite(at) || at>now+5000) continue;
+    if (penaltyResults.has(e.eventType)) resolved=Math.max(resolved,at);
+    if (awardTypes.has(e.eventType)) awards.push([String(e.teamId),at]);
+  }
+  const teams=Object.keys(watch).filter(key=>/^\d+$/.test(key));
+  for (const row of comments) {
+    const at=Date.parse(String(row?.timestamp).replace(' ','T')+'Z');
+    if (!Number.isFinite(at) || at>now+5000) continue;
+    if (/^penalty (goal|miss|saved?|post|overturned|cancelled)/.test(row.type)) resolved=Math.max(resolved,at);
+    const team=String(row.team1);
+    if (teams.length!==2 || !teams.includes(team)) continue;
+    if (row.type==='penalty lost') awards.push([teams.find(t=>t!==team),at]);
+    if (row.type==='penalty won' || row.type==='penalty awarded') awards.push([team,at]);
+  }
+  if (resolved>(watch.lastPenaltyResult || 0)) {
+    watch.lastPenaltyResult=resolved;
+    saveWatches();
+  }
+  for (const [team,at] of awards) if (at>resolved) penaltyDecision(id,watch,team,at,now);
+}
+
+async function pollPenalties(id,watch,now) {
+  if (!/^\d{7}$/.test(id) || disabledEvents.has('PENALTY_AWARDED') || penaltyPolls.get(id)>now) return;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
+  penaltyPolls.set(id,now+5000);
+  try {
+    const response=await fetch(leagueRoot+'v1/matches/'+id+'/commentary?_limit=24&_sort=timestamp:desc',
+      {credentials:'omit',signal:controller.signal});
+    if (response.status===429) penaltyPolls.set(id,now+60000);
+    if (!response.ok) return;
+    const {data}=await response.json();
+    if (Array.isArray(data)) checkDecisions(id,watch,scoreFeeds.get(id)?.timeline || [],data);
+  } catch { /* Timeline decisions still work while commentary is unavailable. */ }
+  finally { clearTimeout(timer); }
+}
+
 function handleIncidents(id,feed) {
   const watch=subscriptions.get(id);
   if (!watch || !feed.timeline) return;
   const before=watch.seen.length;
-  const incidents=newIncidents(watch,feed.timeline,Date.now());
+  checkDecisions(id,watch,feed.timeline);
+  const incidents=newIncidents(watch,feed.timeline.filter(e=>!awardTypes.has(e.eventType)),Date.now());
   if (feed.penalties) {
     for (const [team,totals] of Object.entries(feed.penalties)) {
       for (const [label,count] of Object.entries(totals)) {
-        const prior=watch.penalties?.[team]?.[label] ?? (watch.since<watch.kickoff?0:count);
+        // Totals have no timestamp. Never reconstruct an award or replay a first snapshot.
+        if (label==='Penalty awarded') continue;
+        const prior=watch.penalties?.[team]?.[label] ?? count;
         const key=label+'|total|'+team+'|'+count;
         if (count>prior && !watch.seen.includes(key) && !feed.timeline.some(e=>String(e.teamId)===team &&
             alertNames[e.eventType]===label && Math.abs(Date.now()-Date.parse(e.isoTimestampUtc))<120000)) {
@@ -506,9 +572,9 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   if (!scores.every(n=>Number.isInteger(n) && n>=0 && n<100)) return;
   const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join();
   const stats=statsForGame(rows,home,away);
-  if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltyWon)))
+  if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltySave)))
     feed.penalties=Object.fromEntries(rows.map(({teamId,stats:s})=>[teamId,{
-      'Penalty awarded':s.penaltyWon,'Penalty saved':s.penaltySave,
+      'Penalty saved':s.penaltySave,
       'Penalty missed':(s.attPenMiss||0)+(s.attPenPost||0)
     }]));
   const statsChanged=stats && JSON.stringify(feed.stats)!==JSON.stringify(stats);
@@ -674,7 +740,10 @@ function pollLive() {
       else if (watched) { subscriptions.delete(id); saveWatches(); nativeAlert({type:'off',id}); }
       continue;
     }
-    if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) checkPulse(f,selected || watched);
+    if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) {
+      if (watch && now>=kickoff && !(document.hidden && trackerState==='ready')) pollPenalties(id,watch,now);
+      checkPulse(f,selected || watched);
+    }
   }
   if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS')) pollLineupAlerts(fixtureList || clubFeed.upcoming || [],now);
   if (document.hidden) return;

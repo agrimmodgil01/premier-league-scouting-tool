@@ -33,6 +33,8 @@ public final class MatchTracker extends Service {
     private static final int NOTICE=346;
     static volatile boolean running;
     private final ScheduledExecutorService worker=Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService decisions=Executors.newScheduledThreadPool(4);
+    private final java.util.Set<String> pending=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile int latestStart;
     private PowerManager.WakeLock activePoll;
     private String display="";
@@ -179,9 +181,23 @@ public final class MatchTracker extends Service {
                 "com.agrimmodgil.touchline:LiveMatch");
             activePoll.setReferenceCounted(false);
             worker.scheduleWithFixedDelay(this::poll,0,5,TimeUnit.SECONDS);
+            decisions.scheduleAtFixedRate(this::pollDecisions,0,5,TimeUnit.SECONDS);
         }
         plan(this);
         return START_STICKY;
+    }
+
+    // A slow scoreboard or another fixture must not delay an award notification.
+    private void pollDecisions() {
+        if (!status(this).equals("ready") || MatchAlerts.muted(this,"PENALTY_AWARDED")) return;
+        for (Map.Entry<String,JSONObject> entry:new Fixtures(this).active.entrySet()) {
+            String id=entry.getKey();
+            if (entry.getValue().optLong("kickoff")>System.currentTimeMillis() || !pending.add(id)) continue;
+            decisions.execute(()->{
+                try { MatchAlerts.checkPenalties(this,id,entry.getValue()); }
+                finally { pending.remove(id); }
+            });
+        }
     }
 
     private void poll() {
@@ -228,6 +244,7 @@ public final class MatchTracker extends Service {
     @Override public synchronized void onDestroy() {
         running=false;
         worker.shutdownNow();
+        decisions.shutdownNow();
         if (activePoll!=null && activePoll.isHeld()) activePoll.release();
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();

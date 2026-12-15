@@ -205,6 +205,17 @@ public class MatchAlerts extends JobService {
         SharedPreferences prefs=store(c);
         if (!prefs.contains(id)) return false;
         Set<String> seen=new HashSet<>(prefs.getStringSet("seen"+id,new HashSet<>()));
+        if (key.startsWith("award|")) {
+            int index=key.lastIndexOf('|')+1;
+            String prefix=key.substring(0,index);
+            try {
+                long at=Long.parseLong(key.substring(index));
+                for (String prior:seen) {
+                    if (prior.startsWith("resolved|") && Long.parseLong(prior.substring(9))>=at) return false;
+                    if (prior.startsWith(prefix) && Math.abs(Long.parseLong(prior.substring(index))-at)<90000L) return false;
+                }
+            } catch (NumberFormatException invalid) { return false; }
+        }
         if (!seen.add(key)) return false;
         prefs.edit().putStringSet("seen"+id,seen).apply();
         return true;
@@ -229,7 +240,7 @@ public class MatchAlerts extends JobService {
         if (!manager.areNotificationsEnabled() || !claim(c,id,key) || muted(c,event)) return;
         Notification notice=new Notification.Builder(c,eventChannel(c,manager,event)).setSmallIcon(R.drawable.alert_icon)
             .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,event))
-            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?reminderLead(c):4*HOUR).build();
+            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?reminderLead(c):award(event)?120000L:4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
 
@@ -340,6 +351,57 @@ public class MatchAlerts extends JobService {
         return starters.size()==11 && formation.toString().equals(shape.optString("formation"));
     }
 
+    // Both native delivery and WebView alerts use the same team and UTC decision time.
+    private static boolean award(String type) {
+        return "PENALTY_AWARDED".equals(type) || "PENALTY_WON".equals(type) || "VAR_PENALTY_AWARDED".equals(type);
+    }
+
+    private static void penalty(Context c,String id,JSONObject watch,String team,long at,long now) throws JSONException {
+        if (team==null || !team.matches("[0-9]+") || !watch.has(team) || at<watch.getLong("since") ||
+                at<watch.getLong("kickoff") || now-at>45000L || at>now+5000L) return;
+        send(c,id,"award|"+team+"|"+at,"Penalty awarded · "+watch.getString(team),watch.getString("title"),"PENALTY_AWARDED");
+    }
+
+    static void commentary(Context c,String id,JSONObject watch,JSONArray rows,long now) throws JSONException {
+        String team=null;
+        long latest=0L,resolved=0L;
+        for (int i=0;i<rows.length();i++) {
+            JSONObject row=rows.optJSONObject(i);
+            if (row==null) continue;
+            long at;
+            try { at=Instant.parse(row.optString("timestamp").replace(' ','T')+"Z").toEpochMilli(); }
+            catch (java.time.DateTimeException malformed) { continue; }
+            if (at>now+5000L || now-at>45000L) continue;
+            String type=row.optString("type"),side=row.optString("team1");
+            if (type.matches("penalty (goal|miss|save|post|overturned|cancelled).*")) resolved=Math.max(resolved,at);
+            if (!side.matches("[0-9]+") || !watch.has(side) || at<=latest) continue;
+            if ("penalty lost".equals(type)) {
+                for (java.util.Iterator<String> keys=watch.keys();keys.hasNext();) {
+                    String other=keys.next();
+                    if (!side.equals(other) && other.matches("[0-9]+")) {
+                        team=other;
+                        latest=at;
+                        break;
+                    }
+                }
+            } else if ("penalty won".equals(type) || "penalty awarded".equals(type)) {
+                team=side;
+                latest=at;
+            }
+        }
+        if (resolved>0) claim(c,id,"resolved|"+resolved);
+        if (latest>resolved) penalty(c,id,watch,team,latest,now);
+    }
+
+    static void checkPenalties(Context c,String id,JSONObject watch) {
+        if (muted(c,"PENALTY_AWARDED") || System.currentTimeMillis()<watch.optLong("kickoff")) return;
+        try {
+            String path="v1/matches/"+id+"/commentary?_limit=24&_sort=timestamp:desc";
+            JSONArray rows=new JSONObject(fetch(path)).getJSONArray("data");
+            if (!Thread.currentThread().isInterrupted()) commentary(c,id,watch,rows,System.currentTimeMillis());
+        } catch (Exception unavailable) { /* Keep the independent match timeline running. */ }
+    }
+
     static void check(Context context,String id,JSONObject watch,MatchBoard board) throws Exception {
         long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
         if (now<kickoff) {
@@ -359,6 +421,13 @@ public class MatchAlerts extends JobService {
         }
         if (now>kickoff+4*HOUR) return;
         JSONArray events=new JSONArray(fetch("v1/matches/"+id+"/timeline"));
+        // Record outcomes first, even if the provider returns the award in the same batch.
+        for (int i=0;i<events.length();i++) {
+            JSONObject event=events.getJSONObject(i);
+            if (!event.optString("eventType").matches("PENALTY_(SCORED|MISSED|SAVED)|VAR_PENALTY_OVERTURNED")) continue;
+            long at=Instant.parse(event.getString("isoTimestampUtc")).toEpochMilli();
+            if (at<=now+5000L && now-at<=90000L) claim(context,id,"resolved|"+at);
+        }
         HashMap<String,Long> previous=new HashMap<>();
         boolean ended=false;
         for (int i=0;i<events.length();i++) {
@@ -368,6 +437,10 @@ public class MatchAlerts extends JobService {
             if ("SECOND_HALF_END".equals(type)) ended=true;
             long at=Instant.parse(event.getString("isoTimestampUtc")).toEpochMilli();
             if (at<watch.getLong("since") || now-at>900000 || at>now+60000) continue;
+            if (award(type)) {
+                penalty(context,id,watch,event.optString("teamId"),at,System.currentTimeMillis());
+                continue;
+            }
             String signature=title+"|"+event.optString("teamId")+"|"+event.optString("playerId");
             if (Math.abs(at-previous.getOrDefault(signature,0L))<10000) continue;
             previous.put(signature,at);
@@ -389,7 +462,11 @@ public class MatchAlerts extends JobService {
                 if (worker!=Thread.currentThread()) return;
                 if (id.matches("[0-9]{7}")) {
                     if (MatchTracker.running) break;
-                    try { check(this,id,new JSONObject(prefs.getString(id,"{}")),null); }
+                    try {
+                        JSONObject watch=new JSONObject(prefs.getString(id,"{}"));
+                        checkPenalties(this,id,watch);
+                        check(this,id,watch,null);
+                    }
                     catch (Exception ignored) { /* Next network job retries. */ }
                 }
             }
