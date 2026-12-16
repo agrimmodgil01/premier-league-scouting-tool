@@ -292,6 +292,7 @@ function bindMatchUpdates() {
   $('dialog').addEventListener('close',()=>{
     if ($('dialog').open) return;
     stopPreview();
+    stopCommentary(openGame);
     clearTimeout(matchTimer);
     openGame=null;
     // Release detached tab trees and long picker lists as soon as the dialog closes.
@@ -299,28 +300,40 @@ function bindMatchUpdates() {
   });
   const resume=()=>{
     if (openPreview) resumePreview();
+    if (openGame?.tab==='commentary') {
+      if (document.hidden) stopCommentary(openGame);
+      else startCommentary(openGame);
+    }
     if (openGame?.game.live || openGame?.delayed) pollMatch();
   };
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('online',resume);
+  window.addEventListener('offline',()=>{
+    if (openGame?.tab==='commentary') showCommentary(openGame);
+  });
 }
 
 function showMatch(game,names) {
   stopPreview();
+  stopCommentary(openGame);
+  if (game.live && navigator.onLine!==false) latestCommentary(game.id);
   const stored=clubFeed.matchReports?.[game.id];
   const recent=game.live && recentReports.get(sheetKey(game));
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
   openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
-    '<div class="match-switch" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
-    '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button></div>'+
+    '<div class="match-switch'+(game.live?' live-tabs':'')+'" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
+    '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button>'+
+    (game.live?'<button data-match-view="commentary">Commentary</button>':'')+'</div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
   const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
   tabs.forEach((b,index)=>b.onclick=()=>{
     const previous=tabs.findIndex(t=>t.dataset.matchView===openGame.tab);
     if (index===previous) return;
+    if (openGame.tab==='commentary') stopCommentary(openGame);
     openGame.tab=b.dataset.matchView;
     paintMatch();
+    if (openGame.tab==='commentary') startCommentary(openGame);
     revealPanel($('matchView'),index-previous);
     $('dialog').scrollTop=0;
   });
@@ -370,6 +383,10 @@ function paintMatch() {
   let html='';
   if (tab==='lineups') {
     html='<div class="match-sides">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
+  } else if (tab==='commentary') {
+    html='<section class="play-feed" aria-label="Minute-by-minute commentary">'+
+      '<div class="play-bar"><span id="playStatus">Connecting…</span><button type="button" id="playLatest" hidden></button></div>'+
+      '<ol id="playList" aria-label="Match commentary, newest first"></ol></section>';
   } else if (tab==='events') {
     const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
     html=events.length?'<ol class="match-log">'+events.map(e=>{
@@ -396,6 +413,12 @@ function paintMatch() {
       bench.open=benches.has(i);
       bench.ontoggle=()=>{if (bench.isConnected) bench.open?benches.add(i):benches.delete(i);};
     });
+  }
+  if (tab==='commentary') {
+    $('matchCredit').innerHTML='<p class="source-line">Premier League match commentary · Newest first</p>';
+    showCommentary(openGame);
+    $('dialog').scrollTop=scroll;
+    return;
   }
   const mismatch=report && scores && report.scores?.join()!==scores.join();
   const note=pending?'Checking match report…':delayed?'Match report delayed.':mismatch?'Report catching up with the score.':

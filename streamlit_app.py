@@ -35,7 +35,7 @@ def dashboard():
     snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
     club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
-    modules = ("fulltime.js", "live-alerts.js", "fixtures.js", "match-centre.js", "h2h.js", "preview.js")
+    modules = ("fulltime.js", "live-alerts.js", "fixtures.js", "commentary.js", "match-centre.js", "h2h.js", "preview.js")
     for name in modules:
         page = page.replace(f'<script defer src="{name}"></script>', "")
     club_script = "\n".join([(ASSETS / name).read_text(encoding="utf-8") for name in modules] + [club_script])

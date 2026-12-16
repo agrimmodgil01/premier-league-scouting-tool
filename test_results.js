@@ -352,6 +352,82 @@ test('reusing match tabs never masks new or corrected lineups',()=>{
   assert.equal(view.panels.size,1);
 });
 
+function commentaryTestApp(opts={}) {
+  const app=notificationApp({players:[],escapeText:s=>String(s).replaceAll('<','&lt;'),...opts});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/commentary.js','utf8'),app);
+  return app;
+}
+
+test('commentary selects English by content, formats added time and applies corrections',()=>{
+  const app=commentaryTestApp(),state={rows:new Map()};
+  const goal={timestamp:'2026-12-14 20:21:04',time:"45'+3'",team1:'88',type:'penalty goal',comment:'Goal! player A scores!'};
+  app.mergeCommentary(state,{data:[{...goal,comment:'¡Gol! Jugador.'},goal,null,{...goal,comment:'هدف!'},goal]});
+  assert.equal(state.rows.size,1);
+  const item=[...state.rows.values()][0];
+  assert.equal(item.minute,'45+3′');
+  assert.equal(item.body,'Player A scores!');
+  assert.match(app.commentaryMarkup(item),/GOAL!/);
+  app.mergeCommentary(state,{data:[{...goal,comment:'Goal! Player B scores <script>'}]});
+  assert.equal(state.rows.size,1);
+  const html=app.commentaryMarkup([...state.rows.values()][0]);
+  assert.match(html,/Player B/);
+  assert.ok(!html.includes('<script>'));
+  assert.equal(app.commentaryItem({...goal,timestamp:'invalid'}),null);
+  assert.equal(app.commentaryItem({...goal,language:'es'}),null);
+});
+
+test('a quick goal becomes one full entry, with cards and a single final whistle',()=>{
+  const app=commentaryTestApp(),state={rows:new Map()},match={names:new Map([[88,'Hull City']])};
+  const at=Date.parse('2026-12-14T20:21:04Z');
+  const events=[{eventType:'PENALTY_SCORED',teamId:'88',isoTimestampUtc:new Date(at).toISOString(),minutes:20,seconds:4,periodId:1}];
+  assert.equal(app.commentaryRows(match,state,events,at)[0].body,'Hull City');
+  const goal={timestamp:'2026-12-14 20:21:04',time:"21'",team1:'88',type:'penalty goal',comment:'Goal! Hull City score.'};
+  app.mergeCommentary(state,{data:[goal,{...goal,type:'yellow card',comment:'Player gets a yellow card.'},
+    {...goal,type:'end 2',comment:'Second Half ends.',timestamp:'2026-12-14 21:57:06'},
+    {...goal,type:'end 14',comment:'Match ends.',timestamp:'2026-12-14 21:57:08'}]});
+  const rows=app.commentaryRows(match,state,events,at+5000);
+  assert.equal(rows.length,3);
+  assert.equal(rows[0].type,'end 14');
+  assert.equal(rows.find(r=>r.type==='penalty goal').body,'Hull City score.');
+});
+
+test('live commentary shares the penalty poll and keeps earlier pages separate',async()=>{
+  const calls=[],app=commentaryTestApp({AbortController,setTimeout,clearTimeout,
+    fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({data:[]})};}});
+  const id='2645340',now=Date.now();
+  await Promise.all([app.latestCommentary(id,now),app.pollPenalties(id,{},now),app.latestCommentary(id,now+4000)]);
+  assert.equal(calls.length,1);
+  await app.fetchCommentary(id,'abc&invalid=param');
+  assert.match(calls[1],/_next=abc%26invalid%3Dparam/);
+  await app.latestCommentary(id,now+5000);
+  assert.equal(calls.length,3);
+  assert.equal(await app.fetchCommentary('invalid'),null);
+});
+
+test('automatic commentary stops on tab change and ignores a late response',async()=>{
+  const callbacks=[],bar={open:true,addEventListener(){},removeEventListener(){}};
+  let ready;
+  const app=commentaryTestApp({document:{hidden:false},navigator:{onLine:true},$:()=>bar,
+    setTimeout:fn=>callbacks.push(fn),clearTimeout(){}});
+  const match={game:{id:'2645340',live:true},tab:'commentary'};
+  app.match=match;
+  vm.runInContext('openGame=match',app);
+  app.showCommentary=()=>{};
+  app.latestCommentary=()=>new Promise(resolve=>{ready=resolve;});
+  const entry={timestamp:'2026-12-14 20:21:04',type:'goal',comment:'Goal! Hull City score.'};
+  app.startCommentary(match);
+  ready({data:[entry]});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(match.commentary.rows.size,1);
+  const next=callbacks.shift()();
+  app.stopCommentary(match);
+  match.tab='stats';
+  ready({data:[{...entry,comment:'Goal! Another.',timestamp:'2026-12-14 20:26:02'}]});
+  await next;
+  assert.equal(match.commentary.rows.size,1);
+  assert.equal(callbacks.length,0);
+});
+
 test('custom reminder respects switch, bounds, exact due time and kickoff cutoff',()=>{
   const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
   const watch={title:'Home vs Away',since:now-3600000,seen:[]};

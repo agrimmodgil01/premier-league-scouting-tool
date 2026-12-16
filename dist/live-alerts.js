@@ -487,19 +487,38 @@ function checkDecisions(id,watch,timeline,comments=[],now=Date.now()) {
   for (const [team,at] of awards) if (at>resolved) penaltyDecision(id,watch,team,at,now);
 }
 
+// Share the latest page between penalty alerts and the open match. Older pages
+// use the provider's cursor and must never trigger notifications.
+const recentCommentary=new Map(), commentaryBackoff=new Map();
+async function fetchCommentary(id,cursor='') {
+  if (!/^\d{7}$/.test(id) || commentaryBackoff.get(id)>Date.now()) return null;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
+  try {
+    const query=cursor?'_limit=96&_sort=timestamp:desc&_next='+encodeURIComponent(cursor):
+      '_limit=24&_sort=timestamp:desc';
+    const response=await fetch(leagueRoot+'v1/matches/'+id+'/commentary?'+query,
+      {credentials:'omit',cache:'no-cache',signal:controller.signal});
+    if (response.status===429) commentaryBackoff.set(id,Date.now()+60000);
+    if (!response.ok) return null;
+    const page=await response.json();
+    return Array.isArray(page?.data)?page:null;
+  } catch { return null; }
+  finally { clearTimeout(timer); }
+}
+function latestCommentary(id,now=Date.now()) {
+  const cached=recentCommentary.get(id);
+  if (cached && now<cached.until) return cached.request;
+  const request=fetchCommentary(id);
+  recentCommentary.set(id,{until:now+5000,request});
+  if (recentCommentary.size>20) recentCommentary.delete(recentCommentary.keys().next().value);
+  return request;
+}
+
 async function pollPenalties(id,watch,now) {
   if (!/^\d{7}$/.test(id) || disabledEvents.has('PENALTY_AWARDED') || penaltyPolls.get(id)>now) return;
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
   penaltyPolls.set(id,now+5000);
-  try {
-    const response=await fetch(leagueRoot+'v1/matches/'+id+'/commentary?_limit=24&_sort=timestamp:desc',
-      {credentials:'omit',signal:controller.signal});
-    if (response.status===429) penaltyPolls.set(id,now+60000);
-    if (!response.ok) return;
-    const {data}=await response.json();
-    if (Array.isArray(data)) checkDecisions(id,watch,scoreFeeds.get(id)?.timeline || [],data);
-  } catch { /* Timeline decisions still work while commentary is unavailable. */ }
-  finally { clearTimeout(timer); }
+  const page=await latestCommentary(id,now);
+  if (page) checkDecisions(id,watch,scoreFeeds.get(id)?.timeline || [],page.data);
 }
 
 function handleIncidents(id,feed) {
