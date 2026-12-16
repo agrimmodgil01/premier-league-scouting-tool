@@ -82,22 +82,28 @@ const commentaryClock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-
 function showCommentary(match,force=false) {
   const state=match.commentary,list=$('playList'),bar=$('playStatus'),jump=$('playLatest');
   if (!state || match!==openGame || match.tab!=='commentary' || !list || !bar || !jump) return;
-  const rows=commentaryRows(match,state,scoreFeeds.get(match.game.id)?.timeline || []);
+  const rows=commentaryRows(match,state,state.history?[]:scoreFeeds.get(match.game.id)?.timeline || []);
   const live=match.game.live;
-  const status=!live?'Full time':navigator.onLine===false?'Offline · waiting for connection':
+  const history=state.history;
+  const status=history?.done?'Full time · '+rows.length+' updates':
+    history?.failed?(navigator.onLine===false?'Offline':rows.length?'History incomplete':'History unavailable'):
+    history?'Loading match history…':!live?'Full time':navigator.onLine===false?'Offline · waiting for connection':
     state.delayed?'Updates delayed · retrying':state.checked?'Live · checked '+commentaryClock.format(state.checked):'Connecting…';
   if (bar.textContent!==status) bar.textContent=status;
   bar.classList.toggle('current',!!(live && state.checked && !state.delayed && navigator.onLine!==false));
   const fresh=rows.filter(r=>r.at>state.top).length;
-  if (!force && fresh && state.top && $('dialog').scrollTop>64) {
+  if (!history && !force && fresh && state.top && $('dialog').scrollTop>64) {
     jump.hidden=false;
     jump.textContent='↑ '+fresh+' new';
     return;
   }
-  jump.hidden=true;
+  jump.hidden=!history?.failed;
+  if (history?.failed) jump.textContent='Retry';
   state.top=rows[0]?.at || 0;
   if (!rows.length) {
-    const message=state.delayed?'Commentary unavailable. Retrying automatically…':
+    const message=history?.done?'No commentary was published for this match.':
+      history?.failed?'Could not load match commentary.':
+      state.delayed?'Commentary unavailable. Retrying automatically…':
       !state.checked?'Checking for commentary…':'Waiting for the first update.';
     if (list.textContent!==message) list.innerHTML='<li class="play-empty">'+message+'</li>';
     return;
@@ -136,12 +142,43 @@ function stopCommentary(match) {
     state.scroll=null;
   }
 }
+// Results are read once, page by page. Keep the cursor when switching tabs
+// or losing connectivity, and never send historical events to live alerts.
+async function loadCommentaryHistory(match,current) {
+  const state=match.commentary;
+  const history=state.history ||= {cursor:'',seen:new Set()};
+  history.failed=false;
+  $('playLatest').onclick=()=>startCommentary(match);
+  showCommentary(match,true);
+  while (current() && !history.done) {
+    let page=navigator.onLine===false?null:await fetchCommentary(match.game.id,history.cursor);
+    // Retry a transient timeout once. fetchCommentary respects the league's rate limit.
+    if (!page && current() && navigator.onLine!==false) {
+      page=await fetchCommentary(match.game.id,history.cursor);
+    }
+    if (!current()) return;
+    const next=page?.pagination?._next;
+    if (!page || (next && history.seen.has(next))) {
+      history.failed=true;
+      showCommentary(match);
+      return;
+    }
+    mergeCommentary(state,page);
+    history.done=!next;
+    if (next) {
+      history.seen.add(next);
+      history.cursor=next;
+    }
+    showCommentary(match);
+  }
+}
 function startCommentary(match) {
   if (!commentaryActive(match)) return;
   const state=match.commentary ||= {rows:new Map(),generation:0,top:0};
   stopCommentary(match);
   const generation=state.generation,id=match.game.id;
   const current=()=>commentaryActive(match) && generation===state.generation;
+  if (!match.game.live) return loadCommentaryHistory(match,current);
   const jump=$('playLatest'),dialog=$('dialog');
   jump.onclick=()=>{dialog.scrollTop=0;showCommentary(match,true);};
   if (!state.scroll) {

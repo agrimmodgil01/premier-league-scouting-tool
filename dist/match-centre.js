@@ -322,9 +322,9 @@ function showMatch(game,names) {
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
   openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
-    '<div class="match-switch'+(game.live?' live-tabs':'')+'" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
+    '<div class="match-switch live-tabs" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button>'+
-    (game.live?'<button data-match-view="commentary">Commentary</button>':'')+'</div>'+
+    '<button data-match-view="commentary">Commentary</button></div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
   const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
   tabs.forEach((b,index)=>b.onclick=()=>{

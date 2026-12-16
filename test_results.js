@@ -428,6 +428,56 @@ test('automatic commentary stops on tab change and ignores a late response',asyn
   assert.equal(callbacks.length,0);
 });
 
+function historyApp(fetchCommentary) {
+  const dialog={open:true},match={game:{id:'2645195'},tab:'commentary'};
+  const app=commentaryTestApp({document:{hidden:false},navigator:{onLine:true},$:()=>dialog,clearTimeout(){}});
+  app.match=match;
+  vm.runInContext('openGame=match',app);
+  app.showCommentary=()=>{};
+  app.fetchCommentary=fetchCommentary;
+  return {app,match};
+}
+
+test('Results reads all commentary pages once, from full time through kickoff, without live polling',async()=>{
+  const calls=[],end={timestamp:'2026-08-21 21:52:09',type:'end 14',comment:'Match ends.'};
+  const {app,match}=historyApp(async(id,cursor)=>{
+    calls.push([id,cursor]);
+    if (!cursor) return {data:[end],pagination:{_next:'second'}};
+    if (cursor==='second') return {data:[end,{timestamp:'2026-08-21 20:48:00',time:'45+3',
+      type:'goal',comment:'Goal! Arsenal score.'}],pagination:{_next:'first'}};
+    return {data:[{timestamp:'2026-08-21 20:00:00',type:'start',comment:'First Half begins.'}]};
+  });
+  await app.startCommentary(match);
+  assert.equal(match.commentary.history.done,true);
+  const rows=app.commentaryRows(match,match.commentary,[]);
+  assert.deepEqual(Array.from(rows,r=>r.minute),['FT','45+3′','1′']);
+  app.stopCommentary(match);
+  await app.startCommentary(match);
+  assert.deepEqual(calls,[['2645195',''],['2645195','second'],['2645195','first']]);
+});
+
+test('Results keeps partial history and resumes at the failed page, ignoring late responses',async()=>{
+  let resolve,calls=[];
+  const {app,match}=historyApp(async(id,cursor)=>{
+    calls.push(cursor);
+    if (!cursor) return {data:[{timestamp:'2026-08-21 21:52:09',type:'end 14',comment:'Match ends.'}],pagination:{_next:'older'}};
+    if (calls.length<=3) return null;
+    if (calls.length===4) return new Promise(r=>{resolve=r;});
+    return {data:[]};
+  });
+  await app.startCommentary(match);
+  assert.equal(match.commentary.history.failed,true);
+  assert.equal(match.commentary.rows.size,1);
+  const pending=app.startCommentary(match);
+  app.stopCommentary(match);
+  resolve({data:[{timestamp:'2026-08-21 20:00:00',type:'start',comment:'First Half begins.'}]});
+  await pending;
+  assert.equal(match.commentary.rows.size,1);
+  await app.startCommentary(match);
+  assert.equal(match.commentary.history.done,true);
+  assert.deepEqual(calls,['','older','older','older','older']);
+});
+
 test('custom reminder respects switch, bounds, exact due time and kickoff cutoff',()=>{
   const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
   const watch={title:'Home vs Away',since:now-3600000,seen:[]};
