@@ -682,10 +682,11 @@ window.addEventListener('hashchange',render);render();
 const feedUrl = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/season-v1.json';
 const cacheKey = 'touchline-season-2026-27-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
-function enablePullToClose(dialog) {
+function enablePullToClose(dialog,allowDismiss=true) {
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
   let pull=null, motion=null;
   function reset() {
+    if (pull?.refresh && !pull.refresh.disabled) scoreRefreshState(pull.refresh,'idle','Refresh score');
     pull=null;
     motion?.cancel();
     motion=null;
@@ -693,6 +694,12 @@ function enablePullToClose(dialog) {
     dialog.classList.remove('swipe-away');
   }
   function settle(dismiss) {
+    if (pull?.refresh) {
+      const button=pull.refresh;
+      reset();
+      if (dismiss) refreshMatchScore(button);
+      return;
+    }
     const distance=pull?.distance || 0;
     pull=null;
     if (!distance || reduced.matches || !dialog.animate) {
@@ -720,7 +727,10 @@ function enablePullToClose(dialog) {
     const {clientX:x,clientY:y}=event.touches[0];
     const box=dialog.getBoundingClientRect();
     if (x<box.left || x>box.right || y<box.top || y>box.bottom) return;
-    pull={x,y,distance:0,dragging:false,threshold:Math.min(100,Math.max(64,box.height*.14))};
+    // On a live match the body refreshes. The Android title bar still dismisses.
+    const refresh=event.target.closest('.match-detail') && dialog.querySelector('.score-refresh:not([hidden])');
+    if (refresh?.disabled || (!refresh && !allowDismiss)) return;
+    pull={x,y,refresh,distance:0,dragging:false,threshold:refresh?72:Math.min(100,Math.max(64,box.height*.14))};
   },{passive:true});
   dialog.addEventListener('touchmove',event=>{
     if (!pull) return;
@@ -733,6 +743,13 @@ function enablePullToClose(dialog) {
     }
     event.preventDefault();
     pull.distance=Math.max(0,dy);
+    if (pull.refresh) {
+      const ready=pull.distance>=pull.threshold,phase=ready?'ready':'pull';
+      if (pull.refresh.dataset.phase!==phase)
+        scoreRefreshState(pull.refresh,phase,ready?'Release to refresh':'Pull to refresh');
+      if (!reduced.matches) pull.refresh.style.setProperty('--turn',Math.min(1,pull.distance/pull.threshold)*270+'deg');
+      return;
+    }
     if (!reduced.matches) dialog.style.transform='translateY('+pull.distance*.8+'px)';
   },{passive:false});
   dialog.addEventListener('touchend',event=>{
@@ -745,6 +762,7 @@ function enablePullToClose(dialog) {
   dialog.addEventListener('touchcancel',()=>{if (pull) settle(false);});
 }
 if (android) document.querySelectorAll('dialog').forEach(enablePullToClose);
+else enablePullToClose($('dialog'),false);
 
 function displayPlayers() {
   players = livePlayers.size ? modelPlayers.map(p=>livePlayers.has(p.id)?{...p,...livePlayers.get(p.id)}:p) : modelPlayers;

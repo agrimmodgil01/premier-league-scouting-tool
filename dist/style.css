@@ -523,16 +523,31 @@ dialog::backdrop{touch-action:none}
 .play-empty{padding:30px 8px;text-align:center;color:var(--soft)}
 .play{--mark:var(--accent);display:grid;grid-template-columns:54px minmax(0,1fr);align-items:baseline;gap:14px;padding:16px 10px 16px 2px;border-bottom:1px solid var(--line)}
 .play time{font-weight:700;color:var(--soft);font-size:14px;text-align:center;font-variant-numeric:tabular-nums}
+.play-minute{display:grid;justify-items:center;gap:6px;line-height:1.5}
+.play-minute time:empty{display:none}
+.play-icon{width:19px;height:19px;color:var(--soft);display:block}
+.play-icon.ball,.play-icon.card,.play-icon.second,.play-icon.swap{width:23px;height:23px;color:var(--mark)}
+.play-icon.ball{color:#f5f8f6}
+.play-icon.save,.play-icon.penalty{color:var(--accent)}
+.play-icon.injury{color:#ff7277}
 .play strong{display:flex;align-items:center;gap:7px;color:var(--mark);font-size:14px;line-height:1.4;margin-bottom:4px}
 .play div p{margin:0;color:var(--white);font-size:15px;line-height:1.5;overflow-wrap:anywhere}
 .play.goal{background:linear-gradient(95deg,color-mix(in srgb,var(--accent) 10%,transparent),transparent);border-left:3px solid var(--accent)}
 .play.goal strong{font-size:17px;letter-spacing:.01em}
 .play.goal time{color:var(--accent)}
-.play.goal strong:before{content:"⚽";font-size:15px}
 .play.yellow{--mark:#ffda64}
 .play.red{--mark:#ff7267}
-.play:is(.red,.yellow) strong:before{content:"";display:inline-block;background:var(--mark);width:9px;height:13px;border-radius:2px;transform:rotate(9deg)}
-.play.sub strong:before{content:"⇄";font-size:17px}
+.score-refresh{display:flex;align-items:center;justify-content:center;gap:6px;background:transparent;color:var(--soft);margin:-10px auto 8px;min-height:34px;padding:4px 14px;font-size:12px;font-weight:650;border:0;border-radius:18px}
+.score-refresh[hidden]{display:none}
+.score-refresh svg{width:16px;height:16px;color:var(--accent);transform:rotate(var(--turn,0deg))}
+.score-refresh:is(:hover,:focus-visible,[data-phase=ready],[data-phase=busy]){background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--accent)}
+.score-refresh[data-phase=error]{color:#ff9084}
+@media(prefers-reduced-motion:no-preference){
+  .score-refresh{transition:background .16s,color .16s,translate .16s}
+  .score-refresh[data-phase=ready]{translate:0 3px}
+  .score-refresh[data-phase=busy] svg{animation:score-spin .9s linear infinite}
+  @keyframes score-spin{to{transform:rotate(360deg)}}
+}
 @media(max-width:560px){
   .match-detail .live-tabs{display:grid;grid-template-columns:1fr 1.05fr .72fr 1.56fr;gap:2px;padding:3px}
   .match-detail .live-tabs::before{display:none}

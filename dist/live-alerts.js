@@ -1,5 +1,5 @@
 // Match clocks use the league's half-start timestamps. Only published records change a score.
-const scoreFeeds=new Map(), subscriptions=new Map(), pulsePending=new Set();
+const scoreFeeds=new Map(), subscriptions=new Map(), pulsePending=new Map();
 const alertKey='touchline-match-alerts-2026-27';
 const followedClubs=new Set(), mutedGames=new Set();
 let pendingFixture='', pendingUntil=0, pendingTab='';
@@ -555,29 +555,38 @@ function handleIncidents(id,feed) {
   if (watch.seen.length!==before || incidents.length) saveWatches();
 }
 
-async function checkPulse(f,details) {
+async function checkPulse(f,details,manual=false) {
   const id=String(f.code);
-  if (pulsePending.has(id) || !/^\d{7}$/.test(id)) return;
+  if (!/^\d{7}$/.test(id)) return false;
+  const pending=pulsePending.get(id);
+  if (pending) {
+    if (!manual) return pending;
+    // Finish the scheduled poll first so its older result cannot undo a pull.
+    await pending;
+    if (openGame?.game.id!==id || !openGame.game.live) return false;
+    if (pulsePending.has(id)) return pulsePending.get(id);
+  }
   const feed=scoreFeeds.get(id)||{};
-  if (feed.retry>Date.now()) return;
-  pulsePending.add(id);
+  if (feed.retry>Date.now()) return false;
   async function read(version,suffix='') {
     const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),6500);
     try {
       // Respect the league's HTTP cache and never overlap a poll for the same match.
-      const response=await fetch(leagueRoot+'v'+version+'/matches/'+id+suffix,{credentials:'omit',signal:controller.signal});
+      const response=await fetch(leagueRoot+'v'+version+'/matches/'+id+suffix,
+        {credentials:'omit',signal:controller.signal,cache:manual?'no-cache':'default'});
       if (response.status===429) feed.retry=Date.now()+60000;
       return response.ok?await response.json():null;
     } catch { return null; }
     finally { clearTimeout(timeout); }
   }
-  try {
-    const [summary,events,rows]=await Promise.all([read(2),read(1,'/timeline'),details && read(3,'/stats')]);
-    acceptPulse(f,summary,events,rows,feed);
-  } finally { pulsePending.delete(id); }
+  const request=Promise.all([read(2),read(1,'/timeline'),details && read(3,'/stats')])
+    .then(([summary,events,rows])=>acceptPulse(f,summary,events,rows,feed,manual))
+    .finally(()=>pulsePending.delete(id));
+  pulsePending.set(id,request);
+  return request;
 }
 
-function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{}) {
+function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{},manual=false) {
   const id=String(f.code);
   const home=clubFeed.fplTeams[f.team_h],away=clubFeed.fplTeams[f.team_a];
   if (!summary || String(summary.matchId)!==id || summary.seasonId!=='2026' || summary.competitionId!=='8' ||
@@ -605,7 +614,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   handleIncidents(id,feed);
   const stale=Date.now()>=fixtureValidUntil;
   fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
-  if (changed || stale) {
+  if (changed || stale || manual) {
     // The first pulse can beat the full season request on a cold start.
     const current=scoredSchedule();
     if (fixtureList) fixtureList=current;
@@ -616,6 +625,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
     $('liveCount').textContent=count?count+' live':'';
   }
   if ((statsChanged || eventsChanged) && openGame?.game.id===id) paintMatch();
+  return true;
 }
 
 // Share the watch and deduplication key between a match bell and either club bell.

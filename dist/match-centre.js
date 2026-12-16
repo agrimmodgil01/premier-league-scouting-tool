@@ -313,6 +313,35 @@ function bindMatchUpdates() {
   });
 }
 
+function scoreRefreshState(button,phase,label) {
+  clearTimeout(button.resetTimer);
+  button.dataset.phase=phase;
+  button.querySelector('span').textContent=label;
+  button.disabled=phase==='busy';
+  if (phase!=='pull' && phase!=='ready') button.style.removeProperty('--turn');
+  if (phase==='done' || phase==='error')
+    button.resetTimer=setTimeout(()=>scoreRefreshState(button,'idle','Refresh score'),2400);
+}
+
+async function refreshMatchScore(button) {
+  const match=openGame;
+  if (!match?.game.live || !button.isConnected || button.hidden || button.disabled) return;
+  if (navigator.onLine===false) {
+    scoreRefreshState(button,'error','Offline · Retry');
+    return;
+  }
+  scoreRefreshState(button,'busy','Refreshing…');
+  const before=match.game.scores?.join();
+  let ok=false;
+  try {
+    const fixture=scoredSchedule().find(f=>String(f.code)===match.game.id);
+    if (fixture) ok=await checkPulse(fixture,true,true);
+  } catch { /* Preserve the last verified score on connection errors. */ }
+  if (openGame!==match || !match.game.live || !button.isConnected) return;
+  const label=before===match.game.scores?.join()?'Score checked':'Score updated';
+  scoreRefreshState(button,ok?'done':'error',ok?label:'Couldn’t refresh · Retry');
+}
+
 function showMatch(game,names) {
   stopPreview();
   stopCommentary(openGame);
@@ -322,10 +351,16 @@ function showMatch(game,names) {
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
   openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
+    (game.live?'<button type="button" id="scoreRefresh" class="score-refresh" title="Pull down or tap to refresh the score">'+
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
+      '<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M3 14l3 4a8.5 8.5 0 0 0 14-3"/></svg>'+
+      '<span aria-live="polite">Refresh score</span></button>':'')+
     '<div class="match-switch live-tabs" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button>'+
     '<button data-match-view="commentary">Commentary</button></div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
+  const refresh=$('scoreRefresh');
+  if (refresh) refresh.onclick=()=>refreshMatchScore(refresh);
   const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
   tabs.forEach((b,index)=>b.onclick=()=>{
     const previous=tabs.findIndex(t=>t.dataset.matchView===openGame.tab);
@@ -345,6 +380,7 @@ function showMatch(game,names) {
 function paintMatch() {
   if (!openGame || !$('matchView') || !$('dialog').open) return;
   const {game:g,names,report,tab,pending,delayed,checked,benches}=openGame;
+  if (!g.live && $('scoreRefresh')) $('scoreRefresh').hidden=true;
   const home=names.get(g.home), away=names.get(g.away), scroll=$('dialog').scrollTop;
   const fresh=Date.now()<fixtureValidUntil && navigator.onLine!==false;
   const status=!g.live?'Full time':!fresh?'Last score':liveLabel(g);

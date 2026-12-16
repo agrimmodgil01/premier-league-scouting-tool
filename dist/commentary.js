@@ -70,11 +70,44 @@ function commentaryRows(match,state,timeline,now=Date.now()) {
   return rows.sort((a,b)=>b.at-a.at);
 }
 
+// Use the same symbols for a live flash and its full commentary entry.
+const playSymbols={
+  ball:'<circle cx="12" cy="12" r="11" fill="currentColor"/><path fill="#181d20" d="m12 7 5 3-2 6H9l-2-6zM7 3q5-3 10 0l-5 2zM2 7l3 4-3 4q-2-4 0-8m20 0-3 4 3 4q2-4 0-8M4 19l5-1 2 5q-5-1-7-4m16 0-5-1-2 5q5-1 7-4"/>',
+  card:'<rect x="5.5" y="3" width="13" height="18" rx="2.3" transform="rotate(11 12 12)" fill="currentColor"/>',
+  second:'<rect x="3" y="3" width="12" height="17" rx="2" fill="#ffda46" transform="rotate(-9 9 11)"/><rect x="9" y="5" width="12" height="17" rx="2" fill="#ff565c" stroke="#182023" transform="rotate(10 15 13)"/>',
+  swap:'<path stroke="#52df92" stroke-width="2.7" d="M3 7h17m-4-4 4 4-4 4"/><path stroke="#ff696e" stroke-width="2.7" d="M21 17H4m4-4-4 4 4 4"/>',
+  save:'<path d="M9 22c-2-5-5-6-6-10q0-3 3-1l2 2-2-8q0-3 3-1l2 6-1-7q1-3 3-1l1 8V4q2-3 3 0l.3 7 1-4q2-2 2.5 1L20 15l-3 7zM8 19h10"/>',
+  flag:'<path d="M5 22V3m0 1h14l-4 4 4 4H5M2 22h7"/>',
+  offside:'<path d="M3 21 8 3l14 4-2.5 9-14-4"/><path fill="currentColor" d="m8 3 7 2-1.3 4.5-7-2zm5.7 6.5 7 2-1.2 4.5-7-2z"/>',
+  penalty:'<path d="M2 19V5h20v14m-16-9V5h12v5zM6 21a8 8 0 0 1 12 0"/><circle cx="12" cy="14" r="1.5" fill="currentColor"/>',
+  var:'<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8m-6-13 5 3-5 3z"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
+  whistle:'<path d="M7 7h4v3h3V7h8v5h-9a5.6 5.6 0 1 1-6-5Z"/><circle cx="7.5" cy="12.5" r="2"/><path d="M10 4 9 2m5 2 1-2"/>',
+  pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  resume:'<path d="M6 4v16l13-8Z" fill="currentColor"/>',
+  injury:'<path fill="currentColor" d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/>'
+};
+const playTypes=new Map([
+  ['ball',['goal','penalty goal','own goal']],['card',['yellow card','red card']],
+  ['second',['second yellow card']],['swap',['substitution']],['save',['attempt saved','penalty saved']],
+  ['flag',['corner']],['offside',['offside']],['var',['var','var decision','var review']],
+  ['clock',['added time']],['whistle',['start','end 1','end 2','end 14']],
+  ['pause',['start delay']],['resume',['end delay']],['injury',['injury']]
+].flatMap(([icon,types])=>types.map(type=>[type,icon])));
+function commentaryIcon(type) {
+  const icon=playTypes.get(type) || (type.startsWith('penalty ')?'penalty':null);
+  if (!icon) return '';
+  return '<svg aria-hidden="true" class="play-icon '+icon+'" viewBox="0 0 24 24" fill="none" '+
+    'stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">'+
+    (icon==='ball' || icon==='card'?'<g stroke="none">'+playSymbols[icon]+'</g>':playSymbols[icon])+'</svg>';
+}
+
 function commentaryMarkup(item) {
   const tone=/goal/.test(item.type)?'goal':/yellow/.test(item.type)?'yellow':
     item.type==='red card'?'red':item.type==='substitution'?'sub':'';
   const heading=item.title?'<strong>'+escapeText(item.title)+'</strong>':'';
-  return '<li class="play '+tone+'"><time>'+escapeText(item.minute)+'</time><div>'+
+  return '<li class="play '+tone+'"><span class="play-minute"><time>'+escapeText(item.minute)+'</time>'+
+    commentaryIcon(item.type)+'</span><div>'+
     heading+'<p>'+escapeText(item.body)+'</p></div></li>';
 }
 

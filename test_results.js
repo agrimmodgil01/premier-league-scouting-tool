@@ -391,6 +391,56 @@ test('a quick goal becomes one full entry, with cards and a single final whistle
   assert.equal(rows.find(r=>r.type==='penalty goal').body,'Hull City score.');
 });
 
+test('live flashes and archived commentary use matching event icons without changing the text',()=>{
+  const app=commentaryTestApp();
+  for (const [type,icon] of [['goal','ball'],['own goal','ball'],['penalty goal','ball'],['yellow card','card'],
+    ['second yellow card','second'],['red card','card'],['substitution','swap'],['attempt saved','save'],
+    ['var','var'],['corner','flag'],['offside','offside'],['end 14','whistle'],['penalty awarded','penalty']]) {
+    const html=app.commentaryMarkup({type,minute:'72′',body:'An event.'});
+    assert.ok(html.includes('class="play-icon '+icon+'"'),type);
+    assert.match(html,/72′.*aria-hidden="true".*An event\./);
+    assert.equal(html.match(/<svg/g).length,1);
+  }
+  assert.equal(app.commentaryIcon('unknown'), '');
+});
+
+test('manual refresh waits for the current poll then revalidates score, stats and timeline',async()=>{
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;}),calls=[];
+  const f={code:2645340,team_h:1,team_a:2,started:true};
+  const game={id:String(f.code),live:true,scores:[0,0]};
+  const app=notificationApp({clubFeed:{upcoming:[f],fplTeams:{1:54,2:94}},game,
+    $:()=>({open:true}),navigator:{onLine:true},AbortController,setTimeout,clearTimeout,
+    fetch:async(url,{cache})=>{
+      calls.push([url,cache]);
+      if (cache==='default') await gate;
+      return {ok:true,json:async()=>url.endsWith(game.id)?
+        {matchId:game.id,seasonId:'2026',competitionId:'8',period:'FirstHalf',clock:10,
+          homeTeam:{id:54,score:cache==='default'?1:2},awayTeam:{id:94,score:0}}:[]};
+    }});
+  vm.runInContext('openGame={game}',app);
+  app.onFixturePage=()=>false;
+  app.paintMatch=()=>{};
+  const button={isConnected:true,dataset:{},querySelector:()=>({}),style:{removeProperty(){}}};
+  const first=app.checkPulse(f,true),manual=app.refreshMatchScore(button);
+  await app.refreshMatchScore(button);
+  assert.equal(button.disabled,true);
+  assert.equal(calls.length,3);
+  release();
+  await Promise.all([first,manual]);
+  assert.equal(calls.length,6);
+  assert.ok(calls.slice(3).every(([,cache])=>cache==='no-cache'));
+  assert.equal(game.scores.join(), '2,0');
+  assert.equal(button.dataset.phase,'done');
+  clearTimeout(button.resetTimer);
+  app.navigator.onLine=false;
+  await app.refreshMatchScore(button);
+  assert.equal(button.dataset.phase,'error');
+  clearTimeout(button.resetTimer);
+  assert.equal(game.scores.join(), '2,0');
+  assert.equal(calls.length,6);
+});
+
 test('live commentary shares the penalty poll and keeps earlier pages separate',async()=>{
   const calls=[],app=commentaryTestApp({AbortController,setTimeout,clearTimeout,
     fetch:async url=>{calls.push(url);return {ok:true,json:async()=>({data:[]})};}});
@@ -712,6 +762,39 @@ test('Android pull-to-close requires a fresh downward gesture at the top of ever
   touch('touchend');
   assert.equal(motion.length,0);
   assert.equal(dialog.open,false);
+});
+
+test('pulling the live body refreshes only at the top and keeps Android header dismissal',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  for (const android of [true,false]) {
+    const listeners={},button={dataset:{}},calls=[];
+    const dialog={open:true,scrollTop:0,style:{},classList:{contains:()=>false,remove(){}},
+      getBoundingClientRect:()=>({left:0,right:380,top:0,bottom:740,height:740}),
+      querySelectorAll:()=>[],querySelector:()=>button,addEventListener:(name,fn)=>listeners[name]=fn,
+      close(){this.open=false;}};
+    const app=vm.createContext({window:{matchMedia:()=>({matches:true})},
+      scoreRefreshState:(b,phase)=>b.dataset.phase=phase,refreshMatchScore:b=>calls.push(b)});
+    vm.runInContext(source.slice(source.indexOf('function enablePullToClose'),source.indexOf('if (android) document.querySelectorAll')),app);
+    app.enablePullToClose(dialog,android);
+    function gesture(y,body=true) {
+      const touch=(name,clientY)=>listeners[name]({touches:[{clientX:170,clientY}],cancelable:true,
+        target:{closest:selector=>body && selector==='.match-detail'},preventDefault(){},stopPropagation(){}});
+      touch('touchstart',100);
+      touch('touchmove',y);
+      touch('touchend',y);
+    }
+    dialog.scrollTop=90;
+    gesture(230);
+    dialog.scrollTop=0;
+    gesture(125);
+    assert.equal(calls.length,0);
+    gesture(230);
+    assert.deepEqual(calls,[button]);
+    assert.equal(dialog.open,true);
+    gesture(230,false);
+    assert.equal(dialog.open,!android);
+    assert.equal(calls.length,1);
+  }
 });
 
 test('panel motion respects user preferences and cancels the previous transition on fast switches',()=>{
