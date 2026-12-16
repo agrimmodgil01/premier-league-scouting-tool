@@ -419,6 +419,52 @@ test('Timeline uses the same icons and card colours as Commentary for reports an
   }
 });
 
+test('Timeline targets the correct player when substitutions share a team and minute',()=>{
+  const app=commentaryTestApp();
+  const match={game:{home:88,away:6},report:{home:{bench:[{name:'Jens Hjertø-Dahl',opta:'552946'}]}}};
+  const event={time:'78',kind:'Substitution',home:true,detail:'Jens Hjertø-Dahl on · Matt Crooks off'};
+  assert.match(app.timelineEntry(event,'','',14),/button.*data-incident="14"/);
+  const target=app.commentaryTarget(match,event);
+  const first={type:'substitution',team:'88',minute:'78′',player:'597462',body:'Lucas Herrington replaces Lewie Coyle.'};
+  const second={...first,player:'552946',body:'Jens Hjertø-Dahl replaces Matt Crooks.'};
+  assert.equal(app.findCommentary(target,[first],false),null);
+  assert.equal(app.findCommentary(target,[first,second],true),second);
+  assert.equal(app.findCommentary(target,[second,first],true),second);
+  assert.equal(app.findCommentary(target,[{...second,minute:'76′'}],true),null);
+});
+
+test('Timeline handles own goals, added time, half-time substitutions and provider aliases',()=>{
+  const app=commentaryTestApp(),match={game:{home:88,away:6}};
+  for (const [kind,time,detail,type,minute,team,comment] of [
+    ['Own goal','10','Antonín Kinský · Own goal','own goal','10',6,'Own Goal by Antonín Kinsky.'],
+    ['Substitution','46','Senesi on · Adarabioyo off','substitution','45',88,'Substitution, Senesi replaces Adarabioyo.'],
+    ['VAR','54','Saka','contentious referee decisions','55',88,'VAR Decision: No Penalty.'],
+    ['Missed penalty','55','Thiago','post','55',88,'Penalty missed! Thiago hits the post.'],
+    ['Second yellow card','90+6','Reinildo','secondyellow card',"90\'+6\'",88,'Second yellow card to Reinildo.'],
+    ['Goal','21','Oli McBurnie · Penalty','penalty goal','21',88,'Goal! Oliver McBurnie scores.']
+  ]) {
+    const target=app.commentaryTarget(match,{time,kind,detail,home:true});
+    const row=app.commentaryItem({timestamp:'2026-12-14 20:21:04',type,team1:team,time:minute,comment});
+    assert.ok(row);
+    assert.equal(app.findCommentary(target,[row],true),row,kind);
+  }
+});
+
+test('unpublished events wait for older pages and show a labelled Timeline entry until commentary arrives',()=>{
+  const notice={},app=commentaryTestApp({$:()=>notice});
+  const match={game:{home:88,away:6},commentary:{checked:1,cursor:'older'}};
+  match.seek=app.commentaryTarget(match,{kind:'Yellow card',time:'39',detail:'Manager',home:true});
+  const rows=[{type:'goal',minute:'46′'},{type:'goal',minute:'31′'}];
+  assert.equal(app.selectedCommentary(match,rows),null);
+  assert.equal(rows.length,2);
+  match.commentary.cursor=null;
+  const card=app.selectedCommentary(match,rows);
+  assert.equal(rows[1],card);
+  assert.match(app.commentaryMarkup(card),/From Timeline/);
+  const actual={type:'yellow card',minute:'39′',body:'Manager receives a yellow card.',team:'88',key:'card'};
+  assert.equal(app.selectedCommentary(match,[actual]),actual);
+});
+
 test('manual refresh waits for the current poll then revalidates score, stats and timeline',async()=>{
   let release;
   const gate=new Promise(resolve=>{release=resolve;}),calls=[];

@@ -17,7 +17,10 @@ function commentaryItem(row) {
     !commentaryPhrases.test(text) && !/^(Offside,|Corner,|First Half|Second Half)/i.test(text))) return null;
   const at=Date.parse(row.timestamp.includes('T')?row.timestamp:row.timestamp.replace(' ','T')+'Z');
   if (!Number.isFinite(at)) return null;
-  const type=String(row.type || '').toLowerCase();
+  let type=row.type.toLowerCase();
+  if (type==='secondyellow card') type='second yellow card';
+  if (type==='contentious referee decisions' || /^VAR decision/i.test(text)) type='var';
+  if (/^Penalty missed/i.test(text)) type='penalty miss';
   const min=String(row.time || '').replace(/['’′\s]/g,'');
   const minute=/^\d{1,3}(\+\d{1,2})?$/.test(min)?min+'′':
     type==='start'?(/second half/i.test(text)?'46′':'1′'):type==='end 14'?'FT':'';
@@ -27,7 +30,8 @@ function commentaryItem(row) {
   let body=text.replace(/^goal!\s*/i,'').trim() || text;
   body=body.charAt(0).toUpperCase()+body.slice(1);
   if (!/[.!?…]$/.test(body)) body+='.';
-  return {key,at,type,team,minute,body,title:commentaryTitles[type] || ''};
+  return {key,at,type,team,minute,body,player:String(row.player1 || ''),other:String(row.player2 || ''),
+    title:commentaryTitles[type] || ''};
 }
 
 function mergeCommentary(state,page) {
@@ -60,7 +64,7 @@ function commentaryRows(match,state,timeline,now=Date.now()) {
     if (!team) continue;
     const player=players.find(p=>String(p.kit)===String(e.playerId))?.name;
     const minute=leagueMinute(e);
-    rows.push({key:'flash|'+at+'|'+type,at,type,team:String(e.teamId),title:commentaryTitles[type],
+    rows.push({key:'flash|'+at+'|'+type+'|'+e.playerId,at,type,player:String(e.playerId || ''),team:String(e.teamId),title:commentaryTitles[type],
       minute:/^\d+(\+\d+)?$/.test(minute)?minute+'′':'',body:player?player+' · '+team:team});
   }
   // The league sends both "second half ends" and "match ends" at full time.
@@ -110,10 +114,103 @@ function matchEventTone(type) {
 
 function commentaryMarkup(item) {
   const tone=matchEventTone(item.type);
-  const heading=item.title?'<strong>'+escapeText(item.title)+'</strong>':'';
+  const source=item.fromTimeline?'<small class="timeline-source">From Timeline</small>':'';
+  const heading=item.title?'<strong>'+escapeText(item.title)+source+'</strong>':'';
   return '<li class="play '+tone+'"><span class="play-minute"><time>'+escapeText(item.minute)+'</time>'+
     matchEventIcon(item.type)+'</span><div>'+
     heading+'<p>'+escapeText(item.body)+'</p></div></li>';
+}
+
+// Timeline reports use FotMob IDs (or names in archives). Commentary uses Opta IDs.
+const incidentNames=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function commentaryTarget(match,event) {
+  const {game,report}=match;
+  const kind=event.kind.toLowerCase();
+  const roster=['home','away'].flatMap(side=>{
+    const sheet=report?.[side] || match[side];
+    return [...(sheet?.rows?.flat() || []),...(sheet?.bench || [])];
+  });
+  const [first,second]=event.detail.split(' on · ');
+  const names=[first.split(' · ')[0].replace(/ × \d+$/,''),second?.replace(/ off$/,'')].map(s=>incidentNames(s || ''));
+  const ids=[event.on ?? event.player,event.off].map((id,i)=>{
+    const player=roster.find(p=>id!=null?String(p.fotmob)===String(id):names[i] && incidentNames(p.name)===names[i]);
+    return String(player?.opta || '');
+  });
+  if (event.opta) ids[0]=String(event.opta);
+  // An own goal is credited to the opposition in the report.
+  const home=kind==='own goal' && !event.opta?!event.home:event.home;
+  const team=event.home==null?'':String(home?game.home:game.away);
+  const label=(event.time?event.time+'′ · ':'')+event.kind+' · '+event.detail;
+  const fallback={key:'timeline',type:kind,title:event.kind,body:event.detail,fromTimeline:true,
+    minute:event.time?event.time+'′':''};
+  return {kind,team,ids,names,time:event.time,label,fallback};
+}
+
+function findCommentary(target,rows,loaded) {
+  const {kind,ids,names,team,time}=target;
+  const minute=s=>String(s).replace('′','').split('+').reduce((sum,n)=>sum+Number(n),0);
+  let best=null,rank=-Infinity;
+  for (const row of rows) {
+    const type=row.type;
+    if (!(type===kind || (kind==='goal' && type==='penalty goal') ||
+        (kind==='missed penalty' && ['penalty miss','penalty saved'].includes(type)) ||
+        (kind==='penalty save' && type==='penalty saved') ||
+        (kind==='var' && type.startsWith('var ')))) continue;
+    const gap=time?Math.abs(minute(time)-minute(row.minute)):0;
+    if (time && (!row.minute || !Number.isFinite(gap) || gap>(kind==='var'?5:1))) continue;
+    const primary=ids[0] && ids[0]===row.player;
+    const outgoing=kind==='substitution' && ids[1] && ids[1]===row.other;
+    const byName=names[0] && (' '+incidentNames(row.body)+' ').includes(' '+names[0]+' ');
+    const identity=primary || outgoing || byName;
+    if (!identity) {
+      if (!loaded || !time || (team && row.team && row.team!==team && kind!=='penalty save')) continue;
+      if (kind!=='var' && kind!=='penalty save' && (gap || (ids[0] && row.player) || kind==='substitution')) continue;
+    }
+    const score=(primary?40:0)+(outgoing?20:0)+(byName?10:0)+(team===row.team?3:0)-gap;
+    if (score>rank) {best=row;rank=score;}
+    else if (score===rank && time) best=null;
+  }
+  return best;
+}
+
+// Some incidents (e.g. staff bookings) appear only in the match report.
+// Show the labelled source row in this view only, never in the feed cache.
+function selectedCommentary(match,rows) {
+  const target=match.seek,notice=$('playSeek');
+  if (!target) {notice.hidden=true;return null;}
+  const state=match.commentary;
+  const loaded=state.history?state.history.done:state.checked && !state.cursor;
+  let row=(target.key && rows.find(r=>r.key===target.key)) || findCommentary(target,rows,loaded);
+  if (!row && loaded) {
+    row=target.fallback;
+    const index=target.time?rows.findIndex(r=>r.minute!=='FT' &&
+      (!r.minute || eventMinute({time:r.minute.replace('′','')})<eventMinute(target))):0;
+    rows.splice(index<0?rows.length:index,0,row);
+  }
+  notice.hidden=!!row || !!state.history?.failed;
+  if (!row) {
+    notice.textContent='Finding event · '+target.label;
+    return null;
+  }
+  target.key=row.key;
+  return row;
+}
+
+function seekCommentary(match,node) {
+  const target=match.seek;
+  node.classList.add('selected-play');
+  if (target.positioned) return;
+  // Wait for the tab switch and its scroll reset. Scroll the dialog only.
+  requestAnimationFrame(()=>{
+    if (target.positioned || match.seek!==target || !node.isConnected || !commentaryActive(match)) return;
+    const dialog=$('dialog'),box=dialog.getBoundingClientRect(),item=node.getBoundingClientRect();
+    const top=dialog.querySelector('.dialog-top').offsetHeight+dialog.querySelector('.live-tabs').offsetHeight+
+      dialog.querySelector('.play-bar').offsetHeight+10;
+    dialog.scrollTop+=item.top-box.top-top;
+    node.tabIndex=-1;
+    node.focus({preventScroll:true});
+    target.positioned=true;
+  });
 }
 
 const commentaryClock=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -130,7 +227,7 @@ function showCommentary(match,force=false) {
   if (bar.textContent!==status) bar.textContent=status;
   bar.classList.toggle('current',!!(live && state.checked && !state.delayed && navigator.onLine!==false));
   const fresh=rows.filter(r=>r.at>state.top).length;
-  if (!history && !force && fresh && state.top && $('dialog').scrollTop>64) {
+  if (!history && !force && (!match.seek || match.seek.positioned) && fresh && state.top && $('dialog').scrollTop>64) {
     jump.hidden=false;
     jump.textContent='↑ '+fresh+' new';
     return;
@@ -138,7 +235,9 @@ function showCommentary(match,force=false) {
   jump.hidden=!history?.failed;
   if (history?.failed) jump.textContent='Retry';
   state.top=rows[0]?.at || 0;
+  const selected=selectedCommentary(match,rows);
   if (!rows.length) {
+    $('playSeek').hidden=true;
     const message=history?.done?'No commentary was published for this match.':
       history?.failed?'Could not load match commentary.':
       state.delayed?'Commentary unavailable. Retrying automatically…':
@@ -164,6 +263,7 @@ function showCommentary(match,force=false) {
     if (list.children[i]!==node) list.insertBefore(node,list.children[i] || null);
   });
   for (const node of existing.values()) node.remove();
+  if (selected) seekCommentary(match,list.children[rows.indexOf(selected)]);
 }
 
 function commentaryActive(match) {

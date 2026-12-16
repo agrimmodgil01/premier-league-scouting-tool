@@ -105,7 +105,7 @@ function fixtureActions(game) {
     if (!Object.hasOwn(labels,action.identifier)) continue;
     for (const side of ['h','a']) for (const entry of action[side] || []) {
       const p=players.find(p=>p.id===String(entry.element));
-      if (p) events.push({kind:labels[action.identifier],home:side==='h',detail:p.name+(entry.value>1?' × '+entry.value:'')});
+      if (p) events.push({kind:labels[action.identifier],home:side==='h',opta:p.kit,detail:p.name+(entry.value>1?' × '+entry.value:'')});
     }
   }
   return events;
@@ -116,12 +116,13 @@ function eventMinute(e) {
   return m*100+a;
 }
 
-function timelineEntry(e,home,away) {
+function timelineEntry(e,home,away,index=0) {
   const type=e.kind.toLowerCase();
   const team=e.home===true?home:e.home===false?away:'';
-  return '<li class="'+matchEventTone(type)+'"><b>'+(e.time?escapeText(e.time)+'′':'–')+'</b>'+
-    '<span class="timeline-symbol">'+matchEventIcon(type)+'</span><div><strong>'+escapeText(e.kind)+
-    '</strong><span>'+escapeText(e.detail)+'</span></div>'+(team?clubLabel(team):'')+'</li>';
+  return '<li class="'+matchEventTone(type)+'"><button type="button" class="timeline-link" data-incident="'+index+
+    '" title="View in Commentary"><b>'+(e.time?escapeText(e.time)+'′':'–')+'</b>'+
+    '<span class="timeline-symbol">'+matchEventIcon(type)+'</span><span class="timeline-description"><strong>'+escapeText(e.kind)+
+    '</strong><span>'+escapeText(e.detail)+'</span></span>'+(team?clubLabel(team):'')+'</button></li>';
 }
 
 function leagueMinute(e) {
@@ -370,15 +371,26 @@ function showMatch(game,names) {
   const refresh=$('scoreRefresh');
   if (refresh) refresh.onclick=()=>refreshMatchScore(refresh);
   const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
-  tabs.forEach((b,index)=>b.onclick=()=>{
+  function selectTab(index,event) {
     const previous=tabs.findIndex(t=>t.dataset.matchView===openGame.tab);
     if (index===previous) return;
-    if (openGame.tab==='commentary') stopCommentary(openGame);
-    openGame.tab=b.dataset.matchView;
+    if (openGame.tab==='commentary') {
+      stopCommentary(openGame);
+      $('playList')?.querySelector('.selected-play')?.classList.remove('selected-play');
+    }
+    openGame.seek=event?commentaryTarget(openGame,event):null;
+    openGame.tab=tabs[index].dataset.matchView;
     paintMatch();
     if (openGame.tab==='commentary') startCommentary(openGame);
     revealPanel($('matchView'),index-previous);
     $('dialog').scrollTop=0;
+  }
+  tabs.forEach((b,index)=>b.onclick=()=>selectTab(index));
+  $('matchView').addEventListener('click',event=>{
+    const row=event.target.closest('[data-incident]');
+    if (!row || openGame?.tab!=='events') return;
+    const incident=openGame.timeline[row.dataset.incident];
+    if (incident) selectTab(tabs.findIndex(t=>t.dataset.matchView==='commentary'),incident);
   });
   $('dialog').scrollTop=0;
   paintMatch();
@@ -430,10 +442,12 @@ function paintMatch() {
   } else if (tab==='commentary') {
     html='<section class="play-feed" aria-label="Minute-by-minute commentary">'+
       '<div class="play-bar"><span id="playStatus">Connecting…</span><button type="button" id="playLatest" hidden></button></div>'+
+      '<div id="playSeek" role="status" hidden></div>'+
       '<ol id="playList" aria-label="Match commentary, newest first"></ol></section>';
   } else if (tab==='events') {
     const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
-    html=events.length?'<ol class="match-log">'+events.map(e=>timelineEntry(e,home,away)).join('')+'</ol>':
+    openGame.timeline=events;
+    html=events.length?'<ol class="match-log">'+events.map((e,i)=>timelineEntry(e,home,away,i)).join('')+'</ol>':
       '<p class="empty">'+(pending?'Checking events…':'No events reported yet.')+'</p>';
   } else {
     const rows=Object.entries({...report?.stats,...(g.live?scoreFeeds.get(g.id)?.stats:{})});
