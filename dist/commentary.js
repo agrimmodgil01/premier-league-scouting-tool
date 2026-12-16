@@ -70,7 +70,7 @@ function commentaryRows(match,state,timeline,now=Date.now()) {
   return rows.sort((a,b)=>b.at-a.at);
 }
 
-// Use the same symbols for a live flash and its full commentary entry.
+// Shared by Timeline, live flashes and full commentary entries.
 const playSymbols={
   ball:'<circle cx="12" cy="12" r="11" fill="currentColor"/><path fill="#181d20" d="m12 7 5 3-2 6H9l-2-6zM7 3q5-3 10 0l-5 2zM2 7l3 4-3 4q-2-4 0-8m20 0-3 4 3 4q2-4 0-8M4 19l5-1 2 5q-5-1-7-4m16 0-5-1-2 5q5-1 7-4"/>',
   card:'<rect x="5.5" y="3" width="13" height="18" rx="2.3" transform="rotate(11 12 12)" fill="currentColor"/>',
@@ -88,13 +88,14 @@ const playSymbols={
   injury:'<path fill="currentColor" d="M9 2h6v7h7v6h-7v7H9v-7H2V9h7z"/>'
 };
 const playTypes=new Map([
-  ['ball',['goal','penalty goal','own goal']],['card',['yellow card','red card']],
-  ['second',['second yellow card']],['swap',['substitution']],['save',['attempt saved','penalty saved']],
+  ['ball',['goal','penalty goal','own goal']],['card',['yellow card','red card','card']],
+  ['second',['second yellow card']],['swap',['substitution']],['save',['attempt saved','penalty saved','penalty save']],
+  ['penalty',['missed penalty']],
   ['flag',['corner']],['offside',['offside']],['var',['var','var decision','var review']],
   ['clock',['added time']],['whistle',['start','end 1','end 2','end 14']],
   ['pause',['start delay']],['resume',['end delay']],['injury',['injury']]
 ].flatMap(([icon,types])=>types.map(type=>[type,icon])));
-function commentaryIcon(type) {
+function matchEventIcon(type) {
   const icon=playTypes.get(type) || (type.startsWith('penalty ')?'penalty':null);
   if (!icon) return '';
   return '<svg aria-hidden="true" class="play-icon '+icon+'" viewBox="0 0 24 24" fill="none" '+
@@ -102,12 +103,16 @@ function commentaryIcon(type) {
     (icon==='ball' || icon==='card'?'<g stroke="none">'+playSymbols[icon]+'</g>':playSymbols[icon])+'</svg>';
 }
 
+function matchEventTone(type) {
+  return /goal/.test(type)?'goal':/yellow/.test(type)?'yellow':
+    type==='red card'?'red':type==='substitution'?'swap':'';
+}
+
 function commentaryMarkup(item) {
-  const tone=/goal/.test(item.type)?'goal':/yellow/.test(item.type)?'yellow':
-    item.type==='red card'?'red':item.type==='substitution'?'sub':'';
+  const tone=matchEventTone(item.type);
   const heading=item.title?'<strong>'+escapeText(item.title)+'</strong>':'';
   return '<li class="play '+tone+'"><span class="play-minute"><time>'+escapeText(item.minute)+'</time>'+
-    commentaryIcon(item.type)+'</span><div>'+
+    matchEventIcon(item.type)+'</span><div>'+
     heading+'<p>'+escapeText(item.body)+'</p></div></li>';
 }
 

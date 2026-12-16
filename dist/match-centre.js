@@ -116,6 +116,14 @@ function eventMinute(e) {
   return m*100+a;
 }
 
+function timelineEntry(e,home,away) {
+  const type=e.kind.toLowerCase();
+  const team=e.home===true?home:e.home===false?away:'';
+  return '<li class="'+matchEventTone(type)+'"><b>'+(e.time?escapeText(e.time)+'′':'–')+'</b>'+
+    '<span class="timeline-symbol">'+matchEventIcon(type)+'</span><div><strong>'+escapeText(e.kind)+
+    '</strong><span>'+escapeText(e.detail)+'</span></div>'+(team?clubLabel(team):'')+'</li>';
+}
+
 function leagueMinute(e) {
   const offset=e.seconds===0 && ['GOAL','PENALTY_SCORED','OWN_GOAL'].includes(e.eventType)?0:1;
   const minute=Number(e.minutes)+offset, end=String(e.periodId)==='1'?45:90;
@@ -425,13 +433,8 @@ function paintMatch() {
       '<ol id="playList" aria-label="Match commentary, newest first"></ol></section>';
   } else if (tab==='events') {
     const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
-    html=events.length?'<ol class="match-log">'+events.map(e=>{
-      const tone=e.kind==='Substitution'?'swap':e.kind.includes('yellow') || e.kind==='Yellow card'?'yellow':
-        e.kind==='Red card'?'red':e.kind.toLowerCase().includes('goal')?'goal':'other';
-      const team=e.home===true?home:e.home===false?away:'';
-      return '<li class="'+tone+'"><b>'+(e.time?escapeText(e.time)+'′':'–')+'</b><div><strong>'+escapeText(e.kind)+
-        '</strong><span>'+escapeText(e.detail)+'</span></div>'+(team?clubLabel(team):'')+'</li>';
-    }).join('')+'</ol>':'<p class="empty">'+(pending?'Checking events…':'No events reported yet.')+'</p>';
+    html=events.length?'<ol class="match-log">'+events.map(e=>timelineEntry(e,home,away)).join('')+'</ol>':
+      '<p class="empty">'+(pending?'Checking events…':'No events reported yet.')+'</p>';
   } else {
     const rows=Object.entries({...report?.stats,...(g.live?scoreFeeds.get(g.id)?.stats:{})});
     html=rows.length?'<div class="match-stats">'+rows.map(([key,[a,b]])=>{

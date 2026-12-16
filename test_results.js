@@ -401,7 +401,22 @@ test('live flashes and archived commentary use matching event icons without chan
     assert.match(html,/72′.*aria-hidden="true".*An event\./);
     assert.equal(html.match(/<svg/g).length,1);
   }
-  assert.equal(app.commentaryIcon('unknown'), '');
+  assert.equal(app.matchEventIcon('unknown'), '');
+});
+
+test('Timeline uses the same icons and card colours as Commentary for reports and fixture actions',()=>{
+  const app=commentaryTestApp({clubLabel:team=>team});
+  for (const [kind,type] of [['Goal','goal'],['Own goal','own goal'],['Yellow card','yellow card'],
+    ['Second yellow card','second yellow card'],['Red card','red card'],['Substitution','substitution'],
+    ['VAR','var'],['Missed penalty','penalty miss'],['Penalty save','penalty saved']]) {
+    const entry=app.timelineEntry({kind,time:'90+10',detail:'Player <test>',home:false},'Home','Away');
+    const symbol=app.matchEventIcon(type);
+    assert.ok(symbol && entry.includes(symbol),kind);
+    assert.equal(entry.match(/<svg/g).length,1);
+    assert.match(entry,/90\+10′.*Player &lt;test>.*Away/);
+    if (kind==='Red card' || kind==='Yellow card')
+      assert.ok(entry.startsWith('<li class="'+kind.split(' ')[0].toLowerCase()+'">'));
+  }
 });
 
 test('manual refresh waits for the current poll then revalidates score, stats and timeline',async()=>{
