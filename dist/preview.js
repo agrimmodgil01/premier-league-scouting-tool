@@ -435,7 +435,7 @@ async function checkPreviewLineups(p) {
     return;
   }
   const controller=p.lineupController=new AbortController();
-  const url=android?'/live/lineups/'+id:leagueRoot+'v3/matches/'+id+'/lineups';
+  const url=android || pagesHost?'/live/lineups/'+id:leagueRoot+'v3/matches/'+id+'/lineups';
   try {
     const response=await fetch(url,{cache:'no-store',credentials:'omit',signal:controller.signal});
     if (response.ok) return receivePreviewLineups({id,request,lineups:await response.json()});

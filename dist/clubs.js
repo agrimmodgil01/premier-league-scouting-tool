@@ -233,13 +233,13 @@ async function checkResults(force=false) {
   }
   const request = Date.now();
   if (!force && resultsTimer !== null) return;
-  // Multiple views can request the initial Android schedule in the same frame.
+  // Multiple views can request the initial schedule in the same frame.
   if (fixtureRequestStarted && request-fixtureRequestStarted<10000) return;
   resultsRequest = request;
   scheduleResults(30000);
   if (embedded) {
     window.parent.postMessage({type:'touchline-check-results', request, matches:modelMatches}, '*');
-  } else if (location.hostname === 'appassets.androidplatform.net') {
+  } else if (android || pagesHost) {
     const read = path=>fetch('/live/'+path,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
     fixtureRequestStarted=request;
     const fixtures = await read('fixtures');

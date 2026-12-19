@@ -274,10 +274,10 @@ async function pollMatch() {
     return;
   }
   const read=async(path,html=false)=>{
-    if (location.hostname!=='appassets.androidplatform.net') return null;
+    if (!android && !pagesHost) return null;
     const response=await fetch('/live/'+path,{cache:'no-store'});
     if (!response.ok) return null;
-    if (!html) return response.json();
+    if (!html || pagesHost) return response.json();
     const match=(await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
     return match?JSON.parse(match[1]).props.pageProps:null;
   };

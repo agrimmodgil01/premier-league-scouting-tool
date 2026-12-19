@@ -685,7 +685,7 @@ function pollLineupAlerts(fixtures,now) {
   for (const id of ids) {
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),9000);
-    fetch(android?'/live/lineups/'+id:leagueRoot+'v3/matches/'+id+'/lineups',
+    fetch(android || pagesHost?'/live/lineups/'+id:leagueRoot+'v3/matches/'+id+'/lineups',
       {cache:'no-store',credentials:'omit',signal:controller.signal})
       .then(response=>response.ok?response.json():null).catch(()=>null)
       .then(data=>receiveWatchedSheets(id,now,data)).finally(()=>clearTimeout(timer));

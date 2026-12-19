@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 const android = location.hostname === 'appassets.androidplatform.net';
+const pagesHost = document.documentElement.hasAttribute('data-pages');
 const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const shortNumber=new Intl.NumberFormat('en-GB',{maximumFractionDigits:1});
 const money = value => value == null ? '—' : '€' + shortNumber.format(Number(value.toFixed(1))) + 'm';
