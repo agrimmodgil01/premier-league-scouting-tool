@@ -1,5 +1,9 @@
 # Touchline · Premier League Scouting Tool
 
+[Open Touchline.](https://touchline-pl.pages.dev/) · [Streamlit backup](https://touchline-pl-scouting.streamlit.app/)
+
+Cloudflare Pages deploys the dashboard from `main`. A [Cloudflare Worker](cloudflare/README.md) serves live match data. The backup uses the same dashboard with its own Streamlit data handlers and may need to wake up after inactivity.
+
 Search the 2026/27 Premier League roster for replacement players, compare position-specific per-90 actions and inspect market value estimates. The dashboard footer shows the latest published match date. The coverage counts and scouting example below describe the 6 December 2026 snapshot.
 
 ## Upcoming fixtures
