@@ -9,6 +9,17 @@ import refresh_clubs as rc
 
 
 class ClubTests(unittest.TestCase):
+    def test_final_whistles_cache_finished_games_and_retry_missing_times(self):
+        games = [dict(code=i, kickoff_time="2026-12-12T15:00:00Z") for i in range(4)]
+        first, second = "2026-12-12T16:58:00Z", "2026-12-12T16:55:00Z"
+        events = [{"eventType":"FIRST_HALF_END", "isoTimestampUtc":"2026-12-12T15:50:00Z"},
+                  {"eventType":"SECOND_HALF_END", "isoTimestampUtc":second}]
+        bad = [dict(events[-1], isoTimestampUtc="2026-12-13T16:55:00Z")]
+        with patch.object(rc, "sleep"), patch.object(rc, "fetch", side_effect=[events, bad, []]) as fetch:
+            result = rc.final_whistles(games, {"0":first})
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(result, {"0":first, "1":second})
+
     def test_offline_schedule_has_no_live_scores(self):
         data = json.loads(rc.OUTPUT.read_text(encoding="utf8"))
         upcoming = data["upcoming"]

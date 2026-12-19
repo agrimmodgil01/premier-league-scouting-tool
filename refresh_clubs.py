@@ -175,6 +175,28 @@ def recent_fixtures(fixtures, team_codes, previous):
     return by_team
 
 
+def final_whistles(completed, saved):
+    """Record the actual finish order, including games with identical kickoffs."""
+    times = {}
+    for game in completed:
+        mid = str(game["code"])
+        if mid in saved:
+            times[mid] = saved[mid]
+            continue
+        try:
+            events = fetch(f"{PL}/api/v1/matches/{mid}/timeline")
+            end = next((e["isoTimestampUtc"] for e in reversed(events)
+                        if e.get("eventType") == "SECOND_HALF_END"), None)
+            if end:
+                elapsed = datetime.fromisoformat(end) - datetime.fromisoformat(game["kickoff_time"])
+                if 90 * 60 <= elapsed.total_seconds() < 6 * 3600:
+                    times[mid] = end
+        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+            print(f"Final whistle for {mid} pending: {exc}")
+        sleep(.5)
+    return times
+
+
 def refresh(results_only=False, archive=False):
     previous = json.loads(OUTPUT.read_text(encoding="utf8")) if OUTPUT.exists() else {}
     clubs = {c["code"]: c.copy() for c in previous.get("clubs", [])}
@@ -307,6 +329,7 @@ def refresh(results_only=False, archive=False):
     elif "upcoming" in previous:
         result["upcoming"] = previous["upcoming"]
         result["completed"] = previous.get("completed", [])
+    result["finalWhistles"] = final_whistles(result.get("completed", []), previous.get("finalWhistles", {}))
     result["matchSources"] = sources
     result["matchReports"] = details
     if table:

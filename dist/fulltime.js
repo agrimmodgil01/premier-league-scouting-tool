@@ -41,6 +41,41 @@ function finalTable(finals, feed, official) {
   return {rows,matchweek,provisional:true,verified:new Date().toISOString()};
 }
 
+// Replay just the completed results at the selected final whistle. A rearranged
+// fixture can have a lower matchweek number than games played before it.
+function historicalTable(feed,fixtures,game,whistle) {
+  const games=new Map();
+  for (const f of [...(feed.completed || []),...fixtures]) {
+    const home=feed.fplTeams[f.team_h],away=feed.fplTeams[f.team_a];
+    if (!isFinal(f) || !Number.isSafeInteger(f.code) || !home || !away || home===away ||
+        !Number.isFinite(Date.parse(f.kickoff_time)) ||
+        ![f.team_h_score,f.team_a_score].every(n=>Number.isInteger(n) && n>=0 && n<100)) continue;
+    games.set(String(f.code),f);
+  }
+  const match=games.get(String(game.id));
+  if (!match || feed.fplTeams[match.team_h]!==game.home || feed.fplTeams[match.team_a]!==game.away) return null;
+  const start=Date.parse(match.kickoff_time),end=whistle(match);
+  const results=[];
+  let approximate=!Number.isFinite(end);
+  for (const f of games.values()) {
+    const kickoff=Date.parse(f.kickoff_time);
+    // A later kickoff that could not have finished by the cutoff needs no lookup.
+    if (kickoff+6*3600000<=(end || start)) results.push(f);
+    else if (kickoff+90*60000<=(end || start+6*3600000)) {
+      const time=f===match?end:whistle(f);
+      if (!Number.isFinite(time)) approximate=true;
+      if (time<=end) results.push(f);
+    }
+  }
+  // Until the timeline is published, explicitly label the kickoff-group fallback.
+  const finals=approximate?[...games.values()].filter(f=>Date.parse(f.kickoff_time)<=start):results;
+  // Start at zero so today's points, deductions and games cannot leak backwards.
+  const rows=feed.clubs.map(({code})=>({code,played:0,won:0,drawn:0,points:0}));
+  const table=finalTable(finals,{...feed,standings:{rows}});
+  return {rows:table.rows,matchweek:match.event || table.matchweek,
+    history:{time:approximate?start:end,approximate,count:finals.length}};
+}
+
 // Build a display-only table from the current scores. Never write partial
 // results into the official standings, player totals or last-five form.
 function projectedTable(feed,fixtures) {

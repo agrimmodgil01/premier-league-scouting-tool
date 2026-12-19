@@ -356,6 +356,32 @@ async function refreshMatchScore(button) {
   scoreRefreshState(button,ok?'done':'error',ok?label:'Couldn’t refresh · Retry');
 }
 
+// A new result can appear between archive publications. Reuse any live
+// timeline first, then fetch only the missing finish times for nearby games.
+const resultTimes=new Map(),whistleRetries=new Map();
+function resultWhistle(f) {
+  const id=String(f.code),kickoff=Date.parse(f.kickoff_time);
+  const parse=stamp=>{
+    const end=Date.parse(stamp);
+    return end>=kickoff+90*60000 && end<kickoff+6*3600000?end:NaN;
+  };
+  const fromEvents=events=>Array.isArray(events)?
+    parse(events.findLast(e=>e?.eventType==='SECOND_HALF_END')?.isoTimestampUtc):NaN;
+  const end=parse(clubFeed.finalWhistles?.[id]) || resultTimes.get(id) || fromEvents(scoreFeeds.get(id)?.timeline);
+  if (end) return end;
+  if (/^\d{7}$/.test(id) && navigator.onLine!==false && (whistleRetries.get(id)||0)<=Date.now()) {
+    whistleRetries.set(id,Date.now()+30000);
+    fetch(leagueRoot+'v1/matches/'+id+'/timeline',{credentials:'omit',signal:AbortSignal.timeout(8000)})
+      .then(r=>r.ok?r.json():null).then(events=>{
+        const time=fromEvents(events);
+        if (!time) return;
+        resultTimes.set(id,time);
+        if (openGame?.historical && openGame.tab==='table') paintMatch();
+      }).catch(()=>{}); // Keep the labelled fallback, retry on the next schedule update.
+  }
+  return NaN;
+}
+
 function showMatch(game,names) {
   stopPreview();
   stopCommentary(openGame);
@@ -363,16 +389,16 @@ function showMatch(game,names) {
   const stored=clubFeed.matchReports?.[game.id];
   const recent=game.live && recentReports.get(sheetKey(game));
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
-  openGame={game:{...game},names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
+  openGame={game:{...game},historical:!game.live,names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
   openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
     (game.live?'<button type="button" id="scoreRefresh" class="score-refresh" title="Pull down or tap to refresh the score">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
       '<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M3 14l3 4a8.5 8.5 0 0 0 14-3"/></svg>'+
       '<span aria-live="polite">Refresh score</span></button>':'')+
-    '<div class="match-switch live-tabs'+(game.live?' with-table':'')+'" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
+    '<div class="match-switch live-tabs with-table" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button>'+
     '<button data-match-view="commentary">Commentary</button>'+
-    (game.live?'<button data-match-view="table">Table</button>':'')+'</div>'+
+    '<button data-match-view="table">Table</button></div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
   const refresh=$('scoreRefresh');
   if (refresh) refresh.onclick=()=>refreshMatchScore(refresh);
@@ -392,7 +418,7 @@ function showMatch(game,names) {
     $('dialog').scrollTop=0;
   }
   tabs.forEach((b,index)=>b.onclick=()=>selectTab(index));
-  if (game.live) bindMatchSwipe($('matchView').parentElement,step=>{
+  bindMatchSwipe($('matchView').parentElement,step=>{
     const next=tabs.findIndex(t=>t.dataset.matchView===openGame.tab)+step;
     if (tabs[next]) selectTab(next);
   });
@@ -434,7 +460,8 @@ function paintMatch() {
   });
   const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
   const scorers=scoringSummary(g,report,timeline,roster,sheets);
-  const standings=tab==='table'?displayStandings():null;
+  const standings=tab!=='table'?null:openGame.historical?
+    historicalTable(clubFeed,scoredSchedule(),g,resultWhistle):displayStandings();
   const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+
     matchRank(standings,i?g.away:g.home)+'<div class="scorers">'+scorers[i]+'</div></div>';
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
@@ -452,7 +479,8 @@ function paintMatch() {
   if (tab==='lineups') {
     html='<div class="match-sides">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
   } else if (tab==='table') {
-    html=leagueTableMarkup([g.home,g.away],standings);
+    html=standings?leagueTableMarkup([g.home,g.away],standings):
+      '<p class="empty">Standings for this result are unavailable. Reconnect to refresh the season results.</p>';
   } else if (tab==='commentary') {
     html='<section class="play-feed" aria-label="Minute-by-minute commentary">'+
       '<div class="play-bar"><span id="playStatus">Connecting…</span><button type="button" id="playLatest" hidden></button></div>'+

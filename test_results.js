@@ -354,8 +354,45 @@ test('live match Table highlights its clubs and responds to other matches, inclu
   pulse(1,2,2,'FullTime');
   assert.doesNotMatch(panel.innerHTML,/Live table/);
   assert.match(header.innerHTML,/#1 · 3 pts/);
-  app.showMatch({...game,live:false},names);
-  assert.equal(buttons.length,4);
+  const kickoff=Date.parse(fixtures[0].kickoff_time);
+  data.finalWhistles={101:new Date(kickoff+113*60000).toISOString(),103:new Date(kickoff+117*60000).toISOString()};
+  app.showMatch({...game,live:false,scores:[0,1]},names);
+  assert.equal(buttons.length,5);
+  buttons[4].onclick();
+  assert.match(panel.innerHTML,/After full time/);
+  assert.match(panel.innerHTML,/1 match completed by this final whistle/);
+  assert.equal(panel.innerHTML.match(/class="preview-team"/g).length,2);
+  assert.doesNotMatch(panel.innerHTML,/Live table|live-result|Provisional|rank-move/);
+  assert.match(header.innerHTML,/#1 · 3 pts/);
+  assert.match(header.innerHTML,/#4 · 0 pts/);
+});
+
+test('historical standings use finish order across simultaneous games, postponed fixtures and score corrections',()=>{
+  const data=tableSeason();
+  const game={id:'101',home:11,away:22};
+  const fixture=(code,event,team_h,team_a,kickoff_time,team_h_score,team_a_score)=>({
+    code,event,team_h,team_a,kickoff_time,team_h_score,team_a_score,finished:true});
+  const kickoff='2026-12-12T15:00:00Z';
+  const a=fixture(101,8,1,2,kickoff,0,0),b=fixture(103,8,3,4,kickoff,2,0);
+  const earlier=fixture(105,10,4,1,'2026-12-11T20:00:00Z',2,1);
+  const later=fixture(107,6,2,3,'2026-12-13T16:00:00Z',7,0);
+  data.completed=[a,b,earlier,later];
+  const times={101:Date.parse('2026-12-12T16:54:05.000Z'),103:Date.parse('2026-12-12T16:54:05.300Z')};
+  const replay=()=>context.historicalTable(data,[later,b,{...a,team_h_score:3},{...a,code:111,finished:false,started:true}],
+    game,f=>times[f.code]);
+  const table=replay();
+  assert.equal(table.matchweek,8);
+  assert.equal(table.history.count,2);
+  assert.equal(table.history.approximate,false);
+  assert.equal(table.rows.find(r=>r.code===11).goalsFor,4);
+  assert.equal(table.rows.find(r=>r.code===44).points,3);
+  assert.equal(table.rows.find(r=>r.code===33).played,0);
+  assert.equal(table.rows.find(r=>r.code===22).goalsFor,0);
+  times[103]=times[101]-1;
+  assert.equal(replay().history.count,3);
+  delete times[103];
+  assert.equal(replay().history.approximate,true);
+  assert.equal(context.historicalTable(data,[],{...game,home:44},()=>0),null);
 });
 
 test('alert settings cover every incident and silence grouped events without replay',()=>{

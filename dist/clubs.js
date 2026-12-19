@@ -90,6 +90,8 @@ function renderLeagueTable() {
   if (offset && standings) content.querySelector('.league-table .scroll').scrollLeft=offset;
 }
 
+const historyDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',
+  hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
 function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.standings) {
   if (!standings) {
     return '<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
@@ -113,11 +115,15 @@ function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.st
     return '<tr'+selected+'><td>'+movement+r.position+'</td><td>'+clubLabel(names.get(r.code))+score+'</td>'+
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
-  const count=standings.liveCount;
-  const status=count?'<span class="table-live">Live table</span>':
+  const count=standings.liveCount,history=standings.history;
+  const status=history?'<small>'+(history.approximate?'By kickoff time':'After full time')+'</small>':
+    count?'<span class="table-live">Live table</span>':
     '<small>'+(standings.provisional?'Provisional · Awaiting confirmation':
     liveStandings?escapeText(resultsStatus()):'Verified '+clubDate(standings.verified))+'</small>';
-  const note=count?'<div class="table-guide">'+count+' match'+(count===1?'':'es')+
+  const note=history?'<div class="table-guide">'+historyDate.format(history.time)+' · '+
+    (history.approximate?'Final whistle times pending. Includes completed matches with the same or earlier kickoff.':
+    history.count+' match'+(history.count===1?'':'es')+' completed by this final whistle.')+'</div>':
+    count?'<div class="table-guide">'+count+' match'+(count===1?'':'es')+
     ' in play · Arrows show changes from the last completed standings.</div>':'';
   return '<section class="panel league-table'+(count?' in-play':'')+'"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
     '</h2>'+status+'</div>'+note+
