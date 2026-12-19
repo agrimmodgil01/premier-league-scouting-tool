@@ -326,6 +326,24 @@ button.fixture-row:hover{background:#ffffff07}
 .league-table td,.league-table th{text-align:right;font-variant-numeric:tabular-nums}.league-table td:nth-child(2),.league-table th:nth-child(2){text-align:left}
 .league-table tbody tr:first-child{background:#202c24}.league-table td:last-child{font-weight:bold;color:var(--accent)}
 .league-table .club-label{font-weight:bold}.league-table .club-crest{width:23px;height:23px}
+.table-live,.live-result,.rank-move{display:inline-flex;align-items:center;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.table-live{gap:7px;font-size:11px;letter-spacing:.07em;text-transform:uppercase;line-height:1.4;padding:5px 10px;border-radius:20px;background:#ff625d18;color:#ff9894}
+.table-live:before{content:"";width:7px;height:7px;background:#ff706b;border-radius:50%;box-shadow:0 0 0 3px #ff706b20}
+.table-guide{color:var(--soft);font-size:12px;line-height:1.45;padding:10px 20px;border-bottom:1px solid var(--line)}
+.rank-move{font-size:12px;margin-right:9px}
+.rank-move.up{color:#69e6a4}.rank-move.down{color:#ff8582}
+.live-result{margin-left:10px;vertical-align:middle;font-size:12px;line-height:1.35;border-radius:5px;padding:3px 7px}
+.live-result.W{color:#80efb1;background:#174333}
+.live-result.D{color:#ffdb8a;background:#463820}
+.live-result.L{color:#ffa6a2;background:#502727}
+.league-table.in-play td:first-child{white-space:nowrap}
+@media(max-width:760px){
+  .in-play .table-guide{padding:8px 12px}
+  .rank-move{margin-right:4px;font-size:11px}
+  .live-result{display:flex;width:max-content;margin:4px 0 0 21px;padding:2px 5px;font-size:11px}
+  .league-table.in-play .panel-head{flex-wrap:wrap}
+  .league-table.in-play td:nth-child(2){white-space:normal}
+}
 .bar nav{min-width:0;overflow-x:auto}.bar nav a{flex:none;white-space:nowrap}
 @media(min-width:621px) and (max-width:1060px){.bar{gap:14px}.bar nav{gap:14px}.bar nav a span[data-icon],.info span:last-child{display:none}}
 @media(max-width:620px){.league-table td,.league-table th{padding:9px 6px;font-size:12px}.league-table .club-label{white-space:normal;line-height:1.2;min-width:75px}.league-table .club-crest{width:16px;height:16px}.league-table .scroll{overflow:auto}.league-table td:last-child,.league-table th:last-child{position:sticky;right:0;background:#202925}.league-table .panel-head{gap:6px}}

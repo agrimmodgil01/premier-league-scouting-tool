@@ -29,6 +29,10 @@ function onFixturePage() {
   return currentView()==='#fixtures';
 }
 
+function onTablePage() {
+  return currentView()==='#table';
+}
+
 function updateFixtures(fixtures) {
   if (!Array.isArray(fixtures) || fixtures.length!==380 || new Set(fixtures.map(f=>f?.code)).size!==380 ||
       !fixtures.every(f=>f && Number.isInteger(f.code) && clubFeed.fplTeams[f.team_h] &&
@@ -41,6 +45,7 @@ function updateFixtures(fixtures) {
   const count = fixtureList.filter(f=>f.started===true && !isFinal(f)).length;
   fixtureValidUntil=fixtureChecked+(count?90000:360000);
   syncOpenMatch(fixtureList);
+  if (onTablePage()) renderLeagueTable();
   $('liveCount').hidden=!count;
   $('liveCount').textContent=count?count+' live':'';
   clearTimeout(fixtureExpiry);

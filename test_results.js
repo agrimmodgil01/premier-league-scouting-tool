@@ -229,11 +229,85 @@ test('official lineup alerts require both teams, honor mutes and send once per f
 });
 
 function notificationApp(values={}) {
-  const app=vm.createContext({window:{},...values});
+  const app=vm.createContext({window:{},currentView:()=>'',...values});
   for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   return app;
 }
+
+function tableSeason() {
+  const clubs=['Alpha','Bravo','Charlie','Delta'].map((name,i)=>({name,code:11*(i+1)}));
+  const rows=clubs.map(({code},i)=>({position:i+1,code,won:0,drawn:0,lost:0,played:0,
+    goalsFor:0,goalsAgainst:0,points:i===3?-1:0}));
+  const upcoming=[1,3].map(team_h=>({code:100+team_h,event:1,team_h,team_a:team_h+1,
+    kickoff_time:new Date(Date.now()-60000).toISOString()}));
+  return {clubs,standings:{rows,matchweek:1,verified:'2026-08-01'},upcoming,fplTeams:{1:11,2:22,3:33,4:44}};
+}
+
+test('simultaneous live results re-rank teams from scratch and settle once, including a points deduction',()=>{
+  const data=tableSeason(),original=JSON.stringify(data);
+  const [a,b]=data.upcoming.map(f=>({...f,started:true,team_h_score:0,team_a_score:0}));
+  b.team_a_score=2;
+  const live=context.projectedTable(data,[a,b,b,{...a,code:201,started:false},{...a,code:202,team_h_score:null}]);
+  assert.equal(live.liveCount,2);
+  assert.deepEqual(Array.from(live.rows,r=>[r.code,r.points,r.change]),[[44,2,3],[11,1,-1],[22,1,-1],[33,0,-1]]);
+  assert.equal(live.rows[0].score.opponent,33);
+  assert.equal(live.rows[0].goalsFor,2);
+  const corrected={...b,team_h_score:3,team_a_score:1};
+  const next=context.projectedTable(data,[a,corrected]);
+  assert.equal(next.rows[0].code,33);
+  assert.equal(next.rows[0].won,1);
+  assert.equal(next.rows[3].lost,1);
+  const ft={...corrected,finished:true};
+  const part=context.projectedTable(data,[a,ft,b]);
+  assert.equal(part.liveCount,1);
+  assert.ok(part.rows.every(r=>r.played===1 && r.change===0));
+  assert.equal(part.rows[0].score,undefined);
+  const done=context.projectedTable(data,[ft,{...a,finished:true}]);
+  assert.equal(done.liveCount,undefined);
+  assert.ok(done.rows.every(r=>r.played===1 && !r.score));
+  assert.equal(context.projectedTable({...data,standings:done},[a,b]),done);
+  assert.equal(JSON.stringify(data),original);
+});
+
+test('the table polls unfollowed games and updates scores, preview highlights and stale indicators',()=>{
+  const data=tableSeason(),content={querySelector:()=>null},polled=[];
+  const app=notificationApp({data,content,currentView:()=>'#table',document:{hidden:false,querySelectorAll:()=>[]},
+    navigator:{onLine:true},$:()=>({}),table:(_,rows)=>rows,escapeText:String,clubLabel:String,
+    setTimeout(){},clearTimeout(){}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8')+'\nclubFeed=data;',app);
+  app.checkPulse=f=>polled.push(f.code);
+  app.pollLive();
+  assert.deepEqual(polled,[101,103]);
+  const [a,b]=data.upcoming;
+  const score=(f,h,v,period='FirstHalf')=>app.acceptPulse(f,{matchId:String(f.code),seasonId:'2026',
+    competitionId:'8',homeTeam:{id:data.fplTeams[f.team_h],score:h},awayTeam:{id:data.fplTeams[f.team_a],score:v},period},[]);
+  score(a,0,1);
+  score(b,0,0,'HalfTime');
+  assert.match(content.innerHTML,/2 matches in play/);
+  assert.match(content.innerHTML,/W 1–0/);
+  assert.match(content.innerHTML,/L 0–1/);
+  assert.match(content.innerHTML,/D 0–0/);
+  assert.match(content.innerHTML,/Up 1/);
+  const preview=app.leagueTableMarkup([11,33],app.displayStandings());
+  assert.equal(preview.match(/preview-team/g).length,2);
+  assert.match(preview,/Live table/);
+  score(a,1,1);
+  assert.doesNotMatch(content.innerHTML,/live-result [WL]/);
+  app.navigator.onLine=false;
+  app.refreshVisibleTable();
+  assert.doesNotMatch(content.innerHTML,/Live table/);
+  app.navigator.onLine=true;
+  vm.runInContext("scoreFeeds.get('103').checked-=31000",app);
+  app.refreshVisibleTable();
+  assert.match(content.innerHTML,/1 match in play/);
+  score(b,0,0,'HalfTime');
+  assert.match(content.innerHTML,/2 matches in play/);
+  score(a,1,1,'FullTime');
+  score(b,0,0,'FullTime');
+  assert.doesNotMatch(content.innerHTML,/Live table|rank-move|live-result/);
+  assert.match(content.innerHTML,/Provisional/);
+});
 
 test('alert settings cover every incident and silence grouped events without replay',()=>{
   const watch={since:0,seen:[],title:'Home vs Away'},alerts=[];
@@ -937,7 +1011,7 @@ test('a bell persists per fixture, forwards one notification and stops on disabl
   const fixture={code:2645337,team_h:1,team_a:2,kickoff_time:new Date().toISOString()};
   const app=vm.createContext({
     clubFeed:{...feed,clubs:[{code:54,name:'Fulham'},{code:94,name:'Brentford'}]},
-    fixtureList:[fixture],openGame:null,players:[],onFixturePage:()=>false,isFinal:context.isFinal,
+    fixtureList:[fixture],openGame:null,players:[],onFixturePage:()=>false,onTablePage:()=>false,isFinal:context.isFinal,
     window:{TouchlineAlerts:{postMessage:s=>out.push(JSON.parse(s))}},
     navigator:{onLine:false},document:{querySelectorAll:()=>[],addEventListener:()=>{}},
     localStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k)}
@@ -961,7 +1035,7 @@ test('team alerts cover home and away, persist mutes and preserve shared and ind
   function start() {
     const app=vm.createContext({
       clubFeed:{fplTeams:{1:54,2:94,3:8},clubs:[{code:54,name:'Fulham'},{code:94,name:'Brentford'},{code:8,name:'Chelsea'}]},
-      fixtureList:fixtures,openGame:null,onFixturePage:()=>false,isFinal:context.isFinal,
+      fixtureList:fixtures,openGame:null,onFixturePage:()=>false,onTablePage:()=>false,isFinal:context.isFinal,
       window:{TouchlineAlerts:{postMessage:s=>out.push(JSON.parse(s))}},
       navigator:{onLine:false},document:{querySelectorAll:()=>[]},
       localStorage:{setItem:(k,v)=>saved.set(k,v),getItem:k=>saved.get(k)}

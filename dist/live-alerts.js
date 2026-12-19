@@ -598,7 +598,8 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   if (!['FirstHalf','HalfTime','SecondHalf','FullTime','Live'].includes(summary.period)) return;
   const scores=[summary.homeTeam.score,summary.awayTeam.score];
   if (!scores.every(n=>Number.isInteger(n) && n>=0 && n<100)) return;
-  const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join();
+  const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join() ||
+    Date.now()-feed.checked>=30000;
   const stats=statsForGame(rows,home,away);
   if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltySave)))
     feed.penalties=Object.fromEntries(rows.map(({teamId,stats:s})=>[teamId,{
@@ -620,6 +621,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
     if (fixtureList) fixtureList=current;
     syncOpenMatch(current);
     if (onFixturePage()) drawSchedule();
+    if (onTablePage()) renderLeagueTable();
     const count=current.filter(m=>m.started && !isFinal(m)).length;
     $('liveCount').hidden=!count;
     $('liveCount').textContent=count?count+' live':'';
@@ -751,9 +753,10 @@ function pollLive() {
   if (!clubFeed) return;
   const offline=navigator.onLine===false;
   const now=Date.now();
+  const visible=!document.hidden && (onFixturePage() || onTablePage());
   for (const f of fixtureList || clubFeed.upcoming || []) {
     const id=String(f.code), watched=subscriptions.has(id), selected=openGame?.game.id===id;
-    if (!watched && (document.hidden || (!onFixturePage() && !selected))) continue;
+    if (!watched && !visible && (document.hidden || !selected)) continue;
     const kickoff=Date.parse(f.kickoff_time);
     const watch=subscriptions.get(id);
     if (watch && (kickoff || 0)!==(watch.kickoff || 0)) {

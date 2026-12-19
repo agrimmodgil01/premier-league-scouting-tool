@@ -472,14 +472,15 @@ function paintPreview() {
   const p=openPreview,{game,names,tab}=p;
   const title='Premier League'+(game.round?' · Matchweek '+game.round:'');
   if ($('dialogTitle').textContent!==title) $('dialogTitle').textContent=title;
-  const header=previewHeader(game,names,tab===2?(liveStandings || clubFeed.standings):null);
+  const standings=tab===2?displayStandings():null;
+  const header=previewHeader(game,names,standings);
   if (p.header!==header) {
     $('previewHeader').innerHTML=header;
     p.header=header;
     tickKickoff(p);
   }
   const html=tab===0?previewForm(p):tab===1?previewHistory(game,names,p.expanded):
-    tab===2?leagueTableMarkup([game.home,game.away]):previewLineups(p);
+    tab===2?leagueTableMarkup([game.home,game.away],standings):previewLineups(p);
   if (p.html===html) return;
   swapMatchPanel($('previewPanel'),p,html);
   p.html=html;

@@ -41,6 +41,33 @@ function finalTable(finals, feed, official) {
   return {rows,matchweek,provisional:true,verified:new Date().toISOString()};
 }
 
+// Build a display-only table from the current scores. Never write partial
+// results into the official standings, player totals or last-five form.
+function projectedTable(feed,fixtures) {
+  const games=new Map();
+  for (const f of fixtures) {
+    const home=feed.fplTeams[f.team_h],away=feed.fplTeams[f.team_a];
+    if (!Number.isSafeInteger(f.code) || !home || !away || home===away ||
+        ![f.team_h_score,f.team_a_score].every(n=>Number.isInteger(n) && n>=0 && n<100)) continue;
+    if (isFinal(f) || (f.started===true && !isFinal(games.get(f.code)))) games.set(f.code,f);
+  }
+  const all=[...games.values()],finals=all.filter(isFinal),playing=all.filter(f=>!isFinal(f));
+  // A full-time pulse can arrive before the next league standings response.
+  const settled=finalTable(finals,feed);
+  if (!settled || !playing.length) return settled || feed.standings;
+  const current=finalTable(all,{...feed,standings:settled});
+  const ranks=new Map(settled.rows.map(r=>[r.code,r.position]));
+  const scores=new Map();
+  for (const f of playing) {
+    const h=feed.fplTeams[f.team_h],a=feed.fplTeams[f.team_a];
+    scores.set(h,{gf:f.team_h_score,ga:f.team_a_score,opponent:a});
+    scores.set(a,{gf:f.team_a_score,ga:f.team_h_score,opponent:h});
+  }
+  return {...current,liveCount:playing.length,rows:current.rows.map(row=>({
+    ...row,change:ranks.get(row.code)-row.position,score:scores.get(row.code)
+  }))};
+}
+
 const liveActions = {
   GK:['saves','goals_conceded','clean_sheets'],
   DF:['tackles',null,null,null,'recoveries'],

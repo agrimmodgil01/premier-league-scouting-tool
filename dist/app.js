@@ -664,7 +664,6 @@ function render(){
   }
   if (league) {
     $('heading').textContent='Premier League table';
-    $('subtitle').textContent='Standings from completed matches in the 2026/27 season.';
   }
   $('tableNav').setAttribute('aria-current',league?'page':'false');
   $('fixturesNav').setAttribute('aria-current',fixtures?'page':'false');

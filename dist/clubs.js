@@ -53,12 +53,42 @@ function acceptClubs(data) {
   return true;
 }
 
-function renderLeagueTable() {
-  content.innerHTML=leagueTableMarkup();
+let tableExpiry;
+function refreshVisibleTable() {
+  if (onTablePage()) renderLeagueTable();
+  if (openPreview?.tab===2) paintPreview();
 }
 
-function leagueTableMarkup(highlights=[]) {
-  const standings = liveStandings || clubFeed?.standings;
+function displayStandings() {
+  clearTimeout(tableExpiry);
+  const base=liveStandings || clubFeed?.standings;
+  if (!base || navigator.onLine===false) return base;
+  const now=Date.now();
+  let expires=Infinity;
+  const fixtures=scoredSchedule().filter(f=>{
+    if (isFinal(f)) return true;
+    if (!f.started) return false;
+    // Freshness is per match so one healthy feed cannot keep a stale game live.
+    const checked=scoreFeeds.get(String(f.code))?.checked || 0;
+    const validUntil=Math.max(checked+30000,fixtureChecked+90000);
+    if (now>=validUntil) return false;
+    expires=Math.min(expires,validUntil);
+    return true;
+  });
+  if (Number.isFinite(expires)) tableExpiry=setTimeout(refreshVisibleTable,expires-now+1);
+  return projectedTable({...clubFeed,standings:base},fixtures);
+}
+
+function renderLeagueTable() {
+  const standings=displayStandings();
+  $('subtitle').textContent=standings?.liveCount?'Positions if every match ended now.':
+    'Standings from completed matches in the 2026/27 season.';
+  const offset=content.querySelector('.league-table .scroll')?.scrollLeft;
+  content.innerHTML=leagueTableMarkup([],standings);
+  if (offset && standings) content.querySelector('.league-table .scroll').scrollLeft=offset;
+}
+
+function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.standings) {
   if (!standings) {
     return '<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
   }
@@ -68,12 +98,27 @@ function leagueTableMarkup(highlights=[]) {
   const rows = standings.rows.map(r=>{
     const gd = r.goalsFor-r.goalsAgainst;
     const selected=highlights.includes(r.code)?' class="preview-team"':'';
-    return '<tr'+selected+'><td>'+r.position+'</td><td>'+clubLabel(names.get(r.code))+'</td>'+
+    const movement=r.change?'<span class="rank-move '+(r.change>0?'up':'down')+'" role="img" aria-label="'+
+      (r.change>0?'Up ':'Down ')+Math.abs(r.change)+'">'+(r.change>0?'↑':'↓')+Math.abs(r.change)+'</span>':'';
+    let score='';
+    if (r.score) {
+      const {gf,ga,opponent}=r.score;
+      const [tone,label]=gf>ga?['W','Leading']:gf<ga?['L','Trailing']:['D','Drawing'];
+      const description=escapeText(label+' '+gf+'–'+ga+' vs '+names.get(opponent));
+      score='<span class="live-result '+tone+'" title="'+description+'" aria-label="'+description+'">'+
+        tone+' '+gf+'–'+ga+'</span>';
+    }
+    return '<tr'+selected+'><td>'+movement+r.position+'</td><td>'+clubLabel(names.get(r.code))+score+'</td>'+
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
-  return '<section class="panel league-table"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
-    '</h2><small>'+(standings.provisional?'Provisional · ':'')+
-    (liveStandings?escapeText(resultsStatus()):'Verified '+clubDate(standings.verified))+'</small></div>'+
+  const count=standings.liveCount;
+  const status=count?'<span class="table-live">Live table</span>':
+    '<small>'+(standings.provisional?'Provisional · Awaiting confirmation':
+    liveStandings?escapeText(resultsStatus()):'Verified '+clubDate(standings.verified))+'</small>';
+  const note=count?'<div class="table-guide">'+count+' match'+(count===1?'':'es')+
+    ' in play · Arrows show changes from the last completed standings.</div>':'';
+  return '<section class="panel league-table'+(count?' in-play':'')+'"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
+    '</h2>'+status+'</div>'+note+
     table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+'</section>';
 }
 
@@ -334,6 +379,7 @@ async function startClubUpdates() {
     fixtureValidUntil=0;
     $('liveCount').hidden=true;
     if (onFixturePage()) drawSchedule();
+    refreshVisibleTable();
   });
   const inline = document.getElementById('clubSnapshot');
   const mobile = location.hostname === 'appassets.androidplatform.net';
