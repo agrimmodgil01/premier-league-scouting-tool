@@ -216,7 +216,12 @@ function scoringSummary(game,report,timeline,roster,sheets=[]) {
 
 function syncOpenMatch(fixtures) {
   if (openPreview) syncPreview(fixtures);
-  if (!openGame?.game.live || !$('dialog').open) return;
+  if (!openGame || !$('dialog').open) return;
+  if (!openGame.game.live) {
+    // Another fixture may still be in play when this match finishes.
+    if (openGame.tab==='table') paintMatch();
+    return;
+  }
   const game=openGame.game;
   const f=fixtures.find(f=>String(f.code)===game.id);
   if (!f) return;
@@ -364,9 +369,10 @@ function showMatch(game,names) {
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
       '<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M3 14l3 4a8.5 8.5 0 0 0 14-3"/></svg>'+
       '<span aria-live="polite">Refresh score</span></button>':'')+
-    '<div class="match-switch live-tabs" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
+    '<div class="match-switch live-tabs'+(game.live?' with-table':'')+'" aria-label="Match details"><button data-match-view="lineups">Lineups</button>'+
     '<button data-match-view="events">Timeline</button><button data-match-view="stats">Stats</button>'+
-    '<button data-match-view="commentary">Commentary</button></div>'+
+    '<button data-match-view="commentary">Commentary</button>'+
+    (game.live?'<button data-match-view="table">Table</button>':'')+'</div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
   const refresh=$('scoreRefresh');
   if (refresh) refresh.onclick=()=>refreshMatchScore(refresh);
@@ -386,6 +392,10 @@ function showMatch(game,names) {
     $('dialog').scrollTop=0;
   }
   tabs.forEach((b,index)=>b.onclick=()=>selectTab(index));
+  if (game.live) bindMatchSwipe($('matchView').parentElement,step=>{
+    const next=tabs.findIndex(t=>t.dataset.matchView===openGame.tab)+step;
+    if (tabs[next]) selectTab(next);
+  });
   $('matchView').addEventListener('click',event=>{
     const row=event.target.closest('[data-incident]');
     if (!row || openGame?.tab!=='events') return;
@@ -424,7 +434,9 @@ function paintMatch() {
   });
   const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
   const scorers=scoringSummary(g,report,timeline,roster,sheets);
-  const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+'<div class="scorers">'+scorers[i]+'</div></div>';
+  const standings=tab==='table'?displayStandings():null;
+  const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+
+    matchRank(standings,i?g.away:g.home)+'<div class="scorers">'+scorers[i]+'</div></div>';
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);
   if (openGame.banner!==banner) {
@@ -439,6 +451,8 @@ function paintMatch() {
   let html='';
   if (tab==='lineups') {
     html='<div class="match-sides">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
+  } else if (tab==='table') {
+    html=leagueTableMarkup([g.home,g.away],standings);
   } else if (tab==='commentary') {
     html='<section class="play-feed" aria-label="Minute-by-minute commentary">'+
       '<div class="play-bar"><span id="playStatus">Connecting…</span><button type="button" id="playLatest" hidden></button></div>'+
@@ -466,6 +480,11 @@ function paintMatch() {
       bench.open=benches.has(i);
       bench.ontoggle=()=>{if (bench.isConnected) bench.open?benches.add(i):benches.delete(i);};
     });
+  }
+  if (tab==='table') {
+    $('matchCredit').innerHTML='';
+    $('dialog').scrollTop=scroll;
+    return;
   }
   if (tab==='commentary') {
     $('matchCredit').innerHTML='<p class="source-line">Premier League match commentary · Newest first</p>';

@@ -42,17 +42,18 @@ function tickKickoff(p) {
 
 const previewDay=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'});
 const previewZone=new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'});
+function matchRank(standings,code) {
+  const row=standings?.rows.find(r=>r.code===code);
+  return row?'<small class="preview-rank">#'+row.position+' · '+row.points+' pts</small>':'';
+}
+
 function previewHeader(game,names,standings) {
   const dated=Number.isFinite(game.time);
   const when=dated?new Date(game.time):null;
   const day=dated?previewDay.format(when):'Date to be confirmed';
   const zone=dated?previewZone.formatToParts(when)
     .find(p=>p.type==='timeZoneName')?.value:'';
-  const team=code=>{
-    const row=standings?.rows.find(r=>r.code===code);
-    return '<div class="score-team">'+clubLabel(names.get(code))+
-      (row?'<small class="preview-rank">#'+row.position+' · '+row.points+' pts</small>':'')+'</div>';
-  };
+  const team=code=>'<div class="score-team">'+clubLabel(names.get(code))+matchRank(standings,code)+'</div>';
   return '<div class="preview-date">'+escapeText(day)+(dated && game.provisional?' · Provisional':'')+'</div>'+
     '<div class="match-scoreboard">'+team(game.home)+'<div><b>'+(dated?fixtureTime.format(when):'TBC')+
     '</b><small>'+escapeText(zone || 'Kickoff')+'</small>'+
@@ -553,6 +554,21 @@ function swipeStep(dx,dy) {
   return Math.abs(dx)>=48 && Math.abs(dx)>1.6*Math.abs(dy)?-Math.sign(dx):0;
 }
 
+function bindMatchSwipe(root,move) {
+  let start=null;
+  root.addEventListener('touchstart',e=>{
+    const scroll=e.target?.closest?.('.scroll');
+    start=e.touches.length===1 && !(scroll && scroll.scrollWidth>scroll.clientWidth)?e.touches[0]:null;
+  },{passive:true});
+  root.addEventListener('touchcancel',()=>{start=null;});
+  root.addEventListener('touchend',e=>{
+    if (!start) return;
+    const end=e.changedTouches[0],step=swipeStep(end.clientX-start.clientX,end.clientY-start.clientY);
+    start=null;
+    if (step) move(step);
+  },{passive:true});
+}
+
 function showFixturePreview(game,names,initialTab=0) {
   stopPreview();
   const p=openPreview={game,names,tab:0,expanded:false,panels:new Map(),official:readOfficialSheets(game)};
@@ -584,16 +600,7 @@ function showFixturePreview(game,names,initialTab=0) {
       if (next!==undefined) {e.preventDefault();select(next,true);}
     };
   });
-  const root=$('preview');
-  let start=null;
-  root.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null;},{passive:true});
-  root.addEventListener('touchcancel',()=>{start=null;});
-  root.addEventListener('touchend',e=>{
-    if (!start) return;
-    const end=e.changedTouches[0],step=swipeStep(end.clientX-start.clientX,end.clientY-start.clientY);
-    start=null;
-    if (step) select(p.tab+step);
-  },{passive:true});
+  bindMatchSwipe($('preview'),step=>select(p.tab+step));
   select(initialTab);
   checkVenue(p);
   checkPreviewLineups(p);

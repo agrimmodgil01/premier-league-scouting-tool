@@ -753,7 +753,7 @@ function pollLive() {
   if (!clubFeed) return;
   const offline=navigator.onLine===false;
   const now=Date.now();
-  const visible=!document.hidden && (onFixturePage() || onTablePage());
+  const visible=!document.hidden && (onFixturePage() || onTablePage() || openGame?.tab==='table');
   for (const f of fixtureList || clubFeed.upcoming || []) {
     const id=String(f.code), watched=subscriptions.has(id), selected=openGame?.game.id===id;
     if (!watched && !visible && (document.hidden || !selected)) continue;

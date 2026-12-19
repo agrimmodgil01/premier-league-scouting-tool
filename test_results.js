@@ -309,6 +309,55 @@ test('the table polls unfollowed games and updates scores, preview highlights an
   assert.match(content.innerHTML,/Provisional/);
 });
 
+test('live match Table highlights its clubs and responds to other matches, including after its own final whistle',()=>{
+  const data=tableSeason(),names=new Map(data.clubs.map(c=>[c.code,c.name]));
+  for (const c of data.clubs) c.matches=[];
+  const fixtures=data.upcoming.map(f=>({...f,started:true,team_h_score:0,team_a_score:0}));
+  let buttons=[];
+  const header={},listeners={},root={addEventListener:(name,fn)=>listeners[name]=fn};
+  const elements={dialogTitle:{},matchCredit:{},liveCount:{},dialog:{open:true,querySelector:()=>header,
+    querySelectorAll:()=>buttons},matchView:{parentElement:root,childNodes:[],addEventListener(){},querySelectorAll:()=>[]}};
+  const app=notificationApp({data,fixtures,$:id=>elements[id],navigator:{onLine:true},document:{hidden:false,
+    createDocumentFragment:()=>({append(){}})},table:(_,rows)=>rows,clubLabel:String,escapeText:String,
+    clearTimeout(){},setTimeout(){},stopCommentary(){},revealPanel(){},
+    openDialog:(_,html)=>{
+      buttons=Array.from(html.matchAll(/data-match-view="(\w+)"/g),m=>({dataset:{matchView:m[1]},
+        setAttribute(k,v){this[k]=v;}}));
+    }});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8')+
+    '\nclubFeed=data;fixtureList=fixtures;fixtureChecked=Date.now();fixtureValidUntil=fixtureChecked+90000;',app);
+  app.latestCommentary=app.pollMatch=()=>{};
+  const game=app.splitFixtures(fixtures,data.fplTeams,Date.now()).live[0];
+  app.showMatch(game,names);
+  assert.deepEqual(buttons.map(b=>b.dataset.matchView),['lineups','events','stats','commentary','table']);
+  buttons[4].onclick();
+  const panel=elements.matchView;
+  assert.equal(buttons[4]['aria-pressed'],'true');
+  assert.match(panel.innerHTML,/2 matches in play/);
+  assert.match(header.innerHTML,/#1 · 1 pts/);
+  elements.dialog.scrollTop=136;
+  function pulse(i,h,a,period='SecondHalf'){
+    const f=fixtures[i];
+    app.acceptPulse(f,{matchId:String(f.code),seasonId:'2026',competitionId:'8',period,
+      homeTeam:{id:data.fplTeams[f.team_h],score:h},awayTeam:{id:data.fplTeams[f.team_a],score:a}},[]);
+  }
+  pulse(1,2,0);
+  assert.match(header.innerHTML,/#2 · 1 pts/);
+  assert.equal(elements.dialog.scrollTop,136);
+  pulse(0,0,1);
+  assert.match(header.innerHTML,/#2 · 3 pts/);
+  const selected=Array.from(panel.innerHTML.matchAll(/<tr class="preview-team"><td>.*?<\/td><td>(\w+)/g),m=>m[1]);
+  assert.deepEqual(selected,['Bravo','Alpha']);
+  assert.equal(elements.matchCredit.innerHTML,'');
+  pulse(0,0,1,'FullTime');
+  assert.match(panel.innerHTML,/1 match in play/);
+  pulse(1,2,2,'FullTime');
+  assert.doesNotMatch(panel.innerHTML,/Live table/);
+  assert.match(header.innerHTML,/#1 · 3 pts/);
+  app.showMatch({...game,live:false},names);
+  assert.equal(buttons.length,4);
+});
+
 test('alert settings cover every incident and silence grouped events without replay',()=>{
   const watch={since:0,seen:[],title:'Home vs Away'},alerts=[];
   const app=notificationApp({players:[],clubFeed:{clubs:[]},watch});

@@ -49,6 +49,7 @@ function acceptClubs(data) {
   if (view === '#clubs') renderClubs();
   if (view === '#fixtures') renderFixtures();
   if (view === '#table') renderLeagueTable();
+  if (openGame?.tab==='table') paintMatch();
   if (openPreview) syncPreview(fixtureList || [...(data.upcoming || []),...(data.completed || [])]);
   return true;
 }
@@ -57,6 +58,7 @@ let tableExpiry;
 function refreshVisibleTable() {
   if (onTablePage()) renderLeagueTable();
   if (openPreview?.tab===2) paintPreview();
+  if (openGame?.tab==='table') paintMatch();
 }
 
 function displayStandings() {
@@ -252,6 +254,7 @@ function receiveResults(request, fixtures, extra={}) {
   if (tableUpdate && (!liveStandings || tableUpdate.rows.every(r=>r.played>=liveStandings.rows.find(s=>s.code===r.code).played))) {
     liveStandings = tableUpdate;
     if ((embedded ? embeddedView : location.hash)==='#table') renderLeagueTable();
+    if (openGame?.tab==='table') paintMatch();
   }
   refreshTotals(finals, extra.roster, extra.week);
   if (openPreview) paintPreview();
