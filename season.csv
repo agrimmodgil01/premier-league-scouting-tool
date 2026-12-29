@@ -621,7 +621,7 @@ id,player,alias,team,pos,age,minutes,market_m,contract_end,market_asof,transferm
 494-2026-PL,Guglielmo Vicario,Vicario,Tottenham Hotspur,GK,30.221,0,,,,,6,184254,538501,u,Has joined Juventus on loan for the rest of the season,2026-12-27,17,17,0,0,0,0,0.00,0.00,0,0,0,0,,,,,,
 495-2026-PL,Brandon Austin,Austin,Tottenham Hotspur,GK,27.968,0,0.5,2029-06-30,2026-06-03,428016,6,214572,,a,,2026-12-27,17,17,0,0,0,0,0.00,0.00,0,0,0,0,,,,,,
 496-2026-PL,Antonín Kinský,Kinsky,Tottenham Hotspur,GK,23.792,1530,18.0,2031-06-30,2026-10-07,725912,6,485055,1341475,a,,2026-12-27,17,17,1530.0,17,0,0,0.00,0.00,7,45,138,0,2.647,1.0,0.412,24.118,5.529,
-497-2026-PL,Martin Dúbravka,Dubravka,Tottenham Hotspur,GK,37.947,0,0.5,2027-06-30,2026-06-03,74960,6,67089,72241,i,Unspecified injury - Expected back 3 Jan,2026-12-27,17,17,0,0,0,0,0.00,0.00,0,0,0,0,,,,,,
+497-2026-PL,Martin Dúbravka,Dubravka,Tottenham Hotspur,GK,37.947,0,0.5,2027-06-30,2026-06-03,74960,6,67089,72241,i,Knee injury - Expected back 3 Jan,2026-12-27,17,17,0,0,0,0,0.00,0.00,0,0,0,0,,,,,,
 498-2026-PL,Marcos Senesi,Senesi,Tottenham Hotspur,DF,29.632,358,20.0,2030-06-30,2026-10-07,469781,6,221466,785411,a,,2026-12-27,17,17,359.0,3,0,0,0.00,0.18,1,0,18,12,3.017,1.253,5.515,1.253,4.525,80.975
 499-2026-PL,Pedro Porro,Pedro Porro,Tottenham Hotspur,DF,27.289,825,45.0,2031-06-30,2026-07-22,553875,6,441164,,a,,2026-12-27,17,17,827.0,10,0,1,1.41,1.45,4,0,44,18,1.964,0.653,1.524,0.218,4.8,42.769
 500-2026-PL,Cristian Romero,Romero,Tottenham Hotspur,DF,28.669,0,,,,,6,221632,,u,Has joined Atletico Madrid permanently,2026-12-27,17,17,0,0,0,0,0.00,0.00,0,0,0,0,,,,,,
@@ -675,7 +675,7 @@ id,player,alias,team,pos,age,minutes,market_m,contract_end,market_asof,transferm
 545-2026-PL,Noah Sadiki,Sadiki,Sunderland,MF,22.026,1312,40.0,2030-06-30,2026-10-07,727089,56,577669,1359649,a,,2026-12-27,17,17,1316.0,15,1,0,0.68,0.75,6,0,57,19,30.638,0.889,0.051,0.889,1.303,3.91
 546-2026-PL,Simon Adingra,Adingra,Sunderland,MF,24.986,0,,,,,56,535818,,u,Has joined Ajax on loan for the rest of the season,2026-12-27,17,17,0,0,0,0,0.00,0.00,0,0,0,0,,,,,,
 547-2026-PL,Romaine Mundle,Mundle,Sunderland,MF,23.677,1,5.0,2030-06-30,2026-10-07,696181,56,461199,1123947,i,Knee injury - Expected back 2 Jan,2026-12-27,17,17,1.0,0,0,0,0.17,0.00,0,0,0,0,180.0,0.0,0.0,0.0,0.0,0.0
-548-2026-PL,Chris Rigg,Rigg,Sunderland,MF,19.527,520,25.0,2030-06-30,2026-06-03,947411,56,554197,1327319,d,Unspecified injury - 75% chance of playing,2026-12-27,17,17,522.0,6,0,0,0.42,0.25,2,0,15,12,17.759,0.862,0.043,0.69,2.077,2.596
+548-2026-PL,Chris Rigg,Rigg,Sunderland,MF,19.527,520,25.0,2030-06-30,2026-06-03,947411,56,554197,1327319,d,Unspecified injury - 50% chance of playing,2026-12-27,17,17,522.0,6,0,0,0.42,0.25,2,0,15,12,17.759,0.862,0.043,0.69,2.077,2.596
 549-2026-PL,Chemsdine Talbi,Talbi,Sunderland,MF,21.635,501,25.0,2030-06-30,2026-06-03,743384,56,549912,,i,Hamstring injury - Expected back 16 Jan,2026-12-27,17,17,506.0,6,0,0,0.54,0.49,3,0,19,4,16.542,0.534,0.088,0.178,0.719,3.413
 550-2026-PL,Jocelin Ta Bi,Jocelin.T,Sunderland,MF,21.879,38,2.5,2030-06-30,2026-06-03,1322090,56,699989,1690655,a,,2026-12-27,17,17,38.0,0,0,0,0.00,0.03,0,0,1,1,26.053,2.368,0.071,0.0,2.368,2.368
 551-2026-PL,Nilson Angulo,N.Angulo,Sunderland,MF,23.524,847,20.0,2030-06-30,2026-10-07,903611,56,536661,1287010,s,Suspended until 2 Jan,2026-12-27,17,17,856.0,11,2,1,1.00,0.42,3,0,28,19,17.453,0.631,0.045,1.472,2.019,2.975
