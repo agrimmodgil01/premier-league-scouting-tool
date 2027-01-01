@@ -259,11 +259,22 @@ def league_page(number):
         return None
 
 
+@st.cache_data(ttl=20, max_entries=8, show_spinner=False)
+def quick_scores(number):
+    """Scores that arrive sooner than FotMob's pages. The website reads them, because one source needs a private key."""
+    try:
+        return fetch(f"https://touchline-pl.pages.dev/live/scores/{number}")
+    except (OSError, ValueError):
+        return None
+
+
 def live_page(path):
     kind, _, number = str(path).partition("/")
     others = [league["fotmob"] for league in SEASON["leagues"][1:]]
     if kind == "league" and number.isdigit() and int(number) in others:
         return league_page(int(number))
+    if kind == "scores" and number.isdigit() and int(number) in others:
+        return quick_scores(int(number))
     if kind == "match" and re.fullmatch(r"[0-9]{7}", number):
         page = match_payload(number)
         return page if page and page["general"].get("leagueId") in others else None
@@ -277,7 +288,7 @@ export default function({data, setStateValue}) {
     const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source !== dashboard() || event.data?.type !== 'touchline-check-page' ||
-            !/^(league|match)\\/\\d{1,7}$/.test(event.data.path)) return;
+            !/^(league|match|scores)\\/\\d{1,7}$/.test(event.data.path)) return;
         // Requests in the same moment travel together, because a later value replaces an earlier one.
         waiting.add(event.data.path);
         ask();

@@ -8,7 +8,7 @@ const vm = require('node:vm');
 const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').trim().slice('const seasonConfig = '.length,-1)),
   id:'2026',firstMonth:'2026-08',endMonth:'2099-01',matchPrefix:'26-27-prem-'};
 // The Premier League is the league on screen unless a test opens another one.
-const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHome:()=>true,leagueOf:()=>season.leagues[0],pagedMatches:new Map(),
+const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHome:()=>true,leagueOf:()=>season.leagues[0],pagedMatches:new Map(),pollScores(){},
   pulseLife:()=>30000,pageQuiet:()=>false,rememberMatches(){},noteNextKickoff(){},setLeague(){}};
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
 // Display helpers from scripts a test may not load. A script that is loaded replaces its own.
@@ -1937,6 +1937,82 @@ test('a page from another league is read again only once FotMob has renewed it',
   assert.deepEqual([-601,-600,0,119,120].map(s=>scope.pageQuiet(kickoff,kickoff+s*1000)),[false,true,true,true,false]);
 });
 
+test('an older copy of a page never replaces a newer one, but a correction does',async()=>{
+  const scope=leagueScope(), copy=(long,score,more={})=>{
+    const page=structuredClone(leaguePage);
+    Object.assign(page.header.status,{finished:false,liveTime:{short:parseInt(long,10)+'’',long}},more);
+    page.header.teams[0].score=score;
+    return page;
+  };
+  const read=page=>scope.newestPage('5868133',page).header.teams[0].score;
+  assert.deepEqual([read(copy('60:10',1)),read(copy('70:20',2)),read(copy('60:10',1)),read(copy('72:00',1))],[1,2,2,1]);
+  const done=structuredClone(leaguePage);
+  assert.deepEqual([read(done),read(copy('90:40',2))],[3,3],'full time stays');
+  const first=copy('45:00',0);
+  first.header.status.halfs={firstHalfStarted:'22.11.2026 14:03:12'};
+  first.header.status.liveTime.long='45+2:30';
+  assert.equal(scope.pageTime(first),Date.parse('2026-11-22T13:50:42Z'));
+  first.header.status.started=false;
+  assert.equal(scope.pageTime(first),0);
+});
+
+test('a quicker score shows first, until the match page has something newer',()=>{
+  const id='5868187', start=Date.now()-60*60000;
+  const scope=createContext({});
+  for (const file of ['fulltime','live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),scope);
+  Object.assign(scope,{pagedMatches:new Map([[id,{}]]),pulseLife:()=>75000,pollFrame(){},clubFeed:{fplTeams:{1:1,2:2}},scoredSchedule:()=>[],syncOpenMatch(){},
+    onFixturePage:()=>false,onTablePage:()=>false,openGame:null,fixtureList:null,fixtureValidUntil:Infinity,$:()=>({}),handleIncidents(){}});
+  const f={code:Number(id),team_h:1,team_a:2}, feeds=vm.runInContext('scoreFeeds',scope);
+  const shown=()=>{const {period,scores}=feeds.get(id);return period+' '+scores.join('–');};
+  const page=(minute,scores,period='SecondHalf')=>{
+    const feed=feeds.get(id) || {};
+    feed.page={at:start+minute*60000,summary:{matchId:id,seasonId:season.id,competitionId:'8',period,clock:minute,
+      homeTeam:{id:1,score:scores[0]},awayTeam:{id:2,score:scores[1]}},timeline:[]};
+    scope.acceptPulse(f,scope.latestScore(feed.page,feed.fast),feed.page.timeline,null,feed);
+    return shown();
+  };
+  const quick=(minute,scores,period='SecondHalf',more={})=>{
+    scope.receiveScore(f,{period,minute,scores,...more},start+minute*60000);
+    return shown();
+  };
+  assert.equal(quick(20,[1,0],'FirstHalf'),'FirstHalf 1–0','before the first page');
+  assert.equal(page(12,[0,0],'FirstHalf'),'FirstHalf 1–0','the page is older');
+  assert.equal(quick(50,[2,0]),'SecondHalf 2–0');
+  assert.equal(quick(52,[1,0]),'SecondHalf 1–0','a goal taken away by VAR');
+  assert.equal(page(55,[1,1]),'SecondHalf 1–1','the page is newer');
+  // A source that stopped at minute 52 repeats itself. Its old score must not return.
+  scope.receiveScore(f,{period:'SecondHalf',minute:52,scores:[1,0]},start+59*60000);
+  assert.equal(shown(),'SecondHalf 1–1');
+  // OpenLigaDB says when it was edited, and never names the half.
+  assert.equal(quick(59,[2,1],null,{changed:start+58*60000}),'SecondHalf 2–1');
+  assert.equal(quick(59,[0,0],null,{changed:start+10*60000}),'SecondHalf 1–1');
+  assert.equal(page(30,[0,0],'HalfTime'),'HalfTime 0–0');
+  assert.equal(quick(59,[1,0],null,{changed:start+50*60000}),'Live 1–0','play is on again');
+  assert.equal(quick(60,[1,0],'FullTime'),'FullTime 1–0');
+  assert.equal(page(59,[1,0],'FullTime'),'FullTime 1–0');
+});
+
+test('quick scores are asked for only while a match of the league on screen is on',async()=>{
+  const scope=leagueScope(), asked=[], got=[], now=Date.now();
+  const match={code:5868187,team_h:1,team_a:2,kickoff_time:new Date(now-600000).toISOString()};
+  Object.assign(scope,{livePage:async path=>{asked.push(path);return {at:now,until:now+95000,matches:[{home:1,away:2,scores:[1,0]},{home:3,away:4,scores:[0,0]}]};},
+    receiveScore:(f,row)=>got.push([f.code,...row.scores])});
+  scope.pollScores([{...match,kickoff_time:new Date(now+600000).toISOString()}],now);
+  scope.pollScores([{...match,finished:true}],now);
+  assert.deepEqual(asked,[],'nothing is being played');
+  scope.pollScores([match],now);
+  scope.pollScores([match],now+20000);
+  await new Promise(setImmediate);
+  assert.deepEqual([asked,got],[['scores/87'],[[5868187,1,0]]]);
+  scope.pollScores([match],now+94000);
+  assert.equal(asked.length,1);
+  scope.pollScores([match],now+95000);
+  assert.equal(asked.length,2);
+  const home=leagueScope('premier-league');
+  home.livePage=()=>assert.fail('England keeps its own feeds');
+  home.pollScores([match],now);
+});
+
 test('scores outside England come from match pages and wait for the whistle',()=>{
   const now=Date.now(), id='5868187', asked=[];
   const scope=createContext({});
@@ -1944,7 +2020,7 @@ test('scores outside England come from match pages and wait for the whistle',()=
   const match={code:Number(id),started:false,kickoff_time:new Date(now-50*60000).toISOString(),team_h:1,team_a:2};
   Object.assign(scope,{pagedMatches:new Map([[id,{}]]),pulseLife:()=>75000,pageQuiet:kickoff=>now<kickoff+120000,
     document:{hidden:false,querySelectorAll:()=>[]},navigator:{onLine:true},currentView:()=>'#fixtures',openGame:null,openPreview:null,
-    clubFeed:{upcoming:[match]},checkPulse:f=>asked.push(f.code)});
+    clubFeed:{upcoming:[match]},pollScores(){},checkPulse:f=>asked.push(f.code)});
   scope.pollLive();
   assert.deepEqual(asked,[Number(id)],'a match without a bell is read too');
   match.kickoff_time=new Date(now-60000).toISOString();

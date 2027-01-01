@@ -43,22 +43,27 @@ python build_h2h.py League_Results.csv     # dist/h2h.js
 
 ## 4. Other leagues
 
-Repeat this for every league in `leagues` in `dist/season.js`, starting after its first matchweek.
+Repeat this for every league after the first in `leagues` in `dist/season.js`, starting after its first matchweek.
+The commands use LaLiga as the example.
 
 - [ ] Delete the old `leagues/<id>/appearances.csv`, `season.csv` and `static/leagues/<id>/clubs-v1.json`.
 - [ ] `leagues/<id>/names.json`: add the promoted clubs' FotMob IDs and set the relegated ones to `null`.
 
 ```sh
 python refresh_league.py laliga --setup                     # feeds, crests and head-to-head
-python calibrate_profiles.py .calibration --league laliga  # last season's rates, 380 pages on the first run
+python calibrate_profiles.py .calibration --league laliga  # last season's rates, one page per match on the first run
 python refresh_league.py laliga --contracts 600
 ```
 
 ### Adding a league
 
-Add it to `leagues` in `dist/season.js`: `fotmob` is the number in its FotMob address and `history` its openfootball file.
-Create `names.json`, using every club name that openfootball has used since 2012/13, then run the commands above. The
-website, the backup, the app, the refresh job and `test_leagues.py` read the same list.
+Add it to `leagues` in `dist/season.js`: `fotmob` is the number in its FotMob address, `history` its openfootball file
+and `since` the first season that file covers. `scores` is optional and names a source in `quickScores` in
+`cloudflare/worker.mjs` with the league's ID there. Without it, scores come from FotMob's pages.
+
+Create `names.json`, using every club name that openfootball has used since then, and run the commands above. The
+website, the backup, the app, the refresh job and `test_leagues.py` read the same list. The Worker matches clubs in the
+quicker source by name, and logs "Unknown clubs" for a name that is missing from `names.json`.
 
 ## 5. Release
 

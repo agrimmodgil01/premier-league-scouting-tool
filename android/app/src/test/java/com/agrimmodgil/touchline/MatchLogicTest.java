@@ -138,6 +138,20 @@ public class MatchLogicTest {
         assertEquals("Barcelona vs Villarreal",new MatchBoard("5868133",LeaguePage.board(page)).title());
     }
 
+    @Test public void otherLeaguesPagesAreDatedByTheirClock() throws Exception {
+        JSONObject page=leaguePage(),status=page.getJSONObject("header").getJSONObject("status"),halves=status.getJSONObject("halfs");
+        assertEquals(java.time.Instant.parse("2026-11-22T15:00:34Z").toEpochMilli(),LeaguePage.written(page));
+        status.put("finished",false).put("liveTime",new JSONObject().put("short","67’").put("long","66:30"));
+        assertEquals(java.time.Instant.parse("2026-11-22T14:31:24Z").toEpochMilli(),LeaguePage.written(page));
+        halves.put("secondHalfStarted","");
+        assertEquals(java.time.Instant.parse("2026-11-22T13:51:34Z").toEpochMilli(),LeaguePage.written(page));
+        halves.put("firstHalfEnded","");
+        status.getJSONObject("liveTime").put("long","5:39");
+        assertEquals(java.time.Instant.parse("2026-11-22T13:08:51Z").toEpochMilli(),LeaguePage.written(page));
+        status.put("started",false);
+        assertEquals(0L,LeaguePage.written(page));
+    }
+
     @Test public void otherLeaguesPagesAreReadWhenFotMobRenewsThem() {
         assertEquals(401000L,LeaguePage.freshUntil("public, max-age=600, s-maxage=600","200",1000L));
         assertEquals(601000L,LeaguePage.freshUntil("public, max-age=600",null,1000L));

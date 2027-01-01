@@ -48,7 +48,7 @@ async function livePage(path) {
   if (!response.ok) return null;
   const until=Math.min(Number(response.headers.get('X-Fresh-Until')) || 0,Date.now()+(path.startsWith('match/')?600000:3600000));
   let page;
-  if (pagesHost) page=await response.json();
+  if (pagesHost || path.startsWith('scores/')) page=await response.json();
   else {
     const data=(await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
     page=data?JSON.parse(data[1]).props.pageProps:null;
@@ -63,6 +63,17 @@ function receivePage({path,page}) {
   resolve?.(page || null);
 }
 
+// FotMob keeps several copies of a page, and a request can reach an older one than last time. Keep the newest.
+const newestPages=new Map();
+function newestPage(id,page) {
+  const at=pageTime(page), saved=newestPages.get(id);
+  if (saved && at<saved.at) return saved.page;
+  newestPages.delete(id);
+  newestPages.set(id,{page,at});
+  if (newestPages.size>12) newestPages.delete(newestPages.keys().next().value);
+  return page;
+}
+
 // One request serves the score, lineups, report and commentary of a match.
 const matchPages=new Map();
 function matchPage(id,maxAge=pageInterval) {
@@ -70,7 +81,7 @@ function matchPage(id,maxAge=pageInterval) {
   if (saved && Date.now()-saved.at<maxAge) return saved.request;
   const source=pagedMatches.get(id);
   const request=livePage('match/'+id).then(page=>
-    String(page?.general?.matchId)===id && Number(page.general.leagueId)===source?.fotmob?page:null).catch(()=>null);
+    String(page?.general?.matchId)===id && Number(page.general.leagueId)===source?.fotmob?newestPage(id,page):null).catch(()=>null);
   matchPages.delete(id);
   matchPages.set(id,{at:Date.now(),request});
   if (matchPages.size>12) matchPages.delete(matchPages.keys().next().value);
@@ -97,6 +108,38 @@ function pagePeriod(status) {
   return half.firstHalfStarted?'FirstHalf':'Live';
 }
 const clockMinute=status=>parseInt(status?.liveTime?.short,10) || 0;
+
+// When a page was written: the start of the half plus the clock it shows. Nothing changes before kickoff.
+function pageTime(page) {
+  const status=page?.header?.status, period=pagePeriod(status), half=status?.halfs || {};
+  if (!period) return 0;
+  const kickoff=halfTime(half.firstHalfStarted) || Date.parse(status.utcTime);
+  if (period==='FullTime') return halfTime(half.gameEnded) || halfTime(half.secondHalfEnded) || kickoff+4*3600000;
+  if (period==='HalfTime') return halfTime(half.firstHalfEnded) || kickoff+45*60000;
+  const clock=/^(\d+)(?:\+(\d+))?:(\d\d)/.exec(status.liveTime?.long || '');
+  const played=clock?((+clock[1])+(+clock[2] || 0))*60000+clock[3]*1000:clockMinute(status)*60000;
+  return period==='SecondHalf'?halfTime(half.secondHalfStarted)+Math.max(0,played-45*60000):kickoff+played;
+}
+
+// A league can have a second source that only carries scores, but sooner than FotMob's pages. The Worker reads it
+// while a match is on, for the league on screen. Each score counts from when it last changed, so a source that
+// has stopped cannot hide a newer FotMob page.
+let scoresDue=0;
+function pollScores(fixtures,now) {
+  if (!league.scores || now<scoresDue) return;
+  if (!fixtures.some(f=>!isFinal(f) && now>=Date.parse(f.kickoff_time) && now<Date.parse(f.kickoff_time)+3*3600000)) return;
+  scoresDue=now+60000; // Also the wait after a failed request.
+  const source=league;
+  livePage('scores/'+source.fotmob).then(data=>{
+    if (source!==league || !Array.isArray(data?.matches)) return;
+    // Ask again when the Worker will have something newer, and never wait over an hour for a wrong clock.
+    scoresDue=Math.max(Date.now()+3000,Math.min(Number(data.until) || 0,Date.now()+3600000));
+    for (const row of data.matches) {
+      const f=fixtures.find(f=>f.team_h===row.home && f.team_a===row.away);
+      if (f && !isFinal(f)) receiveScore(f,row,Number(data.at));
+    }
+  }).catch(()=>{/* FotMob's pages still bring the score. */});
+}
 
 const pageCards={Yellow:'YELLOW_CARD',Red:'RED_CARD',YellowRed:'SECOND_YELLOW'};
 const pageDecisions={var_goal_cancelled:'VAR_GOAL_DISALLOWED',var_goal_awarded:'VAR_GOAL_AWARDED',
@@ -140,7 +183,7 @@ function pagePulse(page) {
   const status=page?.header?.status, period=pagePeriod(status);
   if (!period) return null;
   const [home,away]=page.header.teams.map((t,i)=>({id:page.general[i?'awayTeam':'homeTeam'].id,score:t.score}));
-  return {summary:{matchId:page.general.matchId,seasonId:seasonConfig.id,competitionId:'8',period,clock:clockMinute(status),
+  return {at:pageTime(page),summary:{matchId:page.general.matchId,seasonId:seasonConfig.id,competitionId:'8',period,clock:clockMinute(status),
     homeTeam:home,awayTeam:away},timeline:pageTimeline(page)};
 }
 
@@ -270,6 +313,7 @@ function paintLeague() {
   }
   document.title='Touchline · '+league.name;
   $('footLeague').textContent=league.name;
+  $('scoreCredit').innerHTML=league.scores?.openligadb?' <b>/</b> Live scores include data from <a href="https://www.openligadb.de/" target="_blank" rel="noopener">OpenLigaDB</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>)':'';
   $('registerNav').lastElementChild.textContent=atHome()?'Register':'Players';
 }
 const leagueDisc=source=>'<span class="league-disc"><img alt="" decoding="async" src="'+leagueLogo(source)+'"></span>';

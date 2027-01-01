@@ -1,6 +1,6 @@
 # Touchline on Cloudflare Pages
 
-Pages serves the same dashboard, data snapshots, team assets and sounds used by the existing clients. The Pages Worker handles only `/live/*`. It reads the fixture list, standings, roster changes, matchweek data, match reports and official lineups. Match IDs come from the season index at build time. Live score and commentary polling still run in the browser against the league feed.
+Pages serves the same dashboard, data snapshots, team assets and sounds used by the existing clients. The Pages Worker handles only `/live/*`. It reads the fixture list, standings, scores, roster changes, matchweek data, match reports and official lineups. Match IDs come from the season index at build time. Live score and commentary polling still run in the browser against the league feed.
 
 ## Production
 
@@ -14,6 +14,18 @@ Connect the GitHub repository to Pages with these settings.
 | Build command | `node build.mjs && node --test worker.test.mjs` |
 | Output directory | `site` |
 | Node.js | 22 or newer |
+
+### Quicker scores for LaLiga, Serie A and Ligue 1
+
+`/live/scores/<league>` reads [Highlightly](https://highlightly.net/football-api/documentation/matches/) for these leagues and [OpenLigaDB](https://www.openligadb.de/) for the Bundesliga, which needs no key. Without a Highlightly key, scores come from FotMob's pages.
+
+1. Create a free account at [highlightly.net](https://highlightly.net/) and copy the API key.
+2. In Cloudflare, open the Pages project, then **Settings → Variables and Secrets**. Add `HIGHLIGHTLY_KEY` with type **Secret**. Production and Preview have separate lists, so add it to both.
+3. Deploy again. A secret only reaches new deployments.
+
+The free plan allows 100 requests a day, reset at midnight UTC. One every 95 seconds lasts about two and a half hours. Everyone who opens the site near the same Cloudflare location shares a saved answer, and nothing is requested unless someone has a live match's league open. Never put the key in this public repository.
+
+## Build notes
 
 The build needs no credentials or package installation. Leave the GitHub squad and season workflows enabled. The client also checks the published data feeds independently of Pages builds. If configuring build watch paths, include the shared `dist`, `static` and Android sound assets as well as `cloudflare`. Keep the generated `site` directory out of source control.
 

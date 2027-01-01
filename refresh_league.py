@@ -12,7 +12,8 @@ import unicodedata
 from collections import Counter, defaultdict
 from datetime import date, datetime, timezone
 from pathlib import Path
-from time import sleep
+from tempfile import gettempdir
+from time import sleep, time
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
@@ -363,12 +364,17 @@ def refresh_clubs(league, limit, now, cache=None, pause=.6, load=page_props):
     return feed, rows, problems
 
 
-def market_values():
-    """Transfermarkt's export by date of birth. It covers every league in the app."""
+def market_values(folder=None):
+    """Transfermarkt's export by date of birth. It covers every league, so runs close together share one download."""
     if not SEASON["valuesUrl"]:
         return {}
-    with urlopen(Request(SEASON["valuesUrl"], headers={"User-Agent": "Touchline-Scouting/1.1"}), timeout=40) as response:
-        text = response.read().decode("utf-8-sig")
+    saved = Path(folder or gettempdir()) / f"touchline-values-{SEASON['valuesDate']}.csv"
+    if saved.exists() and time() - saved.stat().st_mtime < 3600:
+        text = saved.read_text(encoding="utf-8-sig")
+    else:
+        with urlopen(Request(SEASON["valuesUrl"], headers={"User-Agent": "Touchline-Scouting/1.1"}), timeout=40) as response:
+            text = response.read().decode("utf-8-sig")
+        saved.write_text(text, encoding="utf-8")
     born = defaultdict(list)
     for r in csv.DictReader(io.StringIO(text)):
         born[r["date_of_birth"]].append(r)
@@ -543,19 +549,22 @@ def head_to_head(league, feed):
     names = json.loads(files.read_text(encoding="utf-8"))
     codes = {c["code"] for c in feed["clubs"]}
     pairs, seen = defaultdict(list), set()
-    first = 2012
+    first = league["since"]
     for year in range(first, int(SEASON["id"])):
         url = f"https://raw.githubusercontent.com/openfootball/football.json/master/{year}-{(year + 1) % 100:02}/{league['history']}.json"
         with urlopen(Request(url, headers={"User-Agent": "Touchline-Scouting/1.1"}), timeout=40) as response:
             matches = json.loads(response.read())["matches"]
-        if len(matches) != league["clubs"] * (league["clubs"] - 1):
+        # A league can change its size. Cancelled matches are listed without a score.
+        size = len({m["team1"] if isinstance(m["team1"], str) else m["team1"]["name"] for m in matches})
+        if len(matches) != size * (size - 1):
             raise ValueError(f"Incomplete results for {year}")
         for m in matches:
-            score = m["score"]["ft"] if isinstance(m["score"], dict) else m["score"]
+            score = m.get("score") or {}
+            score = score.get("ft") if isinstance(score, dict) else score
             # Clubs outside this season's league are listed as null, so a new spelling is never missed.
             home, away = (names[m[k] if isinstance(m[k], str) else m[k]["name"]] for k in ("team1", "team2"))
             seen.update((home, away))
-            if home in codes and away in codes:
+            if score and home in codes and away in codes:
                 pairs[f"{min(home, away)}-{max(home, away)}"].append([m["date"], home, away, *score])
     feed = {"since": f"{first}/{(first + 1) % 100}", "pairs": {k: sorted(v, reverse=True) for k, v in sorted(pairs.items())}}
     path = BASE / "static" / "leagues" / league["id"] / "h2h.json"
@@ -600,6 +609,8 @@ if __name__ == "__main__":
     parser.add_argument("--setup", action="store_true", help="Yearly: crests and head-to-head results from earlier seasons")
     args = parser.parse_args()
     chosen = LEAGUES[args.league]
+    if args.cache:
+        args.cache.mkdir(parents=True, exist_ok=True)
     club_feed, player_rows, warnings = refresh_clubs(chosen, args.reports, datetime.now(timezone.utc), args.cache)
     if args.setup:
         crests(chosen, club_feed)
@@ -607,7 +618,8 @@ if __name__ == "__main__":
         if newcomers:
             print(f"No earlier meetings for clubs {sorted(newcomers)}. Check names.json if that is wrong.")
     complete = len({r["match"] for r in player_rows}) >= len(club_feed["completed"])
-    if complete and model_due(chosen, club_feed):
+    # A yearly run comes after new history or contract dates, so it always rebuilds the model.
+    if complete and (args.setup or args.contracts > 20 or model_due(chosen, club_feed)):
         refresh_model(chosen, club_feed, player_rows, args.contracts)
     for warning in warnings:
         print(f"::warning::{warning}")

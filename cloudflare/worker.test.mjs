@@ -3,17 +3,19 @@ import assert from 'node:assert/strict';
 import {createWorker} from './worker.mjs';
 import {readFileSync,existsSync} from 'node:fs';
 
-function client(t, upstream) {
-  const worker=createWorker({'2645340':'5795560'},{id:'2026',firstMonth:'2026-08',leagues:[87]});
+function client(t, upstream, env={}) {
+  const worker=createWorker({'2645340':'5795560'},{id:'2026',firstMonth:'2026-08',leagues:[
+    {fotmob:87,scores:{highlightly:119924},names:{'athletic':8315,'real madrid':8633,'real sociedad':8560,'barcelona':8634}},
+    {fotmob:54,scores:{openligadb:'bl1'},names:{'schalke':10189,'borussia monchengladbach':9788,'borussia dortmund':9789,'mainz':9905}}]});
   const store=new Map(),urls=[];
   const previous=globalThis.caches;
   globalThis.caches={default:{
     match:key=>store.get(key.url)?.clone(),put:(key,result)=>store.set(key.url,result)
   }};
   t.after(()=>{globalThis.caches=previous;});
-  t.mock.method(globalThis,'fetch',async url=>{urls.push(url);return upstream(url);});
+  t.mock.method(globalThis,'fetch',async (url,options)=>{urls.push(url);return upstream(url,options);});
   const get=(path,method='GET')=>worker.fetch(new Request('https://example.org'+path,{method}),
-    {ASSETS:{fetch:()=>new Response('static')}},{waitUntil(){}});
+    {ASSETS:{fetch:()=>new Response('static')},...env},{waitUntil(){}});
   return {get,urls};
 }
 
@@ -89,6 +91,64 @@ test("other leagues' pages are kept until FotMob renews them",async t=>{
   const stale=await other.get('/live/match/5868133');
   assert.equal(stale.headers.get('Cache-Control'),'public, max-age=15');
   assert.equal(stale.headers.get('X-Fresh-Until'),null);
+});
+
+test('quick scores are checked every 95 seconds and matched to our clubs',async t=>{
+  const now=Date.parse('2027-01-02T20:30:00Z');
+  t.mock.timers.enable({apis:['Date'],now});
+  const game=(home,away,description,current,date='2027-01-02T20:00:00.000Z')=>({date,homeTeam:{name:home},awayTeam:{name:away},
+    state:{description,clock:30,score:{current}}});
+  let left='61', asked;
+  const {get,urls}=client(t,(url,options)=>{
+    asked=options.headers['x-rapidapi-key'];
+    return Response.json({data:[game('Athletic Bilbao','Real Madrid','First half','1 - 0'),game('Real Sociedad','Barcelona','Not started',null,'2027-01-02T22:00:00.000Z'),
+      game('Real','Barcelona','First half','0 - 0')]},{headers:{'x-ratelimit-requests-remaining':left}});
+  },{HIGHLIGHTLY_KEY:'secret'});
+  const response=await get('/live/scores/87'), data=await response.json();
+  assert.equal(asked,'secret');
+  assert.equal(urls[0],'https://soccer.highlightly.net/matches?leagueId=119924&date=2027-01-02&limit=100');
+  assert.deepEqual(data,{at:now,until:now+95000,matches:[{home:8315,away:8633,period:'FirstHalf',minute:30,scores:[1,0]}]},
+    'an unclear club name is left out');
+  assert.equal(response.headers.get('Cache-Control'),'public, max-age=95');
+  await get('/live/scores/87');
+  assert.equal(urls.length,1,'everyone shares the saved reading');
+  left='0';
+  const fresh=client(t,()=>new Response('{}',{status:429,headers:{'x-ratelimit-requests-remaining':left}}),{HIGHLIGHTLY_KEY:'secret'});
+  assert.equal((await (await fresh.get('/live/scores/87')).json()).until,Date.parse('2027-01-03T00:00:00Z'),'no more requests until the next day');
+  const keyless=client(t);
+  assert.deepEqual((await (await keyless.get('/live/scores/87')).json()).matches,[]);
+  assert.equal(keyless.urls.length,0);
+  for (const path of ['/live/scores/47','/live/scores/99','/live/scores/x']) assert.equal((await keyless.get(path)).status,404);
+});
+
+test('quick scores wait for the next kickoff when nothing is being played',async t=>{
+  const now=Date.parse('2027-01-02T18:00:00Z');
+  t.mock.timers.enable({apis:['Date'],now});
+  const row=(description,date)=>({date,homeTeam:{name:'Real Madrid'},awayTeam:{name:'Barcelona'},state:{description,score:{current:'2 - 0'}}});
+  const reading=rows=>client(t,()=>Response.json({data:rows}),{HIGHLIGHTLY_KEY:'x'}).get('/live/scores/87').then(r=>r.json());
+  const soon=await reading([row('Finished','2027-01-02T15:00:00Z'),row('Not started','2027-01-02T18:20:00Z')]);
+  assert.deepEqual([soon.until-now,soon.matches[0].period],[20*60000,'FullTime']);
+  assert.equal((await reading([row('Finished','2027-01-02T15:00:00Z')])).until-now,3600000);
+  assert.equal((await reading([row('Not started','2027-01-02T17:59:00Z')])).until-now,95000,'a late kickoff');
+});
+
+test('the Bundesliga reads OpenLigaDB and keeps the time of its last edit',async t=>{
+  const now=Date.parse('2027-01-09T14:50:00Z');
+  t.mock.timers.enable({apis:['Date'],now});
+  const match=(home,away,more)=>({leagueSeason:2026,matchDateTime:'2027-01-09T15:30:00',matchDateTimeUTC:'2027-01-09T14:30:00Z',
+    team1:{teamName:home},team2:{teamName:away},lastUpdateDateTime:'2027-01-09T15:48:10.5',matchIsFinished:false,matchResults:[],goals:[],...more});
+  const {get,urls}=client(t,()=>Response.json([
+    match('FC Schalke 04','Borussia Mönchengladbach',{goals:[{goalID:9,scoreTeam1:1,scoreTeam2:0},{goalID:4,scoreTeam1:1,scoreTeam2:1}]}),
+    match('Borussia Dortmund','1. FSV Mainz 05',{}),
+    match('1. FSV Mainz 05','FC Schalke 04',{matchIsFinished:true,goals:[{scoreTeam1:1,scoreTeam2:0}],
+      matchResults:[{resultTypeID:1,pointsTeam1:0,pointsTeam2:0},{resultTypeID:2,pointsTeam1:1,pointsTeam2:0}]}),
+    match('1. FSV Mainz 05','Borussia Dortmund',{leagueSeason:2025,matchIsFinished:true,matchResults:[{resultTypeID:2,pointsTeam1:4,pointsTeam2:0}]})]));
+  const data=await (await get('/live/scores/54')).json();
+  assert.equal(urls[0],'https://api.openligadb.de/getmatchdata/bl1');
+  assert.equal(data.until,now+30000);
+  const changed=Date.parse('2027-01-09T14:48:10.5Z');
+  assert.deepEqual(data.matches,[{home:10189,away:9788,period:null,minute:0,scores:[1,1],changed},
+    {home:9905,away:10189,period:'FullTime',minute:0,scores:[1,0],changed}]);
 });
 
 test('upstream failure is not cached and full-time feeds preserve the season check',async t=>{

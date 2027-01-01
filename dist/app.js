@@ -233,7 +233,9 @@ function clubLabel(name) {
   if (clubLabels.has(name)) return clubLabels.get(name);
   const code = clubCodes.get(name);
   const crest = code ? '<img class="club-crest" decoding="async" src="'+crestUrl(code)+'" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
-  const label='<span class="club-label">'+crest+'<span>'+escapeText(name)+'</span></span>';
+  // The longest club name may break, so that it does not push a table's points off a phone.
+  const text=escapeText(name).replace('chenglad','chen\u00adglad');
+  const label='<span class="club-label">'+crest+'<span>'+text+'</span></span>';
   clubLabels.set(name,label);
   return label;
 }
@@ -926,6 +928,7 @@ function setLeague(id) {
   const saved=openedLeagues.get(league.id);
 
   clubFeed=null; liveForm=new Map(); liveStandings=null; selectedClub=3; selectedMatch='';
+  scoresDue=0;
   resultsRequest=0; resultsChecked=0; fixtureRequestStarted=0; clubsChecked=0;
   clearTimeout(resultsTimer); resultsTimer=null;
   fixtureList=null; fixtureChecked=0; fixtureValidUntil=0; fixtureClub=0; fixtureRound=0; fixtureLimit=12;

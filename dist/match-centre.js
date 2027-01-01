@@ -262,6 +262,8 @@ function receiveMatch(data) {
   }
   current.pending=false;
   current.delayed=!report;
+  // A quicker score source can end the match before its page does. Keep looking for the finished report.
+  if (!report && !game.live && pagedMatches.has(game.id)) matchTimer=setTimeout(pollMatch,60000);
   paintMatch();
 }
 
@@ -534,13 +536,15 @@ function paintMatch() {
     return;
   }
   const mismatch=report && scores && report.scores?.join()!==scores.join();
-  const note=pending?'Checking match report…':delayed?'Match report delayed.':mismatch?'Report catching up with the score.':
+  // Outside England a quicker source can have the score before the page with the report, so that needs no note.
+  const waiting=pagedMatches.has(g.id) && (delayed || mismatch);
+  const note=pending?'Checking match report…':waiting?'Match report':delayed?'Match report delayed.':mismatch?'Report catching up with the score.':
     checked?'Report checked '+fixtureTime.format(checked):'Full-time report';
   const source=clubFeed.matchSources?.[g.id] || report?.source;
   $('matchCredit').innerHTML='<p class="source-line">'+note+(source?' · <a href="https://www.fotmob.com/match/'+
     encodeURIComponent(source)+'" target="_blank" rel="noopener">FotMob</a>':'')+
     (g.live && report?.clock?' · Ratings at '+report.clock:'')+
-    (g.live && tab==='lineups' && html.includes('match-rating waiting')?' · Dash = no rating yet':'')+(delayed?' <button id="retryReport">Retry</button>':'')+'</p>';
+    (g.live && tab==='lineups' && html.includes('match-rating waiting')?' · Dash = no rating yet':'')+(delayed && !waiting?' <button id="retryReport">Retry</button>':'')+'</p>';
   if ($('retryReport')) $('retryReport').onclick=()=>{openGame.pending=true;paintMatch();pollMatch();};
   $('dialog').scrollTop=scroll;
 }

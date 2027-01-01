@@ -8,9 +8,19 @@ Search the 2026/27 Premier League roster for replacement players, compare positi
 
 ## Leagues
 
-Use the league button beside the logo to switch between the Premier League and LaLiga. Every tab then shows that league, and the app reopens on your last choice. Match alerts keep working for every league you follow.
+Use the league button beside the logo to switch between the Premier League, LaLiga, the Bundesliga, Serie A and Ligue 1. Every tab then shows that league, and the app reopens on your last choice. Match alerts keep working for every league you follow.
 
-LaLiga works the same way with different sources. Squads, injuries, results, match statistics and live scores come from public [FotMob](https://www.fotmob.com/) pages, which can update later than the Premier League's own feed. Squad lists replace the official register, which only the Premier League publishes. Commentary is written from the recorded events and shots. Player totals update with the next data refresh after full time. Head-to-head results start in 2012/13 and come from [openfootball](https://github.com/openfootball/football.json), which is in the public domain. The [league refresh](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/league-data.yml) runs hourly, and every ten minutes from 12:00 to 23:59 UTC.
+The leagues outside England work the same way with different sources. Squads, injuries, results, match statistics and live scores come from public [FotMob](https://www.fotmob.com/) pages, which can update later than the Premier League's own feed. Squad lists replace the official register, which only the Premier League publishes. Commentary is written from the recorded events and shots. Player totals update with the next data refresh after full time. Head-to-head results start in 2012/13 (2013/14 for Serie A and 2014/15 for Ligue 1) and come from [openfootball](https://github.com/openfootball/football.json), which is in the public domain. The [league refresh](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/league-data.yml) runs hourly, and every ten minutes from 12:00 to 23:59 UTC.
+
+FotMob renews a match page about every ten minutes. While you have the app open during a match, a second free source brings the score of the league on screen sooner:
+
+| League | Quicker scores |
+| --- | --- |
+| Premier League | Not needed. The league's own feed is read every few seconds |
+| Bundesliga | [OpenLigaDB](https://www.openligadb.de/), checked every 30 seconds. Volunteers enter its data, which is licensed under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) |
+| LaLiga, Serie A, Ligue 1 | [Highlightly](https://highlightly.net/), checked every 95 seconds. It needs a free key, see the [Cloudflare guide](cloudflare/README.md) |
+
+Goal scorers, lineups and statistics still come from FotMob, and so do match alerts. Whichever source changed last sets the score, so an older copy cannot undo a goal but a goal disallowed by VAR still comes off. If a source is down, or its free requests for the day are used up, FotMob's pages carry on alone.
 
 The sections below describe the Premier League unless they say otherwise.
 

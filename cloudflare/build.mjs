@@ -2,6 +2,7 @@
 import {cpSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
+import {clubKey} from './worker.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const output=join(root,'cloudflare','site');
@@ -26,8 +27,19 @@ const {matchSources,season}=JSON.parse(read('dist/clubs-v1.json'));
 if (season!==config.label || !Object.keys(matchSources).length ||
     Object.entries(matchSources).some(([code,source])=>!/^\d{7}$/.test(code) || !/^\d+$/.test(source)))
   throw Error('Invalid fixture index');
+// Every name this season's clubs are known by, for matching the scores of other sources.
+const leagues=config.leagues.slice(1).map(({id,fotmob,scores})=>{
+  const names={}, {clubs}=JSON.parse(read('static/leagues/'+id+'/clubs-v1.json'));
+  const known=[...clubs.map(c=>[c.name,c.code]),...Object.entries(JSON.parse(read('leagues/'+id+'/names.json')))];
+  for (const [name,code] of known) if (code) {
+    const key=clubKey(name);
+    if (!key || (names[key] ?? code)!==code) throw Error('Two clubs in '+id+' share the name '+name);
+    names[key]=code;
+  }
+  return {fotmob,scores,names};
+});
 // Only the routes below invoke the Worker. All other assets are served by Pages.
 write('_routes.json',JSON.stringify({version:1,include:['/live/*'],exclude:[]}));
 write('_worker.js',read('cloudflare/worker.mjs')+'\nexport default createWorker('+JSON.stringify(matchSources)+','+
-  JSON.stringify({id:config.id,firstMonth:config.firstMonth,leagues:config.leagues.slice(1).map(l=>l.fotmob)})+');\n');
+  JSON.stringify({id:config.id,firstMonth:config.firstMonth,leagues})+');\n');
 console.log('Built Touchline with '+Object.keys(matchSources).length+' fixture mappings.');

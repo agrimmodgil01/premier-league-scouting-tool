@@ -32,7 +32,7 @@ final class LeaguePage {
     private static final DateTimeFormatter GOAL_TIME=DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssZ",Locale.ROOT)
         .withZone(ZoneOffset.UTC);
     private long next;
-    private JSONObject page;
+    private JSONObject page,newest;
 
     static void follow(String id,JSONObject watch) {
         String league=watch.optString("league");
@@ -76,7 +76,10 @@ final class LeaguePage {
             if (now>=saved.next && !quiet(kickoff,now)) {
                 saved.next=now+20000L;
                 saved.page=null;
-                saved.page=download(id,saved);
+                JSONObject found=download(id,saved);
+                // A request can reach an older copy than last time. Keep the newest, like newestPage in leagues.js.
+                if (saved.newest==null || written(found)>=written(saved.newest)) saved.newest=found;
+                saved.page=saved.newest;
             }
             if (saved.page==null) throw new IOException("Match page unavailable");
             return saved.page;
@@ -129,6 +132,25 @@ final class LeaguePage {
         JSONObject clock=status.optJSONObject("liveTime");
         if (stamp(halves,"firstHalfEnded")>0 || (clock!=null && "HT".equalsIgnoreCase(clock.optString("short")))) return "HalfTime";
         return stamp(halves,"firstHalfStarted")>0?"FirstHalf":"Live";
+    }
+
+    private static final java.util.regex.Pattern CLOCK=java.util.regex.Pattern.compile("^(\\d{1,3})(?:\\+(\\d{1,2}))?:(\\d\\d)");
+    /** When a page was written, the same way as pageTime in leagues.js. */
+    static long written(JSONObject page) throws JSONException {
+        JSONObject status=status(page),halves=halves(page),shown=status.optJSONObject("liveTime");
+        String period=period(page);
+        if ("PreMatch".equals(period)) return 0L;
+        long first=stamp(halves,"firstHalfStarted");
+        if (first==0) first=Instant.parse(status.getString("utcTime")).toEpochMilli();
+        if ("FullTime".equals(period)) {
+            long end=Math.max(stamp(halves,"gameEnded"),stamp(halves,"secondHalfEnded"));
+            return end>0?end:first+4*3600000L;
+        }
+        if ("HalfTime".equals(period)) return stamp(halves,"firstHalfEnded")>0?stamp(halves,"firstHalfEnded"):first+45*60000L;
+        java.util.regex.Matcher clock=CLOCK.matcher(shown==null?"":shown.optString("long"));
+        long played=clock.find()?(Long.parseLong(clock.group(1))+(clock.group(2)==null?0L:Long.parseLong(clock.group(2))))*60000L
+            +Long.parseLong(clock.group(3))*1000L:board(page).getInt("clock")*60000L;
+        return "SecondHalf".equals(period)?stamp(halves,"secondHalfStarted")+Math.max(0L,played-45*60000L):first+played;
     }
 
     private static JSONObject side(JSONObject page,int index) throws JSONException {

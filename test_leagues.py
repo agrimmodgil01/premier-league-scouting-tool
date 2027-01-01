@@ -111,6 +111,15 @@ class LeagueTests(unittest.TestCase):
         self.assertEqual(leagues.round_reached([{"event": 1}], league), 1)
         self.assertEqual(leagues.round_reached([], league), 0)
 
+    def test_leagues_share_one_download_of_the_market_values(self):
+        page = unittest.mock.MagicMock()
+        page.__enter__.return_value.read.return_value = "date_of_birth,name\n2000-01-02,José\n".encode()
+        with TemporaryDirectory() as folder, patch.object(leagues, "urlopen", return_value=page) as download:
+            first, second = leagues.market_values(folder), leagues.market_values(folder)
+        self.assertEqual(first["2000-01-02"][0]["name"], "José")
+        self.assertEqual(first, second)
+        download.assert_called_once()
+
     def test_market_values_need_a_name_as_well_as_a_birthday(self):
         row = {"name": "Alex Gomez", "club": "Sevilla", "market_value_eur": "5000000", "date_of_birth": "2000-01-01"}
         born = {"2000-01-01": [row, dict(row, name="Someone Else", club="Lens")]}

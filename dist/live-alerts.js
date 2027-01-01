@@ -591,7 +591,8 @@ async function checkPulse(f,details,manual=false) {
     scoreFeeds.set(id,feed);
     const request=matchPage(id,manual?5000:pageInterval).then(page=>{
       const pulse=page && pagePulse(page);
-      return acceptPulse(f,pulse?.summary,pulse?.timeline,null,feed,manual);
+      if (pulse) feed.page=pulse;
+      return acceptPulse(f,pulse && latestScore(pulse,feed.fast),pulse?.timeline,null,feed,manual);
     }).finally(()=>pulsePending.delete(id));
     pulsePending.set(id,request);
     return request;
@@ -612,6 +613,25 @@ async function checkPulse(f,details,manual=false) {
     .finally(()=>pulsePending.delete(id));
   pulsePending.set(id,request);
   return request;
+}
+
+// The newer of a page's score and the one from the league's quicker source. A finished page is final.
+function latestScore({summary,at},fast) {
+  if (!fast || summary.period==='FullTime' || at>=fast.at) return summary;
+  const side=i=>({...summary[i?'awayTeam':'homeTeam'],score:fast.scores[i]});
+  // Some sources do not name the half. Play is on again if the score moved well after the page's half-time whistle.
+  const resumed=summary.period==='HalfTime' && fast.at>at+15*60000;
+  return {...summary,period:fast.period || (resumed?'Live':summary.period),clock:fast.minute || summary.clock,homeTeam:side(0),awayTeam:side(1)};
+}
+function receiveScore(f,row,at) {
+  const id=String(f.code), feed=scoreFeeds.get(id) || {}, mark=[row.period,row.minute,...row.scores].join();
+  // Without its own time, a score is as new as the last change in it.
+  feed.fast={period:row.period,minute:row.minute,scores:row.scores,mark,
+    at:row.changed || (feed.fast?.mark===mark?feed.fast.at:at)};
+  const [home,away]=teamCodes(f);
+  const page=feed.page || {at:0,summary:{matchId:id,seasonId:seasonConfig.id,competitionId:'8',period:'Live',clock:0,
+    homeTeam:{id:home},awayTeam:{id:away}}};
+  return acceptPulse(f,latestScore(page,feed.fast),feed.page?.timeline,null,feed);
 }
 
 function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{},manual=false) {
@@ -837,6 +857,7 @@ function pollLive() {
       checkPulse(f,selected || watched);
     }
   }
+  if (!offline && (visible || (!document.hidden && openGame?.game.live))) pollScores(fixtureList || clubFeed.upcoming || [],now);
   const elsewhere=pollOtherLeagues(now,offline);
   if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS'))
     pollLineupAlerts([...(fixtureList || clubFeed.upcoming || []),...elsewhere],now);

@@ -4,7 +4,8 @@ const themeAssetBase = location.href.startsWith('about:srcdoc') ? 'app/static/' 
 
 const themeImage = path => 'url("' + new URL(themeAssetBase + path, document.baseURI).href + '")';
 // Old Trafford's image is supplied by the stylesheet.
-const groundImage = club => !club ? '' : club.code === 1 ? 'var(--old-trafford)' : themeImage(club.photo);
+const groundImage = club => !club ? '' : club.code === 1 ? 'var(--old-trafford)' :
+  club.photo ? themeImage(club.photo) : 'none';
 
 function applyClubTheme(id) {
   const root = document.documentElement;
