@@ -121,7 +121,8 @@ const dealPhoto=deal=>playerAvatar({name:deal.name,fotmob:deal.id,league:'fotmob
 // YouTube's own small icon, unchanged as its rules ask. It opens the video with the rest of the row.
 const videoMark='<svg class="video-mark" viewBox="0 0 22.84 16" width="20" height="14" aria-hidden="true"><path fill="#f03" d="M2.5,15.52c-.98-.27-1.75-1.05-2.04-2.02-.47-1.79-.47-5.51-.47-5.51,0,0,0-3.72.47-5.49C.75,1.52,1.52.75,2.5.48c1.77-.48,8.91-.48,8.91-.48,0,0,7.16,0,8.93.48,1,.27,1.75,1.03,2.02,2.02.48,1.77.48,5.49.48,5.49,0,0,0,3.72-.48,5.51-.27.97-1.02,1.75-2.02,2.02-1.77.48-8.93.48-8.93.48,0,0-7.14,0-8.91-.48ZM9.14,11.43l5.92-3.44-5.92-3.42v6.86Z"/><path fill="#fff" d="M9.14 11.43 15.07 7.99 9.14 4.57z"/></svg>';
 const videoTerms=' Videos come from YouTube. By using them you agree to its <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.';
-const readMore=story=>(story.outlet.video?'Watch on YouTube':'Read on '+escapeText(story.outlet.name))+(story.outlet.lang?' <small>in '+story.outlet.lang+'</small>':'')+
+// The club board has room for a name only, and the icon says where it opens.
+const readMore=(story,brief=false)=>(story.outlet.video?brief?videoMark+escapeText(story.outlet.name):'Watch on YouTube':'Read on '+escapeText(story.outlet.name))+(story.outlet.lang?' <small>in '+story.outlet.lang+'</small>':'')+
   '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
 function storyRow(story) {
   const clubs=titleClubs(story), player=storyPlayer(story.title,clubs);
@@ -197,7 +198,7 @@ function clubBoard() {
         escapeText(club.name)+': '+joined.length+' in, '+left.length+' out, '+talk.length+(talk.length===1?' rumour':' rumours')+'">'+
         clubLabel(club.name,club.code)+count(joined.length,'in')+count(left.length,'out')+count(talk.length,'talk')+'</button>'+
         (open?'<ul>'+joined.map(d=>move('in','In',d,d.from)).join('')+left.map(d=>move('out','Out',d,d.to)).join('')+
-          talk.map(story=>'<li><a href="'+escapeText(story.url)+'" target="_blank" rel="noopener noreferrer"><span class="move talk">Report</span><span><strong>'+escapeText(story.title)+'</strong><small class="story-link">'+(story.outlet.video?videoMark+escapeText(story.outlet.name)+': ':'')+readMore(story)+'</small></span></a></li>').join('')+'</ul>':'')+'</div>';
+          talk.map(story=>'<li><a href="'+escapeText(story.url)+'" target="_blank" rel="noopener noreferrer"><span class="move talk">Report</span><span><strong>'+escapeText(story.title)+'</strong><small class="story-link">'+readMore(story,true)+'</small></span></a></li>').join('')+'</ul>':'')+'</div>';
     }).join('')+'</section>';
 }
 function renderTransfers() {
