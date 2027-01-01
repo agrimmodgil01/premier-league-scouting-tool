@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 
 import refresh_data as rd
 
@@ -44,7 +45,7 @@ class League:
         self.november = [dict(player_id=1, name="Nobody", club="Elsewhere", league="Other", date_of_birth=BORN,
                               market_value_eur="", market_value_date="")]
 
-    def refresh(self):
+    def refresh(self, register_error=None, saved=None):
         profiles = [dict(player_id=p["id"], code=p["code"], key_transfermarkt=9000 + p["id"], key_fotmob="")
                     for p in self.players]
         reports = [dict.fromkeys(MATCH_FIELDS, 5) | dict(match_id=f"26-27-prem-{(p['id'] - 1) // 22}",
@@ -59,8 +60,19 @@ class League:
             folder = Path(folder)
             for name, text in sources.items():
                 (folder / (rd.FILE_PREFIX + name)).write_text(text, encoding="utf-8")
-            with patch.object(rd, "BASE", folder), patch("builtins.print"):
+            if saved is not None:
+                (folder / "registrations.json").write_text(json.dumps(saved), encoding="utf-8")
+            read = rd.read_source
+
+            def source(folder, name, url):
+                if register_error and name == "registrations.html":
+                    raise register_error
+                return read(folder, name, url)
+
+            with patch.object(rd, "BASE", folder), patch.object(rd, "read_source", source), patch("builtins.print") as log:
                 rd.refresh(folder)
+            self.log = [str(call.args[0]) for call in log.call_args_list]
+            self.register = json.loads((folder / "registrations.json").read_text(encoding="utf-8"))
             with (folder / "season.csv").open(encoding="utf-8", newline="") as rows:
                 return {int(r["kit_code"]) - 5000: r for r in csv.DictReader(rows)}
 
@@ -119,6 +131,37 @@ class RefreshTests(unittest.TestCase):
         self.export()
         with patch.multiple(rd, VALUES=None, VALUES_DATE=None):
             self.check(self.league.refresh()[1], "20.0", "2028-06-30", "2026-10-05")
+
+    def test_refused_register_keeps_the_last_good_copy(self):
+        self.league.refresh()
+        self.assertEqual(len(self.league.register), 40)
+        self.assertFalse([line for line in self.league.log if "warning" in line])
+        saved = [dict(r, name="Saved " + r["name"]) for r in self.league.register]
+        self.league.players[0]["goals_scored"] = 3
+        for error in (HTTPError("", 403, "Forbidden", {}, None), HTTPError("", 401, "Unauthorized", {}, None),
+                      URLError("offline"), TimeoutError()):
+            rows = self.league.refresh(error, saved)
+            self.assertEqual(rows[1]["goals_scored"], "3")
+            self.assertEqual(self.league.register, saved)
+            self.assertTrue(self.league.log[0].startswith("::warning::Squad register unavailable"))
+
+    def test_saved_register_unlinks_players_who_left(self):
+        self.league.refresh()
+        saved = self.league.register
+        saved[0]["player"], saved[1]["player"], saved[2]["player"] = "1", "2", "999"
+        self.move()
+        self.league.refresh(HTTPError("", 403, "Forbidden", {}, None), saved)
+        self.assertEqual([r["player"] for r in self.league.register[:3]], [None, "2", None])
+
+    def test_register_problems_that_need_a_fix_still_fail(self):
+        self.league.refresh()
+        saved, refused = self.league.register, HTTPError("", 403, "Forbidden", {}, None)
+        for error, copy in ((HTTPError("", 404, "Not Found", {}, None), saved), (refused, None), (refused, []),
+                            (refused, [dict(r, club="Relegated") for r in saved])):
+            with self.assertRaises(HTTPError):
+                self.league.refresh(error, copy)
+        with patch.object(rd, "registrations", side_effect=ValueError("Incomplete")), self.assertRaises(ValueError):
+            self.league.refresh(None, saved)
 
     def test_refresh_waits_for_unfinished_matches(self):
         self.league.fixtures.append(dict(self.league.fixtures[0], finished=False))
