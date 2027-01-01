@@ -160,7 +160,7 @@ test('transfer deals are slimmed and checked against the league',async t=>{
     {name:'New Deal',playerId:7,transferDate:'2026-12-30T12:00:00Z',contractExtension:true}]}}}})+'</script>';
   const {get,urls}=client(t,url=>new Response(page(47)));
   const {deals}=await (await get('/live/transfers/47')).json();
-  assert.deepEqual(deals.map(d=>[d.name,d.loan,d.fee,d.to.name]),[['Ann Other',true,null,'Brest'],['Sam Sold',false,12e6,'Lens']]);
+  assert.deepEqual(deals.map(d=>[d.name,d.loan,d.fee,d.value,d.to.name]),[['Ann Other',true,null,1,'Brest'],['Sam Sold',false,12e6,null,'Lens']]);
   assert.equal((await get('/live/transfers/87')).status,502);
   for (const path of ['/live/transfers/88','/live/rumours/other','/live/rumours/toString','/live/rumours/constructor'])
     assert.equal((await get(path)).status,404,path);

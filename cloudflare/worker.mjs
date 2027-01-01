@@ -59,7 +59,7 @@ function transferPage(html,id) {
   if (Number(details?.id)!==id || !Array.isArray(transfers?.data)) throw Error('Wrong league');
   return {deals:transfers.data.filter(d=>!d.contractExtension && d.name && Date.parse(d.transferDate)).map(d=>({
     id:d.playerId,name:d.name,date:d.transferDate,from:{id:d.fromClubId,name:d.fromClub},to:{id:d.toClubId,name:d.toClub},
-    loan:!!d.onLoan,free:d.fee?.feeText==='free transfer',fee:d.fee?.value || null,until:d.toDate || null}))};
+    loan:!!d.onLoan,free:d.fee?.feeText==='free transfer',fee:d.fee?.value || null,value:d.marketValue || null,until:d.toDate || null}))};
 }
 
 // Transfer stories from outlets that let an app show their headlines. ESPN publishes a feed for it, on the terms that the

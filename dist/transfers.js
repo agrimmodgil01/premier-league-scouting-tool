@@ -9,10 +9,11 @@ const outlets=[
   {id:'as',name:'Diario AS',lang:'Spanish',league:'laliga'}
 ];
 const transferViews=[['rumours','Rumours'],['confirmed','Confirmed'],['loans','Loans'],['clubs','By club']];
-const transferStep=20, transferLife=5*60000, day=24*3600000;
-let transferView='rumours', transferLimit=transferStep, transferClub=0, transferMarkup='';
+const transferStep=20, cardStep=10, transferLife=5*60000, day=24*3600000;
+let transferView='rumours', transferLimit=transferStep, transferClub=0, drawnTransfers={};
 // What each source last answered, and when it was last asked.
 const stories=new Map(), deals=new Map(), transferReads=new Map();
+const transferPage=()=>transferView==='confirmed'?cardStep:transferStep;
 const onTransfers=()=>currentView()==='#transfers';
 const leagueOutlets=source=>outlets.filter(o=>!o.league || o.league===source.id);
 
@@ -100,6 +101,7 @@ function dealSide({id,name}) {
   return '<span class="club-label">'+(src?'<img class="club-crest" decoding="async" loading="lazy" src="'+src+'" width="18" height="18" alt="" onerror="this.hidden=true">':'')+
     '<span>'+escapeText(name)+'</span></span>';
 }
+const moveArrow='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
 const dealFee=deal=>deal.loan?'Loan':deal.fee?money(deal.fee/1e6):deal.free?'Free':'Undisclosed';
 const dealTerm=deal=>deal.loan?deal.until?'Until '+dealYear.format(Date.parse(deal.until)):'On loan':'Permanent';
 const feeTag=deal=>'<span class="fee-tag'+(deal.loan?' loan':deal.fee?' paid':'')+'">'+dealFee(deal)+'</span>';
@@ -120,8 +122,49 @@ function storyRow(story) {
     (clubs.length?'<span class="story-clubs">'+clubs.slice(0,3).map(club=>clubLabel(club.name,club.code)).join('')+'</span>':'')+
     '<span class="story-link">'+readMore(story)+'</span></span></a>';
 }
+// Players by FotMob ID and by name with club, built once for each new player list.
+let knownPlayers={};
+function playerIndex() {
+  if (knownPlayers.list!==players) {
+    const index=new Map(), add=(key,p)=>index.set(key,index.has(key)?null:p);
+    for (const p of players) {
+      if (p.fotmob) add(String(p.fotmob),p);
+      add(p.clubCode+' '+plainName(p.name),p);
+    }
+    knownPlayers={list:players,index};
+  }
+  return knownPlayers.index;
+}
+// The Premier League's own photo is twice as detailed as FotMob's, so its players are found by ID, or by name at their club.
+function officialPhoto(deal) {
+  const clubs=[deal.from,deal.to].map(side=>dealClub(side.id)).filter(club=>club?.league===homeLeague.id).map(club=>club.code);
+  if (!atHome() || !clubs.length) return '';
+  const index=playerIndex(), name=plainName(deal.name);
+  const player=[String(deal.id),...clubs.map(code=>code+' '+name)].map(key=>index.get(key)).find(Boolean);
+  return player?.kit?cardPhotoUrl(player):'';
+}
+// One card for each deal, in the colours of the club in this league.
+function dealCard(deal) {
+  const ours=[deal.to,deal.from].map(side=>dealClub(side.id)).find(club=>club?.league===league.id);
+  const official=officialPhoto(deal), head=largeHead({fotmob:deal.id});
+  const crest=({id,name})=>{
+    const club=dealClub(id), src=club?crestUrl(club.code,'small/'):id>2?'https://images.fotmob.com/image_resources/logo/teamlogo/'+Number(id)+'.png':'';
+    return src?'<img decoding="async" loading="lazy" src="'+src+'" width="36" height="36" alt="" onerror="this.hidden=true">':'<span class="no-crest">'+icon('person')+'</span>';
+  };
+  const until=deal.until && Date.parse(deal.until), sameYear=until && new Date(until).getUTCFullYear()<=new Date().getUTCFullYear();
+  const facts=[['Fee',dealFee(deal)],['Market value',deal.value?money(deal.value/1e6):'—'],
+    ['Deal',deal.loan?until?'To '+(sameYear?windowDay:dealYear).format(until):'On loan':'Permanent']];
+  const initials=deal.name.trim().split(/\s+/).filter((_,i,all)=>!i || i===all.length-1).map(word=>word[0]).join('');
+  return '<li class="deal-card" style="'+(ours?kitStyle(ours.code):'')+'"><div class="deal-art">'+
+    '<img class="card-photo'+(official?'':' head-only')+'" alt="" decoding="async" loading="lazy" width="164" height="164" src="'+escapeText(official || head)+'"'+(official?' data-head="'+head+'"':'')+' onerror="nextCardPhoto(this)">'+
+    '<b class="deal-initials" aria-hidden="true">'+escapeText(initials)+'</b>'+
+    '<div class="deal-title"><span>'+dealDay.format(Date.parse(deal.date))+'</span><h3>'+escapeText(deal.name)+'</h3>'+
+    '<div class="deal-crests" aria-hidden="true">'+crest(deal.from)+moveArrow+crest(deal.to)+'</div>'+
+    '<p>'+escapeText(deal.from.name)+' <span class="deal-to">to '+escapeText(deal.to.name)+'</span></p></div></div>'+
+    '<dl>'+facts.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></li>';
+}
 const dealRow=deal=>'<li class="deal">'+dealPhoto(deal)+'<div><div class="deal-top"><strong>'+escapeText(deal.name)+'</strong>'+feeTag(deal)+'</div>'+
-  '<div class="deal-clubs">'+dealSide(deal.from)+'<span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>'+dealSide(deal.to)+'</span></div>'+
+  '<div class="deal-clubs">'+dealSide(deal.from)+'<span>'+moveArrow+dealSide(deal.to)+'</span></div>'+
   '<div class="deal-foot"><span>'+dealTerm(deal)+'</span><span>'+dealDay.format(Date.parse(deal.date))+'</span></div></div></li>';
 
 // Each club's signings, departures and stories since this window's first deals. The busiest clubs come first.
@@ -148,13 +191,13 @@ function clubBoard() {
 function renderTransfers() {
   content.innerHTML='<div id="transferWindow"></div><div class="match-switch transfer-switch" role="group" aria-label="Transfers view">'+
     transferViews.map(([id,label])=>'<button type="button" data-transfers="'+id+'">'+label+'</button>').join('')+'</div><div id="transferBoard"></div>';
-  transferMarkup='';
+  drawnTransfers={};
   content.querySelector('.transfer-switch').onclick=event=>{
     const view=event.target.closest('[data-transfers]')?.dataset.transfers;
     if (!view || view===transferView) return;
     const order=transferViews.map(([id])=>id), direction=order.indexOf(view)-order.indexOf(transferView);
     transferView=view;
-    transferLimit=transferStep;
+    transferLimit=transferPage();
     drawTransfers();
     revealPanel($('transferBoard'),direction);
   };
@@ -165,7 +208,7 @@ function renderTransfers() {
       drawTransfers();
       $('transferBoard').querySelector('[data-moves="'+club.dataset.moves+'"]').focus({preventScroll:true});
     } else if (event.target.closest('#moreTransfers')) {
-      transferLimit+=transferStep;
+      transferLimit+=transferPage();
       drawTransfers();
     } else if (event.target.closest('#retryTransfers')) {
       transferReads.clear();
@@ -190,19 +233,31 @@ function drawTransfers() {
   const list=transferView==='rumours'?leagueStories():(deals.get(league.id) || []).filter(d=>transferView!=='loans' || d.loan);
   const more=list.length>transferLimit?'<button type="button" class="more" id="moreTransfers">Show more</button>':'';
   const foot=note=>'<div class="list-foot"><span>'+note+'</span>'+more+'</div>';
-  const html=windowCard()+(transferView==='clubs'?deals.has(league.id) || leagueStories().length?clubBoard():transferState():
-    !list.length?transferState():
-    transferView==='rumours'?'<section class="panel"><div class="stories">'+list.slice(0,transferLimit).map((story,i)=>
-      (story.scope==='europe' && list[i-1]?.scope!=='europe'?'<h2 class="stories-head">Across Europe</h2>':'')+storyRow(story)).join('')+'</div>'+
-      foot('Headlines belong to the outlets named. Tap one to read the full story.')+'</section>':
-    '<section class="panel"><ul class="deals">'+list.slice(0,transferLimit).map(dealRow).join('')+'</ul>'+
-      foot('Deals from <a href="https://www.fotmob.com/leagues/'+league.fotmob+'/transfers" target="_blank" rel="noopener">FotMob</a>')+'</section>');
-  // An unchanged page is left alone, so a check in the background never moves it.
-  if (html===transferMarkup) return;
-  transferMarkup=html;
-  const card=windowCard();
-  $('transferWindow').innerHTML=card;
-  host.innerHTML=html.slice(card.length);
+  const card=windowCard(), shown=list.slice(0,transferLimit);
+  const rows=transferView==='rumours'?shown.map((story,i)=>(story.scope==='europe' && list[i-1]?.scope!=='europe'?'<h2 class="stories-head">Across Europe</h2>':'')+storyRow(story)):
+    transferView==='clubs'?[]:shown.map(transferView==='confirmed'?dealCard:dealRow);
+  const last=drawnTransfers, next={view:transferView,rows,
+    foot:rows.length?foot(transferView==='rumours'?'Headlines belong to the outlets named. Tap one to read the full story.':
+      'Deals from <a href="https://www.fotmob.com/leagues/'+league.fotmob+'/transfers" target="_blank" rel="noopener">FotMob</a>'):'',
+    html:rows.length?'':transferView==='clubs' && (deals.has(league.id) || leagueStories().length)?clubBoard():transferState()};
+  drawnTransfers=next;
+  next.card=card;
+  if (card!==last.card) $('transferWindow').innerHTML=card;
+  if (!rows.length) {
+    if (next.html!==last.html) host.innerHTML=next.html;
+    return;
+  }
+  // Rows already on screen stay as they are, so their photos never load or draw again. "Show more" adds below them.
+  const kept=last.view===next.view && last.rows?.length && last.rows.every((row,i)=>row===rows[i]);
+  if (!kept) {
+    const list={rumours:'<div class="stories transfer-rows"></div>',confirmed:'<ul class="deal-cards transfer-rows"></ul>',loans:'<ul class="deals transfer-rows"></ul>'}[transferView];
+    host.innerHTML=transferView==='confirmed'?list+'<section class="panel cards-foot"></section>':'<section class="panel">'+list+'</section>';
+  }
+  if (!kept || rows.length>last.rows.length) host.querySelector('.transfer-rows').insertAdjacentHTML('beforeend',rows.slice(kept?last.rows.length:0).join(''));
+  if (!kept || next.foot!==last.foot) {
+    host.querySelector('.list-foot')?.remove();
+    host.querySelector('.panel').insertAdjacentHTML('beforeend',next.foot);
+  }
 }
 // Each source arrives on its own, so a slow one never holds the others back.
 function loadTransfers() {

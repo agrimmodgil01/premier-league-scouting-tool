@@ -1065,7 +1065,7 @@ function swapLeague(next) {
   players=modelPlayers=[]; registry=[]; published=undefined; snapshotDate=''; detailKeys=[];
   modelMatches=latestMatches=0; livePlayers=new Map(); reference=undefined; selectedId=null;
   simPage=valPage=idealPage=registerPage=0; query=registerQuery='';
-  transferLimit=transferStep; transferClub=0;
+  transferLimit=transferPage(); transferClub=0;
   leaderClub='All clubs'; registerClub='All clubs'; registerGroup=atHome()?'All registrations':'All positions';
   clubCodes=new Map(); clubLabels.clear();
 

@@ -51,7 +51,7 @@ Open **Table** and choose **Players** to rank players by goals, assists, expecte
 Open **Transfers** for the league on screen. A card above the tabs counts down to the day the window closes.
 
 - **Rumours** lists transfer stories from the last three weeks. Each one names its outlet and its writer where the source gives one, keeps the original headline and opens the full story on the outlet's own page. Stories about the whole market follow under **Across Europe**.
-- **Confirmed** and **Loans** list the latest 100 deals with the fee, or the end of the loan.
+- **Confirmed** shows the latest 100 deals as player cards in club colours, with the fee, FotMob's market value and the length of the deal. **Loans** lists the loans among them.
 - **By club** counts each club's signings, departures and stories since the month before the window opened. Select a club for the details.
 
 | Source | Used for |

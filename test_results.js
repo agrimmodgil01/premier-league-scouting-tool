@@ -2367,7 +2367,7 @@ test('a lineup gives every mark its own place and shows the name on the shirt',(
 function transferScope() {
   const scope=createContext({leagues:season.leagues,$:()=>null,content:{querySelectorAll:()=>[]},players:[],currentView:()=>'#fixtures',
     escapeText:text=>String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),clubLabel:name=>name,crestUrl:(code,size='')=>size+code,leagueLogo:l=>l.id,
-    playerAvatar:p=>'[photo '+p.name+']',money:n=>'€'+n+'m',setInterval(){},document:{addEventListener(){}},livePage:async()=>null});
+    playerAvatar:p=>'[photo '+p.name+']',cardPhotoUrl:p=>'official/'+p.kit,largeHead:p=>'fotmob/'+p.fotmob+'_large',kitStyle:code=>'--kit:'+code,icon:()=>'',money:n=>'€'+n+'m',setInterval(){},document:{addEventListener(){}},livePage:async()=>null});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/transfers.js','utf8'),scope);
   return scope;
 }
@@ -2424,4 +2424,34 @@ test('the club board counts deals from this window and stories that name the clu
   assert.equal(first.club.name,'Arsenal');
   assert.deepEqual([first.joined.length,first.left.length,first.talk.length],[1,1,1]);
   assert.deepEqual(['loan','fee','free','none'].map(k=>vm.runInContext('dealFee',scope)({loan:k==='loan',fee:k==='fee'?12e6:null,free:k==='free'})),['Loan','€12m','Free','Undisclosed']);
+});
+test('deal cards use the official photo only for a sure match and the colours of the club in this league',()=>{
+  const scope=transferScope(), date='2026-12-24T12:00:00Z';
+  scope.players=[{name:'Richárlison',clubCode:6,kit:'212319',fotmob:null},{name:'Ann Other',clubCode:3,kit:'5',fotmob:77},{name:'Neto',clubCode:8,kit:'9',fotmob:null}];
+  const deal=(id,name,from,to,more={})=>({id,name,date,from:{id:from,name:'From'},to:{id:to,name:'To'},loan:false,free:false,fee:10e6,value:14e6,until:null,...more});
+  const sold=scope.dealCard(deal(1,'Richarlison',8586,9752));
+  assert.match(sold,/--kit:6/);
+  assert.match(sold,/src="official\/212319" data-head="fotmob\/1_large"/);
+  for (const text of ['€10m','€14m','Permanent','From <span','to To']) assert.ok(sold.includes(text),text);
+  assert.match(scope.dealCard(deal(77,'A. Other',9825,1)),/official\/5/);
+  // The same name at another club, or a deal without a Premier League club, keeps FotMob's photo.
+  assert.match(scope.dealCard(deal(3,'Neto',9825,9885)),/head-only" alt="" [^>]*src="fotmob\/3_large"/);
+  assert.doesNotMatch(scope.dealCard(deal(77,'Ann Other',1,2)),/official/);
+  assert.match(scope.dealCard(deal(4,'<b>',1,8586,{loan:true,until:'2027-06-30T00:00:00Z'})),/&lt;b&gt;/);
+});
+test('showing more deals adds cards and leaves the ones on screen alone',()=>{
+  const scope=transferScope(), writes=[], added=[], removed=[];
+  const list={insertAdjacentHTML:(where,html)=>added.push(html)}, panel={insertAdjacentHTML:(where,html)=>added.push('foot')};
+  const host={set innerHTML(html){writes.push(html);},querySelector:q=>q==='.transfer-rows'?list:q==='.panel'?panel:{remove:()=>removed.push(1)}};
+  scope.$=id=>id==='transferBoard'?host:{};
+  scope.now=Array.from({length:30},(_,i)=>({id:i+1,name:'P'+i,date:'2027-01-01T12:00:00Z',from:{id:1,name:'A'},to:{id:8586,name:'B'}}));
+  vm.runInContext("deals.set('premier-league',now);transferView='confirmed';transferLimit=transferPage();drawTransfers()",scope);
+  assert.equal(writes.length,1);
+  assert.equal(added[0].match(/class="deal-card"/g).length,10);
+  vm.runInContext('drawTransfers()',scope);
+  assert.equal(added.length,2);
+  vm.runInContext('transferLimit+=transferPage();drawTransfers()',scope);
+  assert.equal(writes.length,1);
+  assert.equal(added[2].match(/class="deal-card"/g).length,10);
+  assert.ok(added[2].includes('P10') && !added[2].includes('P9<'));
 });
