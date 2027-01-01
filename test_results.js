@@ -1035,7 +1035,7 @@ test('15-minute reminders respect kickoff changes, mutes, late follows and dupli
   app.kickoffReminder(id,watch,kickoff,now-1);
   app.kickoffReminder(id,watch,NaN,now);
   app.kickoffReminder(id,{...watch,since:now+1},kickoff,now+5);
-  app.kickoffReminder(id,watch,kickoff,now+120000);
+  app.kickoffReminder(id,watch,kickoff,kickoff);
   vm.runInContext("mutedGames.add('2645340')",app);
   app.kickoffReminder(id,watch,kickoff,now);
   assert.equal(alerts.length,0);
@@ -1051,6 +1051,9 @@ test('15-minute reminders respect kickoff changes, mutes, late follows and dupli
   assert.equal(taps[0].preview,true);
   app.kickoffReminder(id,watch,kickoff+3600000,now+3600000);
   assert.equal(alerts.length,2);
+  // Opening the site late still gives a reminder, with the minutes that are left.
+  app.kickoffReminder(id,{...watch,seen:[]},kickoff,now+11*60000);
+  assert.equal(alerts[2][0],'Kickoff in 4 minutes');
 });
 
 test('lineup and reminder taps open distinct tabs and route to the match after kickoff',()=>{
@@ -2042,6 +2045,58 @@ test('a quicker score shows first, until the match page has something newer',()=
   assert.equal(quick(59,[1,0],null,{changed:start+50*60000}),'Live 1–0','play is on again');
   assert.equal(quick(60,[1,0],'FullTime'),'FullTime 1–0');
   assert.equal(page(59,[1,0],'FullTime'),'FullTime 1–0');
+});
+
+// The Android app's QuickScores.step is checked against the same readings.
+test('a quicker source gives the same steps as the Android app',()=>{
+  const cases=JSON.parse(fs.readFileSync(__dirname+'/android/app/src/test/resources/score-steps.json','utf8'));
+  const app=notificationApp(), kickoff=1_798_000_000_000;
+  for (const {name,followed,readings} of cases) {
+    const state={};
+    for (const {minute,scores,period,steps} of readings) {
+      const at=kickoff+minute*60000, row={scores,period,read:at}, since=kickoff+followed*60000;
+      assert.deepEqual([...app.scoreSteps(state,row,since,kickoff,at)],steps,name+' at '+minute);
+      assert.deepEqual([...app.scoreSteps(state,row,since,kickoff,at+5000)],[],name+' again');
+    }
+  }
+});
+
+test('a goal from a quicker source is announced once, and the page only adds the scorer on Android',()=>{
+  const id='5868187', now=Date.now(), kickoff=now-30*60000, told=[], sent=[];
+  const app=notificationApp();
+  Object.assign(app,{announce:(...a)=>told.push(a.slice(0,2)),nativeAlert:d=>sent.push(d),saveWatches(){}});
+  const watch={title:'Barcelona vs Villarreal',league:'laliga',codes:[8634,10205],8634:'Barcelona',10205:'Villarreal',
+    since:kickoff-3600000,kickoff,seen:[]};
+  vm.runInContext('subscriptions',app).set(id,watch);
+  const quick=(minute,scores,period='FirstHalf')=>app.quickAlerts(id,{scores,period,minute,read:kickoff+minute*60000},kickoff+minute*60000);
+  const goal=(minute,scores,playerId)=>({eventType:'GOAL',teamId:'8634',playerId,playerName:'Lamine Yamal',minutes:minute-1,periodId:'1',scores,
+    isoTimestampUtc:new Date(kickoff+minute*60000).toISOString()});
+  quick(2,[0,0]);
+  quick(12,[1,0]);
+  assert.deepEqual(told,[['Kickoff','Barcelona 0–0 Villarreal'],['Goal · Barcelona','Barcelona 1–0 Villarreal']]);
+  app.handleIncidents(id,{timeline:[goal(11,[1,0],'77')],page:{at:now}});
+  assert.equal(told.length,2,'the page brings the same goal');
+  assert.deepEqual(sent.map(d=>d.key),['Kickoff||||','score|1-0','Goal|1|10|8634|77']);
+  // VAR takes it away. A page from before that still lists it, and must not bring it back.
+  quick(14,[0,0]);
+  assert.equal(told.length,2,'one lower reading may be a mistake');
+  quick(16,[0,0]);
+  assert.deepEqual(told.at(-1),['Score corrected','Barcelona 0–0 Villarreal']);
+  watch.seen=watch.seen.filter(key=>!key.startsWith('Goal|'));
+  app.handleIncidents(id,{timeline:[goal(11,[1,0],'77')],page:{at:kickoff+13*60000}});
+  assert.equal(told.length,3);
+  // The page can also be first. The quicker source then says nothing new.
+  app.handleIncidents(id,{timeline:[goal(24,[1,0],'77')],page:{at:now}});
+  quick(26,[1,0]);
+  assert.deepEqual(told.slice(3),[['Goal · Lamine Yamal','Barcelona 1–0 Villarreal']]);
+});
+
+test('the alerts panel says what is missing and offers a test with the phone locked',()=>{
+  const app=notificationApp(), panel=state=>{vm.runInContext('trackerState='+JSON.stringify(state),app);return app.trackerControl();};
+  assert.match(panel('ready'),/phone locked or Touchline closed[\s\S]*>Turn off<[\s\S]*data-locked-test/);
+  assert.match(panel('battery'),/battery limits[\s\S]*>Finish setup<[\s\S]*>Turn off<[\s\S]*data-locked-test/);
+  assert.match(panel('off'),/>Turn on</);
+  assert.doesNotMatch(panel('notifications'),/data-locked-test/);
 });
 
 test('quick scores are asked for only while a match of the league on screen is on',async()=>{

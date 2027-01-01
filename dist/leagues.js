@@ -177,7 +177,8 @@ function pageTimeline(page) {
     else if (e.type==='VAR') type=pageDecisions[e.VAR?.decision?.key?.[0]];
     if (!type) continue;
     out.push({eventType:type,teamId:side?home:away,playerId:e.player?.id ?? e.playerId,playerName:(e.nameStr || e.player?.name || '').trim(),
-      minutes:e.time+extra-1,periodId:late?'2':'1',isoTimestampUtc:new Date(at(e.time,extra,late)).toISOString()});
+      minutes:e.time+extra-1,periodId:late?'2':'1',isoTimestampUtc:new Date(at(e.time,extra,late)).toISOString(),
+      ...(e.type==='Goal' && e.newScore?.length===2 && {scores:e.newScore})});
   }
   return out.sort((a,b)=>a.isoTimestampUtc.localeCompare(b.isoTimestampUtc));
 }

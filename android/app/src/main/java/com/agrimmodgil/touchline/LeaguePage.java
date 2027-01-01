@@ -86,6 +86,17 @@ final class LeaguePage {
         }
     }
 
+    /** When the newest page held for a match was written, or 0 without one. */
+    static long writtenAt(String id) {
+        LeaguePage saved;
+        synchronized (pages) { saved=pages.get(id); }
+        if (saved==null) return 0L;
+        synchronized (saved) {
+            try { return saved.newest==null?0L:written(saved.newest); }
+            catch (JSONException unreadable) { return 0L; }
+        }
+    }
+
     private static JSONObject download(String id,LeaguePage saved) throws Exception {
         HttpURLConnection conn=(HttpURLConnection)new URL("https://www.fotmob.com/match/"+id).openConnection();
         conn.setRequestProperty("User-Agent","Touchline-Scouting/1.7");
@@ -166,6 +177,7 @@ final class LeaguePage {
         String minute=clock==null?"":clock.optString("short").replaceAll("^\\D*(\\d{1,3}).*$","$1");
         return new JSONObject().put("matchId",page.getJSONObject("general").getString("matchId")).put("competitionId","8")
             .put("seasonId",BuildConfig.SEASON_ID).put("period",period(page))
+            .put("kickoff",status(page).optString("utcTime").replaceAll("(\\.\\d+)?Z$","")).put("kickoffTimezoneString","UTC")
             .put("clock",minute.matches("\\d{1,3}")?Integer.parseInt(minute):0)
             .put("homeTeam",side(page,0)).put("awayTeam",side(page,1));
     }
@@ -240,6 +252,8 @@ final class LeaguePage {
             JSONObject row=mark(type,at(page,minute,extra)).put("teamId",side(page,home?0:1).getString("id"))
                 .put("playerId",player(event)).put("playerName",text(event,"nameStr"))
                 .put("minutes",minute+extra-1).put("periodId",minute>45?"2":"1");
+            JSONArray scores=event.optJSONArray("newScore");
+            if ("Goal".equals(event.optString("type")) && scores!=null && scores.length()==2) row.put("scores",scores);
             out.put(row);
         }
         if (marks[3]>0) out.put(mark(names[3],marks[3]));

@@ -32,6 +32,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.HashMap;
 import java.util.Set;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** A single network-constrained background job for all opted-in fixtures. */
 public class MatchAlerts extends JobService {
@@ -111,7 +113,7 @@ public class MatchAlerts extends JobService {
                 JSONArray add = data.getJSONArray("add"), remove = data.getJSONArray("remove");
                 for (int i=0; i<remove.length(); i++) {
                     String key = remove.getString(i);
-                    if (key.matches("[0-9]{7}")) edit.remove(key).remove("seen"+key);
+                    if (key.matches("[0-9]{7}")) forget(edit,key);
                 }
                 for (int i=0; i<add.length(); i++) {
                     JSONObject watch = add.getJSONObject(i);
@@ -121,18 +123,25 @@ public class MatchAlerts extends JobService {
                 edit.apply();
                 if (add.length()>0) enableNotifications(activity);
                 schedule(activity);
+                if (add.length()>0) MatchTracker.askOnce(activity);
+                return;
+            }
+            if ("locked-test".equals(type)) {
+                enableNotifications(activity);
+                MatchTracker.test(activity);
                 return;
             }
             String id = data.getString("id");
             if (!id.matches("[0-9]{7}")) return;
             switch (data.getString("type")) {
                 case "watch":
-                    prefs.edit().putString(id, data.toString()).remove("seen"+id).apply();
+                    forget(prefs.edit(),id).putString(id,data.toString()).apply();
                     enableNotifications(activity);
                     schedule(activity);
+                    MatchTracker.askOnce(activity);
                     break;
                 case "off":
-                    prefs.edit().remove(id).remove("seen"+id).apply();
+                    forget(prefs.edit(),id).apply();
                     schedule(activity);
                     break;
                 case "reminder":
@@ -145,9 +154,12 @@ public class MatchAlerts extends JobService {
                     String key=data.getString("key");
                     LeaguePage.follow(id,new JSONObject(prefs.getString(id,"{}")));
                     if (MatchBoard.isGoal(incident)) {
-                        if (claim(activity,id,key) && !muted(activity,incident.optString("eventType"))) MatchBoard.goal(activity.getApplicationContext(),id,key,incident,null,
-                            data.getString("title"),data.getString("body"));
-                    } else send(activity,id,key,data.getString("title"),data.getString("body"),
+                        goal(activity,id,key,incident,null,data.getString("title"),data.getString("body"));
+                        break;
+                    }
+                    JSONArray lowered=key.startsWith("corrected|")?incident.getJSONArray("scores"):null;
+                    if (lowered!=null) release(activity,id,lowered.getInt(0),lowered.getInt(1));
+                    send(activity,id,key,data.getString("title"),data.getString("body"),
                             incident==null ? "" : incident.optString("eventType"));
                     break;
                 case "reschedule":
@@ -203,6 +215,40 @@ public class MatchAlerts extends JobService {
         }
     }
 
+    private static SharedPreferences.Editor forget(SharedPreferences.Editor edit,String id) {
+        return edit.remove(id).remove("seen"+id).remove("quick"+id).remove("checked"+id);
+    }
+
+    // Outside England a goal can come from a bare score or from FotMob's page. The new score names it in both.
+    static String scoreKey(JSONObject event) {
+        JSONArray scores=event.optJSONArray("scores");
+        return scores==null || scores.length()!=2?"":"score|"+scores.optInt(0)+"-"+scores.optInt(1);
+    }
+
+    /** Two goals between readings share one alert, so the page must not announce the earlier one afterwards. */
+    static void claimBetween(Context c,String id,int home,int away,int newHome,int newAway) {
+        for (int h=home;h<=newHome;h++) for (int a=away;a<=newAway;a++)
+            if ((h!=home || a!=away) && (h!=newHome || a!=newAway)) claim(c,id,"score|"+h+"-"+a);
+    }
+
+    /** After a goal is taken away, the same score can be reached again by a new goal. */
+    static synchronized void release(Context c,String id,int home,int away) {
+        Set<String> seen=new HashSet<>(store(c).getStringSet("seen"+id,new HashSet<>()));
+        seen.removeIf(key->{
+            String[] score=key.startsWith("score|")?key.substring(6).split("-"):new String[0];
+            return score.length==2 && (Integer.parseInt(score[0])>home || Integer.parseInt(score[1])>away);
+        });
+        store(c).edit().putStringSet("seen"+id,seen).apply();
+    }
+
+    static void goal(Context c,String id,String key,JSONObject event,Future<MatchBoard> board,String title,String body) {
+        String score=scoreKey(event);
+        if (!claim(c,id,key)) return;
+        boolean told=!score.isEmpty() && !score.equals(key) && !claim(c,id,score);
+        if (!muted(c,event.optString("eventType")))
+            MatchBoard.goal(c.getApplicationContext(),id,score.isEmpty()?key:score,event,board,title,body,told);
+    }
+
     private static synchronized boolean claim(Context c,String id,String key) {
         SharedPreferences prefs=store(c);
         if (!prefs.contains(id)) return false;
@@ -237,12 +283,13 @@ public class MatchAlerts extends JobService {
         return PendingIntent.getActivity(c,request,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static void send(Context c,String id,String key,String title,String body,String event) {
+    static void send(Context c,String id,String key,String title,String body,String event) {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled() || !claim(c,id,key) || muted(c,event)) return;
         Notification notice=new Notification.Builder(c,eventChannel(c,manager,event)).setSmallIcon(R.drawable.alert_icon)
+            .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_EVENT)
             .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,event))
-            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?reminderLead(c):award(event)?120000L:4*HOUR).build();
+            .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?Math.max(60000L,reminderLead(c)):award(event)?120000L:4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
     }
 
@@ -258,9 +305,11 @@ public class MatchAlerts extends JobService {
                 LeaguePage.follow(id,watch);
                 if (kickoff==0) continue;
                 if (now>kickoff+4*HOUR) {
-                    prefs.edit().remove(id).remove("seen"+id).apply();
+                    forget(prefs.edit(),id).apply();
                 } else {
-                    next=Math.min(next,Math.max(30000L,nextCheck(c,id,kickoff)-now));
+                    // The tracker reads live matches itself. This job then only steps in if it stops.
+                    next=Math.min(next,Math.max(MatchTracker.running?900000L:30000L,nextCheck(c,id,kickoff)-now));
+                    if (now<kickoff) next=Math.min(next,Math.max(60000L,confirmAt(c,id,kickoff)-now));
                     if (muted(c,"REMINDER")) continue;
                     long due=kickoff-reminderLead(c);
                     if (due>now) next=Math.min(next,due-now);
@@ -275,7 +324,7 @@ public class MatchAlerts extends JobService {
             .setOverrideDeadline(next+30000L).setPersisted(true).build());
     }
 
-    private static String label(String type) {
+    static String label(String type) {
         switch (type) {
             case "FIRST_HALF_START": return "Kickoff";
             case "FIRST_HALF_END": return "Half time";
@@ -318,12 +367,38 @@ public class MatchAlerts extends JobService {
 
     static void remind(Context c,String id,JSONObject watch,long now) throws JSONException {
         long kickoff=watch.optLong("kickoff"),due=kickoff-reminderLead(c);
-        // Allow brief scheduling delays, but don't replay missed alerts on a late follow or restart.
-        if (muted(c,"REMINDER") || now>=kickoff || now<due || now>=due+120000L || watch.optLong("since")>due) return;
+        // A phone that was off still gets its reminder, with the minutes that are really left. A late follow does not.
+        if (muted(c,"REMINDER") || now>=kickoff || now<due || watch.optLong("since")>due) return;
         if (new JSONObject(store(c).getString(id,"{}")).optLong("kickoff")!=kickoff) return;
         long minutes=(kickoff-now+59999L)/60000L;
         String localTime=android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(kickoff));
         send(c,id,"reminder:"+kickoff,"Kickoff in "+minutes+(minutes==1?" minute":" minutes"),watch.getString("title")+" · "+localTime,"REMINDER");
+    }
+
+    private static long confirmAt(Context c,String id,long kickoff) {
+        return Math.max(kickoff-48*HOUR,store(c).getLong("checked"+id,0L)+3*HOUR);
+    }
+
+    static long kickoff(JSONObject board) {
+        try {
+            return java.time.LocalDateTime.parse(board.optString("kickoff").replace(' ','T'))
+                .atZone(java.time.ZoneId.of(board.optString("kickoffTimezoneString"))).toInstant().toEpochMilli();
+        } catch (java.time.DateTimeException missing) { return 0L; }
+    }
+
+    /** Matches are moved at short notice. Ask for the time again every three hours, without opening the app. */
+    static void confirm(Context c,String id,JSONObject watch) {
+        long now=System.currentTimeMillis(),saved=watch.optLong("kickoff");
+        LeaguePage.follow(id,watch);
+        if (now>=saved || now<confirmAt(c,id,saved)) return;
+        store(c).edit().putLong("checked"+id,now).apply();
+        try {
+            long kickoff=kickoff(new JSONObject(fetch("v2/matches/"+id)));
+            JSONObject current=new JSONObject(store(c).getString(id,"{}"));
+            if (kickoff<=now || kickoff==saved || current.optLong("kickoff")!=saved) return;
+            watch.put("kickoff",kickoff);
+            store(c).edit().putString(id,current.put("kickoff",kickoff).toString()).apply();
+        } catch (Exception unavailable) { /* Keep the saved time until the next check. */ }
     }
 
     static long nextCheck(Context context,String id,long kickoff) {
@@ -409,7 +484,12 @@ public class MatchAlerts extends JobService {
         } catch (Exception unavailable) { /* Keep the independent match timeline running. */ }
     }
 
-    static void check(Context context,String id,JSONObject watch,MatchBoard board) throws Exception {
+    private static MatchBoard ready(Future<MatchBoard> board) {
+        try { return board==null?null:board.get(3,TimeUnit.SECONDS); }
+        catch (Exception late) { return null; }
+    }
+
+    static void check(Context context,String id,JSONObject watch,Future<MatchBoard> board) throws Exception {
         long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
         LeaguePage.follow(id,watch);
         if (now<kickoff) {
@@ -437,14 +517,19 @@ public class MatchAlerts extends JobService {
             if (at<=now+5000L && now-at<=90000L) claim(context,id,"resolved|"+at);
         }
         HashMap<String,Long> previous=new HashMap<>();
-        boolean ended=false;
+        // FotMob's pages can be older, so their events stay news for longer.
+        long recent=LeaguePage.covers(id)?25*60000L:15*60000L;
+        boolean ended=false,outdated=QuickScores.outdated(context,id);
+        int goals=0;
         for (int i=0;i<events.length();i++) {
             JSONObject event=events.getJSONObject(i);
             String type=event.optString("eventType"),title=label(type);
             if (title==null) continue;
             if ("SECOND_HALF_END".equals(type)) ended=true;
+            if (MatchBoard.isGoal(event)) goals++;
+            else if (type.endsWith("GOAL_DISALLOWED")) goals--;
             long at=Instant.parse(event.getString("isoTimestampUtc")).toEpochMilli();
-            if (at<watch.getLong("since") || now-at>900000 || at>now+60000) continue;
+            if (at<watch.getLong("since") || now-at>recent || at>now+60000) continue;
             if (award(type)) {
                 penalty(context,id,watch,event.optString("teamId"),at,System.currentTimeMillis());
                 continue;
@@ -454,13 +539,26 @@ public class MatchAlerts extends JobService {
             previous.put(signature,at);
             String key=title+"|"+event.optString("periodId")+"|"+event.optString("minutes")+"|"+
                 event.optString("teamId")+"|"+event.optString("playerId");
+            if (store(context).getStringSet("seen"+id,new HashSet<>()).contains(key)) continue;
             String team=event.optString("teamId");
-            if (!team.isEmpty() && watch.has(team)) title+=" · "+watch.getString(team);
             if (MatchBoard.isGoal(event)) {
-                if (claim(context,id,key) && !muted(context,type)) MatchBoard.goal(context.getApplicationContext(),id,key,event,board,title,watch.getString("title"));
-            } else send(context,id,key,title,board==null?watch.getString("title"):board.title(),type);
+                if (outdated) continue;
+                if (watch.has(team)) title+=" · "+watch.getString(team);
+                goal(context,id,key,event.put("total",goals),board,title,watch.getString("title"));
+                continue;
+            }
+            String player=MatchBoard.name(context,id,event.optString("playerName"),event.optString("playerId"));
+            if (!player.isEmpty()) title+=" · "+player;
+            if (watch.has(team)) title+=" · "+watch.getString(team);
+            MatchBoard shown=ready(board);
+            send(context,id,key,title,shown==null?watch.getString("title"):shown.title(),type);
         }
-        if (ended) store(context).edit().remove(id).remove("seen"+id).apply();
+        if (ended) forget(store(context).edit(),id).apply();
+    }
+
+    static void quick(Context c,String id,JSONObject watch,int sharing) {
+        try { QuickScores.check(c,id,watch,sharing); }
+        catch (Exception unavailable) { /* FotMob's page still brings every event. */ }
     }
 
     @Override public boolean onStartJob(JobParameters params) {
@@ -469,10 +567,12 @@ public class MatchAlerts extends JobService {
             for (String id:prefs.getAll().keySet()) {
                 if (worker!=Thread.currentThread()) return;
                 if (id.matches("[0-9]{7}")) {
-                    if (MatchTracker.running) break;
                     try {
                         JSONObject watch=new JSONObject(prefs.getString(id,"{}"));
+                        confirm(this,id,watch);
+                        if (MatchTracker.running) continue;
                         checkPenalties(this,id,watch);
+                        if (LeaguePage.covers(id)) quick(this,id,watch,3);
                         check(this,id,watch,null);
                     }
                     catch (Exception ignored) { /* Next network job retries. */ }

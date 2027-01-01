@@ -31,6 +31,7 @@ import java.util.List;
 
 public class ScoutingActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
+    static final String WEBSITE = "https://touchline-pl.pages.dev/live/";
     private WebView dashboard;
     final AlertPreview alertPreview=new AlertPreview();
 
@@ -43,7 +44,7 @@ public class ScoutingActivity extends Activity {
         else if (path.matches("match/[0-9]{7}")) endpoint = "https://www.fotmob.com/" + path;
         else if (path.matches("league/[0-9]{1,3}")) endpoint = "https://www.fotmob.com/leagues/" + path.substring(7) + "/overview";
         // The website reads the quicker scores, because one of their sources needs a private key. It also sorts the transfer news.
-        else if (path.matches("(scores|transfers)/[0-9]{1,3}|rumours/[a-z]{2,12}")) endpoint = "https://touchline-pl.pages.dev/live/" + path;
+        else if (path.matches("(scores|transfers)/[0-9]{1,3}|rumours/[a-z]{2,12}")) endpoint = WEBSITE + path;
         else if (path.matches("lineups/[0-9]{7}")) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v3/matches/" + path.substring(8) + "/lineups";
         else if (path.matches("week/([1-9]|[12][0-9]|3[0-8])")) endpoint = fpl + "event/" + path.substring(5) + "/live/";
         else if ("table".equals(path)) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v5/competitions/8/seasons/" + BuildConfig.SEASON_ID + "/standings?live=false";

@@ -138,14 +138,27 @@ function bellIcon(on) {
 let trackerState='off';
 function trackerControl() {
   const state=trackerState;
-  const info={off:'Get your selected alerts even after you swipe Touchline away. Live tracking uses extra battery and data and shows a quiet notification.',
+  const info={off:'Turned off. Alerts arrive on time only while Touchline is open.',
     notifications:'Allow Touchline notifications in Android settings to get match alerts.',
     alarms:'Allow Alarms & reminders for Touchline so tracking can start before kickoff.',
-    ready:'Enabled for your match and team bells. Tracking stops at full time. Android may delay updates while asleep.'};
+    battery:'On. Let Touchline run without battery limits, so your phone cannot pause alerts while it is locked.',
+    ready:'On for every match and team you follow, also with the phone locked or Touchline closed. A quiet notification shows the score until full time.'};
+  const on=state==='ready' || state==='battery';
   return '<span><strong>Live alerts when closed</strong><small>'+info[state]+'</small></span>'+
     '<button type="button" class="small-btn" data-tracker="'+(state==='ready'?'off':'on')+'">'+
-    (state==='ready'?'Turn off':state==='off'?'Enable':'Finish setup')+'</button>'+
-    (state==='notifications'||state==='alarms'?'<button type="button" data-tracker="off">Cancel</button>':'');
+    (state==='ready'?'Turn off':state==='off'?'Turn on':'Finish setup')+'</button>'+
+    (state==='off' || state==='ready'?'':'<button type="button" data-tracker="off">Turn off</button>')+
+    (on?'<button type="button" data-locked-test>Test with the phone locked</button>':'');
+}
+
+// Someone who already follows matches hears once that a setting is missing. After that it stays in the panel.
+function offerTrackerSetup() {
+  if (['off','ready'].includes(trackerState) || !subscriptions.size) return;
+  try {
+    if (localStorage.getItem(alertKey+'-setup')) return;
+    localStorage.setItem(alertKey+'-setup','offered');
+  } catch { return; }
+  announce('Finish setting up alerts','Tap to get them with the phone locked too.',()=>nativeAlert({type:'tracker',enabled:true}));
 }
 
 function teamAlertPanel() {
@@ -445,9 +458,88 @@ function newIncidents(watch,events,now) {
     const key=[label,e.periodId||'',e.minutes??'',e.teamId||'',e.playerId||''].join('|');
     if (watch.seen.includes(key)) continue;
     watch.seen.push(key);
-    if (now-at<15*60000) out.push({label,key,e});
+    // FotMob's pages can be older, so their events stay news for longer. Keep the same as MatchAlerts.check.
+    if (now-at<(watch.league && watch.league!==homeLeague.id?25:15)*60000) out.push({label,key,e});
   }
   return out;
+}
+
+// Alerts from a quicker source's bare score. The page adds the scorer later. Keep the same as QuickScores.step.
+const scorePeriods=['PreMatch','FirstHalf','HalfTime','SecondHalf','FullTime'];
+const scoreMarks=['','FIRST_HALF_START','FIRST_HALF_END','SECOND_HALF_START','SECOND_HALF_END'];
+function scoreSteps(state,row,since,kickoff,now) {
+  const out=[];
+  if (now<kickoff || state.read>=row.read) return out;
+  // After a gap of 20 minutes, or for a match followed after kickoff, the first reading only sets the starting point.
+  const known=now-state.read<=20*60000, opening=!state.read && since<=kickoff && now<kickoff+15*60000;
+  state.read=row.read;
+  const seen=known && state.period || 'PreMatch', [home,away]=known?state.scores:[0,0];
+  const period=scorePeriods.indexOf(row.period), before=scorePeriods.indexOf(seen);
+  if (!known && !opening) {
+    Object.assign(state,{scores:row.scores,period:period<0?seen:row.period,low:''});
+    return out;
+  }
+  // A source can drop a goal by mistake, so a lower score counts only when the next reading repeats it.
+  const [h,a]=row.scores, lower=h<home || a<away;
+  if (lower && state.low!==row.scores.join('-')) Object.assign(state,{scores:[home,away],low:row.scores.join('-')});
+  else {
+    if (lower) out.push('CORRECTED');
+    else {
+      if (h>home) out.push('HOME');
+      if (a>away) out.push('AWAY');
+    }
+    Object.assign(state,{scores:[h,a],low:''});
+  }
+  state.period=seen;
+  if (period>before) {
+    if (period===1) out.unshift(scoreMarks[1]);
+    else out.push(scoreMarks[period]);
+    state.period=row.period;
+  }
+  return out;
+}
+
+const scoreKey=scores=>'score|'+scores.join('-');
+function quickAlerts(id,row,now=Date.now()) {
+  const watch=subscriptions.get(id);
+  if (!watch?.codes || !watch.kickoff) return;
+  const state=watch.quick ||= {}, [home,away]=state.scores || [0,0], [h,a]=row.scores;
+  const reading=state.read, steps=scoreSteps(state,row,watch.since,watch.kickoff,now);
+  if (state.read===reading) return;
+  const body=watch.title.replace(' vs ',' '+row.scores.join('–')+' '), both=steps.includes('HOME') && steps.includes('AWAY');
+  const clock=row.period==='FullTime'?'FT':row.period==='HalfTime'?'HT':row.minute?row.minute+'′':'Live';
+  let scored=false;
+  for (const step of steps) {
+    if (step==='CORRECTED') {
+      state.corrected=now;
+      // After a goal is taken away, the same score can be reached again by a new goal.
+      watch.seen=watch.seen.filter(key=>{
+        const [x,y]=key.startsWith('score|')?key.slice(6).split('-').map(Number):[0,0];
+        return x<=h && y<=a;
+      });
+      const key='corrected|'+home+'-'+away+'|'+row.scores.join('-');
+      tellIncident(id,watch,key,'Score corrected',body,{eventType:'VAR_GOAL_DISALLOWED',scores:row.scores,quick:true});
+    } else if (step==='HOME' || step==='AWAY') {
+      if (scored) continue; // Both sides scored since the last reading. One alert shows the new score.
+      scored=true;
+      // The page must not announce an earlier goal of the same reading afterwards.
+      for (let x=home;x<=h;x++) for (let y=away;y<=a;y++) {
+        const key=scoreKey([x,y]);
+        if ((x!==home || y!==away) && (x!==h || y!==a) && !watch.seen.includes(key)) watch.seen.push(key);
+      }
+      const team=both?'':String(watch.codes[step==='HOME'?0:1]);
+      tellIncident(id,watch,scoreKey(row.scores),both?'Goals':'Goal · '+watch[team],body,
+        {eventType:'GOAL',teamId:team,scores:row.scores,clock,quick:true});
+    } else tellIncident(id,watch,alertNames[step]+'||||',alertNames[step],body,{eventType:step,scores:row.scores,clock,quick:true});
+  }
+  saveWatches();
+}
+function tellIncident(id,watch,key,title,body,e) {
+  if (watch.seen.includes(key)) return;
+  watch.seen.push(key);
+  if (disabledEvents.has(e.eventType)) return;
+  announce(title,body);
+  if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key,id);
 }
 
 // Commentary timestamps are UTC, and its "penalty lost" team is the defending side.
@@ -541,7 +633,9 @@ function handleIncidents(id,feed) {
   if (!watch || !feed.timeline) return;
   const before=watch.seen.length;
   checkDecisions(id,watch,feed.timeline);
-  const incidents=newIncidents(watch,feed.timeline.filter(e=>!awardTypes.has(e.eventType)),Date.now());
+  // A page written before a goal was taken away still lists that goal.
+  const outdated=feed.page?.at<watch.quick?.corrected;
+  const incidents=newIncidents(watch,feed.timeline.filter(e=>!awardTypes.has(e.eventType) && !(outdated && e.scores)),Date.now());
   if (feed.penalties) {
     for (const [team,totals] of Object.entries(feed.penalties)) {
       for (const [label,count] of Object.entries(totals)) {
@@ -559,13 +653,16 @@ function handleIncidents(id,feed) {
     watch.penalties=feed.penalties;
   }
   for (const {label,key,e} of incidents) {
+    const goal=e.scores && scoreKey(e.scores), told=goal && watch.seen.includes(goal);
+    if (goal && !told) watch.seen.push(goal);
     if (disabledEvents.has(e.eventType)) continue;
     const player=e.playerName || players.find(p=>p.kit===String(e.playerId))?.name;
     const team=watch[e.teamId];
     const title=[label,player || team].filter(Boolean).join(' · ');
-    const body=feed.scores?watch.title.replace(' vs ',' '+feed.scores.join('–')+' '):watch.title;
-    announce(title,body);
-    if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key,id);
+    const scores=e.scores || feed.scores, body=scores?watch.title.replace(' vs ',' '+scores.join('–')+' '):watch.title;
+    if (!told) announce(title,body);
+    // Android adds the scorer to the goal alert that is already out.
+    if (!nativeAlert({type:'event',id,key,title,body,incident:e}) && !told) webMatchAlert(e.eventType,title,body,id+key,id);
   }
   if (watch.seen.length!==before || incidents.length) saveWatches();
 }
@@ -624,6 +721,7 @@ function latestScore({summary,at},fast) {
 }
 function receiveScore(f,row,at) {
   const id=String(f.code), feed=scoreFeeds.get(id) || {}, mark=[row.period,row.minute,...row.scores].join();
+  quickAlerts(id,{...row,read:at});
   // Without its own time, a score is as new as the last change in it.
   feed.fast={period:row.period,minute:row.minute,scores:row.scores,mark,
     at:row.changed || (feed.fast?.mark===mark?feed.fast.at:at)};
@@ -745,7 +843,7 @@ function pollLineupAlerts(fixtures,now) {
 function kickoffReminder(id,watch,kickoff,now) {
   if (disabledEvents.has('REMINDER') || now>=kickoff) return;
   const due=kickoff-reminderMinutes*60000;
-  if (!Number.isFinite(due) || now<due || now>=due+120000 || watch.since>due || mutedGames.has(id)) return;
+  if (!Number.isFinite(due) || now<due || watch.since>due || mutedGames.has(id)) return;
   const key='reminder:'+kickoff;
   if (watch.seen.includes(key)) return;
   watch.seen.push(key);
@@ -853,7 +951,7 @@ function pollLive() {
     }
     if (!f.started && pagedMatches.has(id) && pageQuiet(kickoff,now)) continue;
     if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) {
-      if (watch && now>=kickoff && !(document.hidden && trackerState==='ready')) pollPenalties(id,watch,now);
+      if (watch && now>=kickoff && !(document.hidden && ['ready','battery'].includes(trackerState))) pollPenalties(id,watch,now);
       checkPulse(f,selected || watched);
     }
   }
@@ -934,6 +1032,11 @@ function bindLiveAlerts() {
       nativeAlert({type:'tracker',enabled:tracker.dataset.tracker==='on'});
       return;
     }
+    if (event.target.closest('[data-locked-test]')) {
+      nativeAlert({type:'locked-test'});
+      announce('Lock your phone now','A test alert arrives in ten seconds.');
+      return;
+    }
     const team=event.target.closest('[data-follow]');
     if (team) {
       const result=toggleTeam(Number(team.dataset.follow));
@@ -961,9 +1064,10 @@ function bindLiveAlerts() {
         if (testingSound?.request===Number(result[1])) stopSoundTest(result[2],false);
         return;
       }
-      if (!['off','ready','alarms','notifications'].includes(e.data)) return;
+      if (!['off','ready','battery','alarms','notifications'].includes(e.data)) return;
       trackerState=e.data;
       if ($('trackerControl')) $('trackerControl').innerHTML=trackerControl();
+      offerTrackerSetup();
     };
     const refreshTracker=()=>nativeAlert({type:'tracker-status'});
     window.addEventListener('touchline-resume',refreshTracker);

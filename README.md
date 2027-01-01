@@ -14,7 +14,7 @@ Choose **All leagues** to see every league's fixtures, live scores and results o
 
 The leagues outside England work the same way with different sources. Squads, injuries, results, match statistics and live scores come from public [FotMob](https://www.fotmob.com/) pages, which can update later than the Premier League's own feed. Squad lists replace the official register, which only the Premier League publishes. Commentary is written from the recorded events and shots. Player totals update with the next data refresh after full time. Head-to-head results start in 2012/13 (2013/14 for Serie A and 2014/15 for Ligue 1) and come from [openfootball](https://github.com/openfootball/football.json), which is in the public domain. The [league refresh](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/league-data.yml) runs hourly, and every ten minutes from 12:00 to 23:59 UTC.
 
-FotMob renews a match page about every ten minutes. While you have the app open during a match, a second free source brings the score of the league on screen sooner:
+FotMob renews a match page about every ten minutes. During a match, a second free source brings the score sooner, for the league on screen and for Android alerts:
 
 | League | Quicker scores |
 | --- | --- |
@@ -22,7 +22,7 @@ FotMob renews a match page about every ten minutes. While you have the app open 
 | Bundesliga | [OpenLigaDB](https://www.openligadb.de/), checked every 30 seconds. Volunteers enter its data, which is licensed under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/) |
 | LaLiga, Serie A, Ligue 1 | [Highlightly](https://highlightly.net/), checked every 95 seconds. It needs a free key, see the [Cloudflare guide](cloudflare/README.md) |
 
-Goal scorers, lineups and statistics still come from FotMob, and so do match alerts. Whichever source changed last sets the score, so an older copy cannot undo a goal but a goal disallowed by VAR still comes off. If a source is down, or its free requests for the day are used up, FotMob's pages carry on alone.
+Goal scorers, lineups and statistics still come from FotMob, and so do scorers' names in match alerts. Whichever source changed last sets the score, so an older copy cannot undo a goal but a goal disallowed by VAR still comes off. If a source is down, or its free requests for the day are used up, FotMob's pages carry on alone.
 
 The sections below describe the Premier League unless they say otherwise.
 
@@ -159,9 +159,9 @@ Open a live match or a result for **Lineups**, **Timeline** and **Stats**. While
 
 Open **Fixtures → Team alerts** to follow clubs for the season. Use the bell beside a scheduled or live fixture to follow or mute that match. Alerts cover kickoff, goals, penalties, red cards, VAR decisions, half time, the restart and full time when reported. Choices are local to this browser or device. Closing the website stops web alerts.
 
-On Android 1.15.0 or later, select **Live alerts when closed → Enable** under **Team alerts**. Allow notifications and, if prompted, Android’s **Alarms & reminders** access. Touchline schedules the next followed kickoff and can start tracking after the app has been swiped away. A quiet ongoing notification lets you turn tracking off. During play the tracker checks the league timeline again five seconds after each polling cycle, which uses extra data and battery. It stops at full time or after four hours. Open Touchline after fixture changes to refresh saved kickoff times.
+On Android, alerts also arrive with the phone locked or Touchline closed. Following a first team or match asks for notifications and for battery use without limits, because Android may otherwise pause a check while the phone sleeps. Touchline then wakes the phone for the reminder, two hours before kickoff for lineups, and for the match itself. During play it checks every five seconds, each match on its own, and a quiet ongoing notification shows the score. It starts again if the phone closes it, stops at full time or after four hours, and asks for moved kickoff times every three hours during the last two days. **Fixtures → Team alerts** shows whether anything still needs setting up. **Test with the phone locked** sends a test alert after ten seconds, and **Turn off** stops all of this.
 
-Android 1.16.0 adds a live score and match minute to the ongoing notification. Expand it to see simultaneous matches. Goal alerts show the score after the goal, the scorer and the assist when available. The app requests lock-screen visibility for these sports notifications. Your phone’s lock-screen and silent notification settings control what appears.
+Expand the ongoing notification to see simultaneous matches. Goal alerts appear as soon as a goal is read and show the score after it. The scorer and assist are added to the same notification when they arrive. Outside England the alert comes from the quicker score source, and FotMob adds the scorer without a second sound. If that source takes a goal away, **Score corrected** follows once the next reading confirms it. Alerts ask to be shown on the lock screen. Your phone’s lock-screen settings control what appears.
 
 Touchline uses distinct whistles for kickoff, half time and full time. Goals, own goals and scored penalties play a 2.35-second crowd cheer. Other events, including the second-half restart, keep the usual match alert sound. Android lists each sound in Touchline’s notification settings and honours silent Match alerts. On the website, keep the dashboard open and interact with it to allow browser audio.
 
@@ -169,7 +169,7 @@ For Windows banners, open **Fixtures → Team alerts → Desktop notifications**
 
 Under **Fixtures → Team alerts → Test notification sounds**, tap a sound to play or stop it. Previews work without following a team, enabling live tracking or posting a test notification. Android uses the saved notification channel sounds and includes **Other alerts** for the phone’s regular match alert tone. The website previews the four bundled clips.
 
-Android’s ordinary background job remains available for less frequent checks. Neither mode uses a push server. Feed delays, power saving, force-stopping the app or loss of connectivity can delay or prevent delivery.
+Android’s ordinary background job remains as a slower fallback. No push server is used: the phone reads the feeds itself. Force-stopping the app or losing the connection still prevents alerts.
 
 The match pitch shows starters with red arrows for departures. Open **Bench** for incoming players, including both arrows if a substitute later came off. Each football represents one credited goal and each boot one assist. Own goals are marked on the scoreboard and excluded from player goal totals.
 

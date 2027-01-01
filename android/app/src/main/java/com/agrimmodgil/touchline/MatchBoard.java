@@ -19,13 +19,18 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /** League scoreboard and scorer presentation shared by the tracker and fixture bells. */
 final class MatchBoard {
-    private static final ScheduledExecutorService alerts=Executors.newScheduledThreadPool(2);
+    private static final ScheduledExecutorService alerts=Executors.newScheduledThreadPool(4);
+    private static final ExecutorService reads=Executors.newCachedThreadPool();
+    // The league's goal list can be two minutes old when first asked for, and is renewed by asking.
+    private static final int[] RETRIES={1500,4000,10000,25000,60000};
     private static final Map<String,String> names=new HashMap<>();
     private static final Map<String,Bitmap> badges=new HashMap<>();
     private static final DateTimeFormatter GOAL_TIME=DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssZ",Locale.ROOT)
@@ -58,16 +63,50 @@ final class MatchBoard {
         catch (Exception unavailable) { return null; }
     }
 
-    private static String minute(int m,boolean first) {
+    static String minute(int m,boolean first) {
         int half=first?45:90;
         return (m>half?half+"+"+(m-half):String.valueOf(m))+"′";
     }
 
     String title() { return home.optString("name")+" "+score+" "+away.optString("name"); }
 
-    private MatchBoard(MatchBoard live,int h,int a) {
-        id=live.id; clock=live.clock; home=live.home; away=live.away;
+    static Future<MatchBoard> later(String id) { return reads.submit(()->read(id)); }
+
+    private MatchBoard(MatchBoard live,String clock,int h,int a) {
+        id=live.id; this.clock=clock; home=live.home; away=live.away;
         score=h+" – "+a;
+    }
+
+    private MatchBoard(String id,JSONObject home,JSONObject away,JSONArray scores,String clock) {
+        this.id=id; this.clock=clock; this.home=home; this.away=away;
+        score=scores==null?"vs":scores.optInt(0)+" – "+scores.optInt(1);
+    }
+
+    /** A scoreboard from the followed match itself, for a source that gives only the score. */
+    static MatchBoard of(String id,JSONObject watch,JSONObject event) throws org.json.JSONException {
+        JSONObject[] sides=new JSONObject[2];
+        for (int i=0;i<2;i++) {
+            String code=watch.getJSONArray("codes").getString(i),name=watch.optString(code);
+            sides[i]=new JSONObject().put("id",code).put("name",name).put("shortName",name);
+        }
+        return new MatchBoard(id,sides[0],sides[1],event.optJSONArray("scores"),event.optString("clock","Live"));
+    }
+
+    /** The newer of a page's score and the quicker source's, like latestScore in dist/live-alerts.js. */
+    static MatchBoard newest(String id,JSONObject watch,MatchBoard page) {
+        QuickScores.Row row=QuickScores.latest(id);
+        if (row==null || row.changed<watch.optLong("kickoff")) return page;
+        if (page!=null && (page.clock.equals("FT") || LeaguePage.writtenAt(id)>=row.changed)) return page;
+        try {
+            String clock=row.period.isEmpty() && page!=null && !page.clock.equals("Soon")?page.clock:row.clock();
+            if (page!=null) return new MatchBoard(page,clock,row.home,row.away);
+            return of(id,watch,new JSONObject().put("scores",new JSONArray().put(row.home).put(row.away)).put("clock",clock));
+        } catch (org.json.JSONException incomplete) { return page; }
+    }
+
+    private int goals() {
+        String[] parts=score.split(" – ");
+        return parts.length==2?Integer.parseInt(parts[0])+Integer.parseInt(parts[1]):-1;
     }
 
     // A device reconnecting after two goals must show each goal's score, even on a later assist update.
@@ -86,7 +125,7 @@ final class MatchBoard {
                 if (stamp.compareTo(until)<=0) totals[i]++;
             }
         }
-        return new MatchBoard(this,totals[0],totals[1]);
+        return new MatchBoard(this,clock,totals[0],totals[1]);
     }
 
     private static synchronized Bitmap crest(Context c,JSONObject team) {
@@ -124,6 +163,9 @@ final class MatchBoard {
         return "GOAL".equals(type) || "PENALTY_SCORED".equals(type) || "OWN_GOAL".equals(type);
     }
 
+    /** Read the player list before the first goal needs it. */
+    static void warm(Context c) { reads.execute(()->name(c,"0")); }
+
     private static synchronized String name(Context c,String player) {
         if (player.isEmpty() || player.equals("null")) return "";
         if (names.isEmpty()) {
@@ -142,7 +184,7 @@ final class MatchBoard {
     }
 
     // Player numbers mean different people in other leagues, so those pages name each player themselves.
-    private static String name(Context c,String id,String given,String player) {
+    static String name(Context c,String id,String given,String player) {
         return LeaguePage.covers(id)?given:name(c,player);
     }
 
@@ -186,59 +228,82 @@ final class MatchBoard {
         return candidate;
     }
 
-    static void goal(Context c,String id,String key,JSONObject event,MatchBoard board,String fallback,String body) {
-        alerts.execute(()->post(c,id,key,event,board,fallback,body,0));
+    /** Posts a goal at once. With told, the alert is already out and only gains the scorer. */
+    static void goal(Context c,String id,String key,JSONObject event,Future<MatchBoard> board,String fallback,String body,boolean told) {
+        alerts.execute(()->post(c,id,key,event,board,fallback,body,told,0,""));
     }
 
-    private static void post(Context c,String id,String key,JSONObject e,MatchBoard cached,String fallback,String body,int attempt) {
+    private static <T> T within(Future<T> answer,long until) {
+        try { return answer.get(Math.max(1L,until-System.currentTimeMillis()),TimeUnit.MILLISECONDS); }
+        catch (Exception unavailable) { return null; }
+    }
+
+    private static void post(Context c,String id,String key,JSONObject e,Future<MatchBoard> given,String fallback,String body,
+            boolean told,int attempt,String last) {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
-        MatchBoard live=cached==null?read(id):cached;
+        boolean quick=e.optBoolean("quick"),own="OWN_GOAL".equals(e.optString("eventType"));
+        JSONArray scores=e.optJSONArray("scores");
+        MatchBoard live=null;
+        JSONObject ledger=null,record=null;
+        if (quick) {
+            try { live=of(id,new JSONObject(MatchAlerts.store(c).getString(id,"{}")),e); }
+            catch (org.json.JSONException incomplete) { /* The text still names the match. */ }
+        } else {
+            // The first alert waits two seconds at most. Whatever arrives later is added to it.
+            long until=System.currentTimeMillis()+(attempt==0?2000L:12000L);
+            Future<JSONObject> goals=reads.submit(()->new JSONObject(MatchAlerts.fetch("v1/matches/"+id+"/events")));
+            live=within(attempt==0 && given!=null?given:later(id),until);
+            ledger=within(goals,until);
+            if (ledger!=null) record=findGoal(ledger,e);
+        }
         String player=e.optString("playerId"),assistant="";
-        boolean own="OWN_GOAL".equals(e.optString("eventType"));
-        JSONObject record=null,ledger=null;
-        try {
-            ledger=new JSONObject(MatchAlerts.fetch("v1/matches/"+id+"/events"));
-            record=findGoal(ledger,e);
-            if (record!=null && !own && !record.isNull("assistPlayerId")) assistant=record.optString("assistPlayerId");
-        } catch (Exception ignored) { /* Retry below without delaying the next timeline poll. */ }
-        if (!LeaguePage.covers(id) && ((!player.isEmpty() && name(c,player).isEmpty()) ||
+        if (record!=null && !own && !record.isNull("assistPlayerId")) assistant=record.optString("assistPlayerId");
+        if (attempt>0 && !LeaguePage.covers(id) && ((!player.isEmpty() && name(c,player).isEmpty()) ||
                 (!assistant.isEmpty() && name(c,assistant).isEmpty())))
             loadLineups(id);
         String scorer=name(c,id,e.optString("playerName"),player);
         String assist=name(c,id,record==null?"":record.optString("assistName"),assistant);
         int minute=e.optInt("minutes")+(e.optInt("seconds",-1)==0?0:1);
-        String time=minute(record==null?minute:record.optInt("time",minute),"1".equals(e.optString("periodId")));
+        String time=quick?e.optString("clock","Live"):
+            minute(record==null?minute:record.optInt("time",minute),"1".equals(e.optString("periodId")));
         String kind=own?"Own goal":"PENALTY_SCORED".equals(e.optString("eventType"))?"Penalty":"Goal";
         String who=scorer.isEmpty()?fallback:scorer+(own?" (OG)":kind.equals("Penalty")?" (pen)":"");
-        MatchBoard board=live!=null && record!=null?live.atGoal(ledger,record):live;
+        MatchBoard board=live;
+        if (live!=null && scores!=null) board=new MatchBoard(live,live.clock,scores.optInt(0),scores.optInt(1));
+        else if (live!=null && record!=null) board=live.atGoal(ledger,record);
+        // Never show a score from before this goal, or one that already includes a later goal.
+        else if (live!=null && e.has("total") && live.goals()!=e.optInt("total")) board=null;
         String summary=board==null?body:board.title();
         String headline=kind+" · "+time;
-        if (board!=null) {
-            boolean homeScored=board.home.optString("id").equals(e.optString("teamId"))!=own;
-            headline=kind+" · "+(homeScored?board.home:board.away).optString("name");
+        if (live!=null && !e.optString("teamId").isEmpty()) {
+            boolean homeScored=live.home.optString("id").equals(e.optString("teamId"))!=own;
+            headline=kind+" · "+(homeScored?live.home:live.away).optString("name");
         }
-        if (attempt>0) {
+        if (told || attempt>0) {
             boolean active=false;
             for (StatusBarNotification n:manager.getActiveNotifications())
                 if (id.equals(n.getTag()) && n.getId()==key.hashCode()) active=true;
             if (!active) return; // Respect a dismissed notification.
         }
-        // All goal cards, including own goals and scored penalties, share the same sound.
-        String channel=MatchAlerts.eventChannel(c,manager,"GOAL");
-        Notification.Builder b=new Notification.Builder(c,channel).setSmallIcon(R.drawable.alert_icon)
-            .setVisibility(Notification.VISIBILITY_PUBLIC).setOnlyAlertOnce(true).setAutoCancel(true)
-            .setContentIntent(MatchAlerts.openMatch(c,id)).setSubText(headline)
-            .setContentTitle(summary).setContentText(who+(assist.isEmpty()?"":" · Assist by "+assist))
-            .setGroup("fixture-"+id).setTimeoutAfter(4*MatchAlerts.HOUR);
-        if (board!=null) {
-            RemoteViews card=board.row(c,time,who,assist);
-            b.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(card)
-                .setCustomHeadsUpContentView(card).setCustomBigContentView(card);
+        String shown=String.join("|",summary,headline,who,assist,time);
+        if (!shown.equals(last)) {
+            // All goal cards, including own goals and scored penalties, share the same sound.
+            String channel=MatchAlerts.eventChannel(c,manager,"GOAL");
+            Notification.Builder b=new Notification.Builder(c,channel).setSmallIcon(R.drawable.alert_icon)
+                .setVisibility(Notification.VISIBILITY_PUBLIC).setCategory(Notification.CATEGORY_EVENT)
+                .setOnlyAlertOnce(true).setAutoCancel(true)
+                .setContentIntent(MatchAlerts.openMatch(c,id)).setSubText(headline)
+                .setContentTitle(summary).setContentText(who+(assist.isEmpty()?"":" · Assist by "+assist))
+                .setGroup("fixture-"+id).setTimeoutAfter(4*MatchAlerts.HOUR);
+            if (board!=null) {
+                RemoteViews card=board.row(c,time,who,assist);
+                b.setStyle(new Notification.DecoratedCustomViewStyle()).setCustomContentView(card)
+                    .setCustomHeadsUpContentView(card).setCustomBigContentView(card);
+            }
+            try { manager.notify(id,key.hashCode(),b.build()); } catch (SecurityException ignored) { return; }
         }
-        try { manager.notify(id,key.hashCode(),b.build()); } catch (SecurityException ignored) { return; }
-        if (attempt<2 && (board==null || record==null || (!own && assist.isEmpty()))) {
-            alerts.schedule(()->post(c,id,key,e,board,fallback,body,attempt+1),attempt==0?8:20,TimeUnit.SECONDS);
-        }
+        if (!quick && attempt<RETRIES.length && (board==null || record==null || (!own && assist.isEmpty())))
+            alerts.schedule(()->post(c,id,key,e,given,fallback,body,told,attempt+1,shown),RETRIES[attempt],TimeUnit.MILLISECONDS);
     }
 }
