@@ -1604,6 +1604,21 @@ test('match alerts only fire once and skip events from before opting in',()=>{
     isoTimestampUtc:new Date(now-2000).toISOString()}],now).length,1);
 });
 
+test('without a match report the timeline takes its minutes from the league',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/match-centre.js','utf8');
+  const scope=createContext({players:[{id:'1',kit:'11',name:'Ann'},{id:'2',kit:'22',name:'Bo'},{id:'3',kit:'33',name:'Cy'}]});
+  vm.runInContext(source.slice(source.indexOf('function fixtureActions('),source.indexOf('function timelineEntry(')),scope);
+  vm.runInContext(source.slice(source.indexOf('function leagueMinute('),source.indexOf('// Annotate a copy')),scope);
+  const actions=[{identifier:'goals_scored',h:[{element:1,value:2}],a:[{element:2,value:1}]},
+    {identifier:'yellow_cards',h:[],a:[{element:3,value:1}]},{identifier:'assists',h:[{element:3,value:1}],a:[]}];
+  const event=(eventType,playerId,minutes)=>({eventType,playerId,minutes,seconds:10,periodId:'1'});
+  const timeline=[event('GOAL','11',8),event('GOAL','22',23),event('PENALTY_SCORED','11',46)];
+  const shown=list=>list.map(e=>[e.kind,e.detail,e.time,e.home].join()).join('|');
+  assert.equal(shown(scope.fixtureActions({actions},timeline)),'Goal,Ann,9,true|Goal,Bo,24,false|Goal,Ann,45+2,true|Yellow card,Cy,,false');
+  // A goal that one feed has not caught up with keeps its count instead of a wrong minute.
+  assert.equal(shown(scope.fixtureActions({actions},timeline.slice(0,1))),'Goal,Ann × 2,,true|Goal,Bo,,false|Yellow card,Cy,,false');
+});
+
 test('clock follows half start timestamps, pauses at half time and does not invent scores',()=>{
   const now=Date.now();
   const source={period:'SecondHalf',checked:now,scores:[0,3],minute:55,
@@ -1616,8 +1631,9 @@ test('clock follows half start timestamps, pauses at half time and does not inve
   assert.equal(context.applyLatestScores([{code:2645337}])[0].team_a_score,3);
   const final={code:2645337,finished:true,team_a_score:4};
   assert.equal(context.applyLatestScores([final])[0].team_a_score,4);
-  const rows=[{teamId:'7',stats:{totalScoringAtt:9}},{teamId:'9',stats:{totalScoringAtt:4}}];
+  const rows=[{teamId:'7',stats:{totalScoringAtt:9,fouls:0,fkFoulLost:3}},{teamId:'9',stats:{totalScoringAtt:4,fouls:0,fkFoulLost:1}}];
   assert.equal(context.statsForGame(rows,9,7).Shots.join(),'4,9');
+  assert.equal(context.statsForGame(rows,9,7)['Fouls committed'].join(),'1,3');
   assert.equal(context.statsForGame(rows,8,7),null);
 });
 test('the season archive covers every round and retains old scores in date order',()=>{

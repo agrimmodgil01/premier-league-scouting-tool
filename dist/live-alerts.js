@@ -78,9 +78,10 @@ function openAlertSettings() {
   };
 }
 
+// The league also sends "fouls", which is always 0.
 const statNames={possessionPercentage:'Possession (%)',expectedGoals:'Expected goals',
   totalScoringAtt:'Shots',ontargetScoringAtt:'Shots on target',wonCorners:'Corners',
-  fouls:'Fouls committed',totalOffside:'Offsides',saves:'Saves',totalYelCard:'Yellow cards',totalRedCard:'Red cards'};
+  fkFoulLost:'Fouls committed',totalOffside:'Offsides',saves:'Saves',totalYelCard:'Yellow cards',totalRedCard:'Red cards'};
 
 function statsForGame(rows,home,away) {
   if (!Array.isArray(rows)) return null;
