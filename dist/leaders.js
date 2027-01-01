@@ -82,7 +82,7 @@ function drawLeaders() {
   const ranked=rankLeaders(players,key,leaderClub==='All clubs'?null:leaderClub,
     Object.keys(role).find(pos=>role[pos]===leaderPosition));
   const rows=ranked.slice(0,leaderLimit).map(({p,total,rank})=>'<tr'+(rank===1?' class="first"':'')+'><td>'+rank+'</td>'+
-    '<td><div class="leader">'+playerAvatar(p,kitUrl(p))+'<div><button class="pname" data-leader="'+p.id+'">'+escapeText(p.name)+'</button>'+
+    '<td><div class="leader">'+playerAvatar(p)+'<div><button class="pname" data-leader="'+p.id+'">'+escapeText(p.name)+'</button>'+
     '<span class="sub">'+clubLabel(p.club)+'</span></div></div></td>'+
     '<td>'+role[p.pos]+'</td><td>'+formatMinutes(p.minutes)+'</td><td>'+total.toFixed(digits)+'</td></tr>').join('');
   const missing=!players.some(p=>leaderTotal(p,key)!=null);
