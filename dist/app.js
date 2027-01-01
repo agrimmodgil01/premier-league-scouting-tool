@@ -966,5 +966,5 @@ checkSeason();
 document.addEventListener('visibilitychange',checkSeason);
 window.addEventListener('online',()=>{lastCheck=0;checkSeason();});
 setInterval(checkSeason,5*60*1000);
-startClubUpdates();
-if (!atHome()) openLeagueData();
+// The bundled data is enough to open. Live scores and newer data arrive afterwards.
+Promise.allSettled([startClubUpdates(),atHome()?null:openLeagueData()]).then(()=>window.closeLaunch?.());

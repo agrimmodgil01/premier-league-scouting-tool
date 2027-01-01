@@ -29,7 +29,13 @@
   const finish = () => splash.remove();
   splash.addEventListener('click', finish, {once:true});
   splash.addEventListener('animationend', e => { if (e.target===splash) finish(); });
-  // Don't gate the dashboard on WebView load events or the first network refresh.
+  // app.js calls this once the first screen is drawn. Two frames let that screen reach the display.
+  window.closeLaunch = () => requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!splash.isConnected) return;
+    if (!splash.animate) return finish();
+    splash.animate({opacity:[1,0]}, {duration:160,easing:'ease-out',fill:'forwards'}).onfinish = finish;
+  }));
+  // If something holds the app up, the logo still leaves on its own and the page shows what it has.
   setTimeout(finish, 1750);
 })();
 </script>

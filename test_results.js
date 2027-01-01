@@ -1973,3 +1973,25 @@ test('a tap lights up its button once and a scroll does not',()=>{
   listeners.pointerdown(at(5,5)); listeners.pointercancel(); settle();
   assert.equal(lit.length,2);
 });
+
+test('the opening screen leaves when the app is ready, or by itself if the app is held up',()=>{
+  const page=fs.readFileSync(__dirname+'/dist/index.html','utf8');
+  const script=page.slice(page.indexOf('<script>',page.indexOf('id="launch-screen"'))+8,page.indexOf('</script>',page.indexOf('const splash')));
+  const open=()=>{
+    const timers=[], fade={}, splash={isConnected:true,style:{},addEventListener(){},remove(){this.isConnected=false;},animate:()=>fade};
+    const window={};
+    vm.runInNewContext(script,{window,location:{hostname:'localhost'},document:{getElementById:()=>splash},
+      requestAnimationFrame:run=>run(),setTimeout:run=>timers.push(run)});
+    return {window,splash,fade,timers};
+  };
+  const ready=open();
+  ready.window.closeLaunch();
+  ready.fade.onfinish();
+  assert.equal(ready.splash.isConnected,false);
+  const stuck=open();
+  assert.equal(stuck.splash.isConnected,true);
+  stuck.timers[0]();
+  assert.equal(stuck.splash.isConnected,false);
+  stuck.window.closeLaunch(); // Arriving late does nothing.
+  assert.equal(stuck.fade.onfinish,undefined);
+});
