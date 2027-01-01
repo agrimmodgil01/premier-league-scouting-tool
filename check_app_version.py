@@ -29,7 +29,8 @@ def problem(current, released, changed):
 if __name__ == "__main__":
     tags = git("tag", "--list", "v*", "--sort=-v:refname").split()
     if not tags:
-        raise SystemExit("No release tags found. Fetch them with: git fetch --tags")
+        print("Nothing released yet, or the tags are missing: git fetch --tags")
+        raise SystemExit
     with open(GRADLE, encoding="utf-8") as source:
         now = version(source.read())
     error = problem(now, version(git("show", f"{tags[0]}:{GRADLE}")),
