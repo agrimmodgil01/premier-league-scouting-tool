@@ -20,8 +20,9 @@ Connect the GitHub repository to Pages with these settings.
 `/live/scores/<league>` reads [Highlightly](https://highlightly.net/football-api/documentation/matches/) for these leagues and [OpenLigaDB](https://www.openligadb.de/) for the Bundesliga, which needs no key. Without a Highlightly key, scores come from FotMob's pages.
 
 1. Create a free account at [highlightly.net](https://highlightly.net/) and copy the API key.
-2. In Cloudflare, open the Pages project, then **Settings → Variables and Secrets**. Add `HIGHLIGHTLY_KEY` with type **Secret**. Production and Preview have separate lists, so add it to both.
+2. In the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:account/workers-and-pages), open **Workers & Pages**, the `touchline-pl` project, then **Settings → Variables and Secrets**. Add `HIGHLIGHTLY_KEY` with type **Secret**. Production and Preview have separate lists, so add it to both.
 3. Deploy again. A secret only reaches new deployments.
+4. Open `/live/scores/87` on the new deployment. Without a match that day `matches` is empty, and the gap between `at` and `until` shows what happened: about ten minutes means that the key is missing, five that Highlightly refused the request, and up to an hour that the key works.
 
 The free plan allows 100 requests a day, reset at midnight UTC. One every 95 seconds lasts about two and a half hours. Everyone who opens the site near the same Cloudflare location shares a saved answer, and nothing is requested unless someone has a live match's league open. Never put the key in this public repository.
 
