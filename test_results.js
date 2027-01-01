@@ -18,7 +18,7 @@ const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes
   // Movement is drawn after the page is in place, so most tests only need its plain result.
   skeleton:(shape,label='')=>label,turnPage:change=>change(),changeGround:(image,change)=>change(),drawScores:(host,draw)=>draw(),
   drawTable:(host,html)=>{host.innerHTML=html;},drawChart(){},drawBars(){},openWithPhoto(){},closeWithPhoto:()=>false,canMove:()=>false,
-  slideIn(){},landPhoto:null,leavingPage:null,lastChart:'',...leagueHelpers};
+  slideIn(){},landPhoto:null,lastChart:'',...leagueHelpers};
 pageHelpers.clubLook=code=>pageHelpers.teamThemes.find(t=>t.code===code);
 function createContext(values) {
   for (const key of Object.keys(pageHelpers)) values[key]??=pageHelpers[key];
@@ -1653,12 +1653,12 @@ test('starters stay on the pitch and changes, cards and ratings follow substitut
   const sheet=app.matchSheet(base,true,events,timeline);
   const html=app.lineupPitch(sheet,true);
   const bench=app.benchList(sheet,true);
-  for (const marker of ['← 66′','Yellow card','6.7','>A<']) assert.ok(html.includes(marker),marker);
+  for (const marker of ['↓66′','Yellow card','6.7','>A<']) assert.ok(html.includes(marker),marker);
   for (const marker of ['→ 66′','→ 90+3′','← 90+3′','Red card','7.2','>B<','>C<']) {
     assert.ok(bench.includes(marker),marker);
     assert.ok(!html.includes(marker),marker);
   }
-  assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|player-card|match-rating/);
+  assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|Subbed off|player-card|match-rating/);
   assert.equal(base.rows[0][0].subOff,undefined);
 });
 
@@ -1724,7 +1724,8 @@ test('one ball or boot for each confirmed contribution, including substitutes an
   refresh();refresh();
   const pitch=app.lineupPitch(sheet,true),bench=app.benchList(sheet,true);
   assert.equal(pitch.match(/goal-ball/g).length,1);
-  assert.equal(pitch.match(/assist-boot/g).length,2);
+  assert.equal(pitch.match(/assist-boot/g).length,1);
+  assert.match(pitch,/aria-label="2 assists">.*<b>2<\/b>/);
   assert.equal(bench.match(/goal-ball/g).length,2);
   assert.doesNotMatch(bench,/assist-boot/);
   game.scores=[0,0];refresh();
@@ -2326,4 +2327,37 @@ test('every loading shape is drawn and names what is loading',()=>{
   const files=fs.readdirSync(__dirname+'/dist').filter(f=>f.endsWith('.js') && f!=='players.js').map(f=>fs.readFileSync(__dirname+'/dist/'+f,'utf8')).join('\n');
   const used=new Set(Array.from(files.matchAll(/(?:skeleton|clubsWaiting)\('(\w+)'/g),m=>m[1]));
   for (const shape of used) assert.ok(vm.runInContext('Object.hasOwn(boneShapes,"'+shape+'")',scope),shape);
+});
+
+test('changing tab reads sizes only before the page changes',()=>{
+  const order=[], tab=(id,left)=>({id,get offsetLeft(){order.push('read');return left;},offsetTop:6,offsetWidth:80,offsetHeight:56});
+  const tabs=[tab('fixturesNav',6),tab('tableNav',200)];
+  let open=tabs[0];
+  const pill={style:{},remove(){},animate:()=>({})};
+  const nav={classList:{contains:()=>false,add(){},remove(){}},querySelectorAll:()=>tabs,prepend(){},querySelector:q=>q==='[aria-current=page]'?open:null};
+  const scope=motionScope();
+  Object.assign(scope.document,{querySelector:()=>nav,createElement:()=>pill});
+  scope.content={parentElement:{animate:()=>({cancel(){}})},querySelector:()=>null};
+  scope.turnPage(()=>{order.push('change');open=tabs[1];},1);
+  assert.equal(order.at(-1),'change');
+  assert.equal(pill.style.left,'200px');
+});
+
+test('a lineup gives every mark its own place and shows the name on the shirt',()=>{
+  const clubs=fs.readFileSync(__dirname+'/dist/clubs.js','utf8');
+  const source=clubs.slice(clubs.indexOf('function contributionMarks'),clubs.indexOf('function benchList'))+clubs.slice(clubs.indexOf('// The name a shirt would carry'),clubs.indexOf('// Phones show one team at a time'));
+  const scope=createContext({escapeText:String,lineupPhoto:()=>'',clubFeed:{clubs:[{matches:[{rows:[[{id:'9',label:'Alisson Becker'}]]}]}]}});
+  vm.runInContext(source,scope);
+  for (const [name,shirt] of [['Abderrahman Rebbach','Rebbach'],['Virgil van Dijk','van Dijk'],['Adrián De La Fuente','De La Fuente'],['Vinicius Junior','Vinicius Junior'],['Pedri','Pedri'],
+    ['Trent Alexander-Arnold','Alexander-Arnold']]) assert.equal(scope.surname(name),shirt);
+  const html=scope.lineupPitch({formation:'1',rows:[[{opta:'9',name:'Alisson Becker',number:1,rating:8.1}],
+    [{name:'Nico Williams',number:10,captain:true,goals:2,assists:1,rating:9,subOff:'69',card:'Yellow card'},{name:'Iñaki Williams',number:9,rating:5.2}]]},true);
+  assert.match(html,/<span class="pitch-name">Alisson Becker</);
+  // Two players with one surname keep their full names.
+  assert.match(html,/>Nico Williams</);
+  assert.match(html,/>Iñaki Williams</);
+  assert.match(html,/2 goals"><span class="mark-disc">.*?<b>2<\/b>/);
+  assert.match(html,/class="pitch-note">10<b [^>]*aria-label="Captain">C<\/b><em [^>]*aria-label="Subbed off at 69 minutes">↓69′/);
+  assert.equal(html.match(/match-rating/g).length,3);
+  assert.doesNotMatch(html,/player-badges|sub-marker/);
 });

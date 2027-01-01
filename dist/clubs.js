@@ -153,7 +153,8 @@ function subMarker(minute, on) {
     (on?'→':'←')+' '+escapeText(minute)+'′</span>';
 }
 
-function contributionMarks(p) {
+// On the pitch, a second goal is a number on the ball. Lists have room for one ball each.
+function contributionMarks(p,counted=false) {
   const ball='<svg class="goal-ball" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="white"/>'+
     '<path fill="#202326" d="m12 7 5 3-2 6H9l-2-6zM7 3q5-3 10 0l-5 2zM2 7l3 4-3 4q-2-4 0-8m20 0-3 4 3 4q2-4 0-8M4 19l5-1 2 5q-5-1-7-4m16 0-5-1-2 5q5-1 7-4"/></svg>';
   const boot='<svg class="assist-boot" viewBox="0 0 24 24" aria-hidden="true" fill="white">'+
@@ -163,18 +164,22 @@ function contributionMarks(p) {
     if (!n) return '';
     const label=n+' '+kind+(n===1?'':'s');
     return '<span class="player-marks" role="img" title="'+label+'" aria-label="'+label+'">'+
-      ('<span class="mark-disc">'+icon+'</span>').repeat(n)+'</span>';
+      (counted?'<span class="mark-disc">'+icon+(n>1?'<b>'+n+'</b>':'')+'</span>':('<span class="mark-disc">'+icon+'</span>').repeat(n))+'</span>';
   }).join('');
   return marks?'<span class="contributions">'+marks+'</span>':'';
 }
 
-function matchBadges(p,onPitch=false) {
-  const marks=onPitch?'':contributionMarks(p);
-  const card=p.card?'<span class="player-card '+(p.card==='Yellow card'?'yellow':p.card==='Red card'?'red':'second')+
+function cardMark(p) {
+  return p.card?'<span class="player-card '+(p.card==='Yellow card'?'yellow':p.card==='Red card'?'red':'second')+
     '" role="img" title="'+escapeText(p.card)+'" aria-label="'+escapeText(p.card)+'"></span>':'';
-  const rating=Number.isFinite(p.rating)?'<span class="match-rating '+(p.rating>=7?'high':p.rating<6?'low':'mid')+
+}
+function ratingMark(p) {
+  return Number.isFinite(p.rating)?'<span class="match-rating '+(p.rating>=7?'high':p.rating<6?'low':'mid')+
     '" aria-label="Rating '+p.rating.toFixed(1)+'">'+p.rating.toFixed(1)+'</span>':p.liveRating?
     '<span class="match-rating waiting" aria-label="Awaiting FotMob rating">–</span>':'';
+}
+function matchBadges(p) {
+  const marks=contributionMarks(p), card=cardMark(p), rating=ratingMark(p);
   return marks || card || rating?'<span class="player-badges">'+marks+card+rating+'</span>':'';
 }
 
@@ -189,20 +194,44 @@ function benchList(sheet, showChanges=false) {
   return '<details class="match-bench"><summary>Bench ('+sheet.bench.length+')</summary><ul>'+items+'</ul></details>';
 }
 
+// The name a shirt would carry: the surname with its "van der" or "El", and the whole name when it ends in Junior.
+function surname(name) {
+  const words=name.trim().split(/\s+/), last=words.length-1;
+  let from=last;
+  while (from>0 && /^(van|von|der|den|de|del|della|da|di|do|dos|du|el|al|le|la|ter|ten|mac|ben|aït|ait)$/i.test(words[from-1])) from--;
+  if (/^(j[uú]nior|jr\.?|neto|filho)$/i.test(words[last])) from=Math.min(from,Math.max(0,last-1));
+  return words.slice(from).join(' ');
+}
+// The club feed knows who goes by another name, such as Alisson Becker. Match pages do not say.
+let knownNames=new Map(), knownFrom=null;
+function shirtName(p) {
+  if (knownFrom!==clubFeed) {
+    knownFrom=clubFeed;
+    knownNames=new Map((clubFeed?.clubs || []).flatMap(c=>c.matches || []).flatMap(m=>m.rows || []).flat().map(q=>[q.id,q.label]));
+  }
+  return p.label || knownNames.get(p.opta || p.id) || surname(p.name);
+}
 function lineupPitch(match, showChanges=false) {
-  function position(p) {
-    const arrow=showChanges?subMarker(p.subOff,false):'';
+  const shirts=match.rows.flat().map(shirtName);
+  // Each detail has its own place, so nothing covers a rating: card on the left of the photo, goals and assists on
+  // the right, rating below it, then the surname and a line with the number and the minute a player came off.
+  function position(p,crowd) {
     const id=p.opta || p.id;
     const [open,close]=id?['button type="button" data-player="'+escapeText(id)+'" data-name="'+escapeText(p.name)+'"','button']:['div','div'];
     const number=escapeText(p.number ?? '–'), photo=lineupPhoto(p);
     // The number shows through if a photo fails to load.
-    return '<'+open+' class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+arrow+'<span class="token" aria-hidden="true">'+number+
+    const label=shirts.filter(s=>s===shirtName(p)).length>1?p.name:shirtName(p), longest=Math.max(...label.split(' ').map(word=>word.length)), room=crowd>4?10:crowd>3?12:16;
+    const fit=longest>room?' style="--fit:'+Math.max(.8,room/longest).toFixed(2)+'"':'';
+    const minute=showChanges && p.subOff?escapeText(p.subOff):'';
+    return '<'+open+' class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num"><span class="token" aria-hidden="true">'+number+
       (photo?'<img alt="" loading="lazy" decoding="async" src="'+photo+'" onerror="this.hidden=true">':'')+'</span>'+
-      (p.captain?'<small aria-label="Captain">C</small>':'')+(showChanges?contributionMarks(p):'')+'</span>'+
-      '<span class="pitch-name"><i>'+number+'</i> <span>'+escapeText(p.label || p.name)+'</span></span>'+(showChanges?matchBadges(p,true):'')+'</'+close+'>';
+      (showChanges?cardMark(p)+contributionMarks(p,true)+ratingMark(p):'')+'</span>'+
+      '<span class="pitch-name"'+fit+'>'+escapeText(label)+'</span><span class="pitch-note">'+number+
+      (p.captain?'<b role="img" title="Captain" aria-label="Captain">C</b>':'')+
+      (minute?'<em role="img" title="Subbed off at '+minute+' minutes" aria-label="Subbed off at '+minute+' minutes">↓'+minute+'′</em>':'')+'</span></'+close+'>';
   }
   const rows = match.rows.slice().reverse().map((row, index) =>
-    '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(position).join('')+'</div>').join('');
+    '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(p=>position(p,row.length)).join('')+'</div>').join('');
   return '<div class="squad-pitch" role="group" aria-label="'+(showChanges?'Lineup':'Starting eleven')+' in a '+escapeText(match.formation)+' formation">'+
     '<div class="pitch-lines" aria-hidden="true"><i></i><i></i></div>'+rows+'</div>';
 }

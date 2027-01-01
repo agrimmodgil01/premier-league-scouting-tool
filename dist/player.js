@@ -262,7 +262,7 @@ function stepPlayer(step) {
   paintPlayer();
   $('playerDialog').scrollTop=0;
   landPhoto?.();
-  if (canMove()) slideIn($('playerBody'),step,34);
+  if (canMove()) slideIn($('playerBody'),step);
   drawBars();
   loadLeagueStats(view.kits[next]);
 }

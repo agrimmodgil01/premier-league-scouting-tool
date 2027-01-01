@@ -1,8 +1,4 @@
-// A page on its way out still holds its old elements, which must not be found.
-const $ = id => {
-  const el=document.getElementById(id);
-  return el && leavingPage?.contains(el)?null:el;
-};
+const $ = id => document.getElementById(id);
 const android = location.hostname === 'appassets.androidplatform.net';
 const pagesHost = document.documentElement.hasAttribute('data-pages');
 const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -513,7 +509,7 @@ function dismissDialog(dialog,after) {
   const photo=avatar && !(after && avatar.closest('dialog')) && closeWithPhoto(dialog,avatar);
   const move=dialog.animate(photo?{opacity:[1,0]}:[
     {opacity:1,transform:'none'},
-    {opacity:0,transform:'translateY(12px) scale(.985)'}
+    {opacity:0,transform:'translateY(14px)'}
   ],{duration:photo?190:android?120:145,easing:'cubic-bezier(.4,0,1,1)'});
   move.onfinish=finish;
 }

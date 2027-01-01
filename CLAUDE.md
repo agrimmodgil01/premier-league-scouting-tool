@@ -27,7 +27,7 @@ Despite the name, edit it by hand. There is no bundler, framework or npm install
 Scripts are classic scripts sharing one global scope, loaded in the order in `index.html`:
 
 - `season.js`: every season-specific date, ID and source link. Python (`season.py`), the Worker build and Gradle also parse it, so keep it as strict JSON
-- `motion.js`: every movement and loading shape. New content is put in place first and the movement is drawn over it, so a tap never waits. Change a page inside `turnPage`, redraw scores inside `drawScores`, write league tables with `drawTable`, and show `skeleton(shape, label)` while something loads. Check `canMove()` before moving anything: it is false for reduced motion. While a page leaves, its old elements are still in the document; `$` skips them, `document.querySelector` does not
+- `motion.js`: every movement and loading shape. New content is put in place first and the movement is drawn over it, so a tap never waits. Change a page inside `turnPage`, redraw scores inside `drawScores`, write league tables with `drawTable`, and show `skeleton(shape, label)` while something loads. Check `canMove()` before moving anything: it is false for reduced motion. Animate only `transform` and `opacity`, and never read a size after changing the page: both make phones redo the whole page
 - `leagues.js`: the league on screen, its switcher, and live data for leagues outside England. `pagePulse`, `pageSheets`, `pageCommentary` and `pageFixtures` turn a FotMob page into the shapes of the Premier League feeds, so the other scripts need no second version
 - `themes.js`, `theme-appearance.js`: themes for all 96 clubs, each with its `league` and, in `also`, other names to search by. The picker shows one league at a time. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
 - `fulltime.js`: final results, projected and historical tables, player totals after full time
@@ -40,7 +40,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`. Similarity reads `static/leagues/similarity-v1.json`, which covers all five leagues and loads when the finder opens (`loadStyles` in `app.js`)
 - `leaders.js`: Clubs and Players switch on the table page, player leader rankings
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
-- `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it
+- `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it. Keep panel backgrounds to plain colours with the sheen at the top, and animate without `scale` on anything large: panels are thousands of pixels tall
 - `menus.js`: every drop-down. Use `picker` or `namedPicker` instead of `<select>`, whose list ignores the theme on phones. The button holds `value` and fires `change`
 - `touch.js`: the glow on every tappable element. While it runs, `<touch-glow>` is the element's last child, so style its content by class or `:last-of-type` instead of `:last-child`
 - `app.js`: routing (`render`), switching leagues (`setLeague`), dialogs, similarity, ideal player, valuation, register, season feed

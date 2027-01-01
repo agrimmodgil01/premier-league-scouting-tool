@@ -1,5 +1,7 @@
 // Page, league, score and table movement, the player's photo and the loading shapes.
 // The new content is always in place first and movement is only drawn over it, so a tap never waits.
+// Animate only transform and opacity, which the graphics chip moves alone, and never read a size after changing
+// the page: both would make the phone lay out or paint the whole page again.
 const settle='cubic-bezier(.3,.7,.2,1)';
 const canMove=()=>!document.hidden && !!document.body.animate && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
 const allOf=(host,query)=>Array.from(host.querySelectorAll(query));
@@ -41,54 +43,8 @@ function watchLoading() {
 }
 
 /* Changing tab or league */
-// The page being left keeps its own elements, so leaving costs no second drawing. $ never finds them.
-let leavingPage=null, turning=false;
-function keepPage() {
-  leavingPage?.remove();
-  const hero=document.querySelector('.hero'), tools=$('scoutSwitch'), box=hero.getBoundingClientRect();
-  const scrolled=allOf(content,'.day-strip,.scroll').filter(el=>el.scrollLeft || el.scrollTop).map(el=>[el,el.scrollLeft,el.scrollTop]);
-  const shown=Array.from(hero.children,el=>el.offsetHeight>1), sheet=document.createElement('div'), top=hero.cloneNode(true), body=content.cloneNode(false);
-  Array.from(top.children).forEach((el,i)=>shown[i]?el.style.display=getComputedStyle(hero.children[i]).display:el.remove());
-  sheet.append(top);
-  if (tools.offsetHeight) {
-    sheet.append(tools.cloneNode(true));
-    sheet.lastChild.style.display='flex';
-  }
-  body.append(...content.childNodes);
-  sheet.append(body);
-  sheet.style.cssText='left:'+box.left+'px;top:'+box.top+'px;width:'+box.width+'px';
-  const ghost=leavingPage=document.createElement('div');
-  ghost.className='leaving-page';
-  ghost.inert=true;
-  ghost.setAttribute('aria-hidden','true');
-  ghost.append(sheet);
-  return ()=>{
-    document.body.append(ghost);
-    for (const [el,left,topEdge] of scrolled) { el.scrollLeft=left; el.scrollTop=topEdge; }
-    return ghost;
-  };
-}
-function keepGround() {
-  return ['::before','::after'].map(part=>{
-    const s=getComputedStyle(document.body,part);
-    return {top:-window.scrollY+'px',height:s.height,look:{backgroundImage:s.backgroundImage,backgroundSize:s.backgroundSize,backgroundPosition:s.backgroundPosition,backgroundRepeat:s.backgroundRepeat}};
-  });
-}
-// The old ground fades out above the new one. A fade already running stays on top.
-function fadeGround(old,duration) {
-  if (JSON.stringify(old.map(g=>g.look))===JSON.stringify(keepGround().map(g=>g.look))) return;
-  const layers=old.map(({top,height,look})=>{
-    const layer=document.createElement('div');
-    layer.className='old-ground';
-    Object.assign(layer.style,{top,height},look);
-    return layer;
-  });
-  const running=document.querySelector('.old-ground');
-  if (running) running.before(...layers);
-  else document.body.append(...layers);
-  for (const layer of layers) layer.animate({opacity:[1,0]},{duration,easing:'ease-in-out',fill:'forwards'}).onfinish=()=>layer.remove();
-}
-// A stadium photo is shown once it has loaded, so the ground never goes blank. Until then the default stadium stays.
+let turning=false, entering=null;
+// The ground is drawn behind everything as part of the page, so only a photo that arrives later fades in.
 let groundShown='', groundWanted='';
 function changeGround(image,change) {
   const root=document.documentElement, path=image.match(/^url\("(.+)"\)$/)?.[1];
@@ -104,33 +60,30 @@ function changeGround(image,change) {
   photo.decode().catch(()=>{}).then(()=>{
     if (groundWanted!==image || groundShown===image) return;
     groundShown=image;
-    const old=canMove() && keepGround();
     change();
-    if (old) fadeGround(old,380);
+    if (canMove() && root.hasAttribute('data-stage')) document.body.animate({opacity:[.4,1]},{duration:240,easing:'ease-out',pseudoElement:'::before'});
   });
 }
-const openTab=nav=>{
-  const tab=nav.querySelector('[aria-current=page]');
-  return tab?.offsetWidth?tab:$('simNav'); // Ideal player and Value sit under Scout on phones.
-};
-function glideTab(nav,from,to) {
+// Phones glide the dock's highlight in CSS alone. Tabs on wide screens differ in width, so their places are read
+// before the page changes: reading them afterwards would lay the whole page out twice.
+const wideTabs=window.matchMedia('(min-width:1021px)');
+const openTab=nav=>nav.querySelector('[aria-current=page]')?.id;
+function glideTab(nav,places,from,to) {
   nav.querySelector('.tab-glide')?.remove();
-  const pill=document.createElement('i');
+  const pill=document.createElement('i'), start=places.get(from), end=places.get(to);
   pill.className='tab-glide';
-  Object.assign(pill.style,{left:to.offsetLeft+'px',top:to.offsetTop+'px',width:to.offsetWidth+'px',height:to.offsetHeight+'px'});
+  Object.assign(pill.style,{left:end.left+'px',top:end.top+'px',width:end.width+'px',height:end.height+'px'});
   nav.classList.add('gliding');
   nav.prepend(pill);
-  const start={transform:'translateX('+(from.left-to.offsetLeft)+'px)'}, end={transform:'none'};
-  // Tabs of one width move without a new layout on every frame.
-  if (from.width!==to.offsetWidth) { start.width=from.width+'px'; end.width=to.offsetWidth+'px'; }
-  pill.animate([start,end],{duration:300,easing:settle}).onfinish=()=>{
+  pill.animate([{transform:'translateX('+(start.left-end.left)+'px) scaleX('+start.width/end.width+')',transformOrigin:'0 50%'},{transform:'none',transformOrigin:'0 50%'}],
+    {duration:240,easing:settle}).onfinish=()=>{
     if (!pill.isConnected) return;
     pill.remove();
     nav.classList.remove('gliding');
   };
 }
-function slideIn(panel,direction,distance=38) {
-  panel.animate([{opacity:0,transform:'translateX('+Math.sign(direction)*distance+'px)'},{opacity:1,transform:'none'}],{duration:270,easing:settle});
+function slideIn(panel,direction,distance=24) {
+  return panel.animate([{opacity:0,transform:'translateX('+Math.sign(direction)*distance+'px)'},{opacity:1,transform:'none'}],{duration:190,easing:settle});
 }
 // Slide with a direction between tabs. Without one, fade into another league.
 function turnPage(change,direction=0) {
@@ -138,22 +91,14 @@ function turnPage(change,direction=0) {
   if (!direction) scoresSince=Date.now();
   lastChart='';
   if (!canMove()) return change();
-  const nav=document.querySelector('.bar nav'), tab=openTab(nav), from={id:tab.id,left:tab.offsetLeft,width:tab.offsetWidth};
-  const disc=document.documentElement.dataset.league, ground=keepGround(), leave=keepPage(), main=content.parentElement;
+  const nav=wideTabs.matches && document.querySelector('.bar nav'), from=nav && openTab(nav), main=content.parentElement;
+  const places=nav && !nav.classList.contains('gliding') && new Map(Array.from(nav.querySelectorAll('a'),a=>[a.id,{left:a.offsetLeft,top:a.offsetTop,width:a.offsetWidth,height:a.offsetHeight}]));
+  entering?.cancel();
   turning=true;
   try { change(); } finally { turning=false; }
-  const ghost=leave(), to=openTab(nav);
-  ghost.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateX('+-26*Math.sign(direction)+'px)'}],
-    {duration:direction?130:240,easing:'ease-out',fill:'forwards'}).onfinish=()=>{
-    ghost.remove();
-    if (leavingPage===ghost) leavingPage=null;
-  };
-  if (direction) slideIn(main,direction);
-  else main.animate([{opacity:0,transform:'scale(.985)',transformOrigin:'50% 300px'},{opacity:1,transform:'none',transformOrigin:'50% 300px'}],{duration:380,easing:settle});
-  fadeGround(ground,direction?300:520);
-  if (to.id!==from.id) glideTab(nav,from,to);
-  if (disc!==document.documentElement.dataset.league)
-    $('leaguePick').querySelector('.league-disc').animate([{transform:'scale(.6) rotate(-25deg)',opacity:.2},{transform:'none',opacity:1}],{duration:380,easing:settle});
+  entering=direction?slideIn(main,direction):main.animate({opacity:[0,1]},{duration:240,easing:'ease-out'});
+  const to=nav && openTab(nav);
+  if (places && from && to && from!==to) glideTab(nav,places,from,to);
   drawChart(content);
 }
 
@@ -173,14 +118,14 @@ function drawChart(host) {
     for (const shape of shapes) {
       if (shape.tagName==='polygon') series++;
       shape.style.opacity='';
-      shape.animate([{transform:'scale(.05)',opacity:0},{transform:'none',opacity:1}],{duration:620,delay:140*series,easing:settle,fill:'backwards'});
+      shape.animate([{transform:'scale(.05)',opacity:0},{transform:'none',opacity:1}],{duration:400,delay:90*series,easing:settle,fill:'backwards'});
     }
   },{threshold:.3});
   seen.observe(chart);
 }
 function drawBars() {
   if (!canMove()) return;
-  allOf($('playerBody'),'.player-bar>i').forEach((bar,i)=>bar.animate([{transform:'scaleX(0)'},{transform:'none'}],{duration:520,delay:200+i*30,easing:settle,fill:'backwards'}));
+  allOf($('playerBody'),'.player-bar>i').forEach(bar=>bar.animate([{transform:'scaleX(0)'},{transform:'none'}],{duration:360,delay:120,easing:settle,fill:'backwards'}));
 }
 
 /* Scores */
@@ -255,8 +200,11 @@ function drawTable(host,html) {
     row.style.zIndex=playing?2:1;
     row.animate([{transform:'translateY('+gap+'px)'},{transform:'none'}],{duration:520,easing:settle}).onfinish=()=>{row.style.zIndex='';};
     if (!playing || old.i===i) continue;
-    const colour='color-mix(in srgb,'+(old.i>i?'#2ad572':'#ff6b62')+' 24%,transparent)';
-    row.animate([{backgroundColor:colour},{backgroundColor:colour,offset:.6},{}],{duration:1500,easing:'ease-out'});
+    const light=document.createElement('span');
+    light.className='goal-light';
+    light.style.background=old.i>i?'#2ad5723d':'#ff6b623d';
+    row.cells[0].append(light);
+    light.animate({opacity:[1,1,0]},{duration:1500,easing:'ease-out',fill:'forwards'}).onfinish=()=>light.remove();
   }
 }
 
@@ -269,90 +217,36 @@ function avatarInView(avatar) {
   const around=avatar?.closest('dialog')?.getBoundingClientRect(), low=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dock')) || 0;
   return !!face && !face.hidden && face.naturalWidth>0 && box.width>0 && box.top>(around?around.top+50:0) && box.bottom<(around?around.bottom:innerHeight-low);
 }
-function flyPhoto(photo,avatar,frame,back) {
-  const from=avatar.getBoundingClientRect(), face=faceOf(photo), img=photo.cloneNode();
-  const x=frame.width*face.x, y=frame.width*face.y, scale=from.width/2/(frame.width*face.r);
-  img.className='photo-flight';
-  img.removeAttribute('onerror');
-  img.popover='manual';
-  Object.assign(img.style,{left:frame.left+'px',top:frame.top+'px',width:frame.width+'px',height:frame.height+'px'});
-  // The name plate covers the bottom of the real photo, so this copy fades out just above the plate.
-  const edge=Math.min(100,(frame.plate-frame.top)/frame.height*100);
-  img.style.maskImage=img.style.webkitMaskImage='linear-gradient(#000 '+(edge-5)+'%,transparent '+edge+'%)';
-  document.body.append(img);
-  img.showPopover();
-  photo.style.visibility=avatar.style.visibility='hidden';
-  const ring=r=>'circle('+r+'px at '+x+'px '+y+'px)', rings=[ring(frame.width*face.r),ring(frame.width*.62),ring(Math.hypot(frame.width,frame.height))];
-  const small={transform:'translate('+(from.left+from.width/2-frame.left-x*scale)+'px,'+(from.top+from.height/2-frame.top-y*scale)+'px) scale('+scale+')'}, big={transform:'none'};
-  const duration=back?270:400;
-  img.animate((back?rings.reverse():rings).map((clipPath,i)=>({clipPath,offset:[0,back?.35:.65,1][i]})),{duration,fill:'forwards'});
-  landPhoto?.();
-  const land=landPhoto=()=>{
-    if (landPhoto===land) landPhoto=null;
-    img.remove();
-    photo.style.visibility=avatar.style.visibility='';
-  };
-  img.animate(back?[big,small]:[small,big],{duration,easing:back?'cubic-bezier(.4,.1,.3,1)':settle,fill:'forwards'}).onfinish=land;
-}
-function photoFrame(dialog,photo) {
-  const box=photo.getBoundingClientRect(), plate=dialog.querySelector('.card-plate').getBoundingClientRect().top;
-  return {left:box.left,top:box.top,width:box.width,height:box.width*photo.naturalHeight/photo.naturalWidth,plate};
-}
-function openWithPhoto(dialog,avatar) {
-  landPhoto?.();
-  const photo=dialog.querySelector('.card-photo'), ready=photo && canMove() && !!HTMLElement.prototype.showPopover && avatarInView(avatar);
-  dialog.classList.toggle('photo-opens',ready);
-  if (!ready) return;
-  const still=photoFrame(dialog,photo), card=dialog.querySelector('.foil-card'), plate=dialog.querySelector('.card-plate');
-  dialog.animate({opacity:[0,1]},{duration:190,easing:'ease-out'});
-  card.animate([{opacity:0,transform:'scale(.93)'},{opacity:1,transform:'none'}],{duration:380,easing:settle});
-  plate.animate([{opacity:0,transform:'translateY(34px)'},{opacity:1,transform:'none'}],{duration:360,delay:110,easing:settle,fill:'backwards'});
-  allOf(dialog,'#playerBody>section:not(:empty)').forEach((part,i)=>
-    part.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}],{duration:300,delay:150+i*35,easing:settle,fill:'backwards'}));
-  photo.style.visibility='hidden';
-  const loaded=photo.complete && photo.naturalWidth?Promise.resolve():photo.decode();
-  const gone=()=>!dialog.open || !photo.isConnected || dialog.classList.contains('closing') || !avatarInView(avatar);
-  Promise.race([loaded,new Promise((_,late)=>setTimeout(late,90))]).then(()=>{
-    if (gone()) throw 0;
-    flyPhoto(photo,avatar,{...still,height:still.width*photo.naturalHeight/photo.naturalWidth},false);
-  }).catch(()=>{
-    const small=!gone() && flySmallPhoto(photo,avatar,still,card);
-    const show=()=>{
-      photo.style.visibility='';
-      photo.animate({opacity:[0,1]},{duration:200});
-      if (small) small.animate({opacity:[1,0]},{duration:260,fill:'forwards'}).onfinish=()=>small.remove();
-    };
-    // A missing photo moves on to the next size by itself, which loads in turn.
-    loaded.then(show,show);
-  });
-}
-// The large photo is still on its way, so the small one grows into the same place and waits there for it.
-function flySmallPhoto(photo,avatar,frame,card) {
-  const from=avatar.getBoundingClientRect(), img=avatar.tagName==='IMG'?avatar:avatar.querySelector('img'), inner=img.getBoundingClientRect();
+// The round photo itself travels, so each frame only moves and scales a picture that is already drawn.
+function flyPhoto(dialog,photo,avatar,back) {
+  const from=avatar.getBoundingClientRect(), img=avatar.tagName==='IMG'?avatar:avatar.querySelector('img'), inner=img.getBoundingClientRect(), frame=photo.getBoundingClientRect();
   const face=faceOf(photo), size=2*frame.width*face.r, grow=size/from.width, left=frame.left+frame.width*face.x-size/2, top=frame.top+frame.width*face.y-size/2;
   const disc=document.createElement('div'), copy=img.cloneNode(), look=getComputedStyle(img);
   copy.removeAttribute('onerror');
   copy.className='';
   copy.style.cssText='position:absolute;max-width:none;left:'+(inner.left-from.left)*grow+'px;top:'+(inner.top-from.top)*grow+'px;width:'+inner.width*grow+'px;height:'+inner.height*grow+
     'px;object-fit:'+look.objectFit+';object-position:'+look.objectPosition;
-  disc.className='photo-flight small-photo';
+  disc.className='photo-flight';
   disc.popover='manual';
   disc.style.cssText='left:'+left+'px;top:'+top+'px;width:'+size+'px;height:'+size+'px';
   disc.append(copy);
   document.body.append(disc);
   disc.showPopover();
   avatar.style.visibility='hidden';
+  const small={transform:'translate('+(from.left-left)+'px,'+(from.top-top)+'px) scale('+1/grow+')'}, big={transform:'none'};
   const land=landPhoto=()=>{
     if (landPhoto===land) landPhoto=null;
     avatar.style.visibility='';
+    if (back) photo.style.visibility='';
     disc.remove();
   };
-  disc.animate([{transform:'translate('+(from.left-left)+'px,'+(from.top-top)+'px) scale('+1/grow+')'},{transform:'none'}],{duration:400,easing:settle}).onfinish=()=>{
-    if (landPhoto!==land) return;
+  disc.animate(back?[big,small]:[small,big],{duration:back?220:260,easing:settle,fill:'forwards'}).onfinish=()=>{
+    if (landPhoto!==land || back) return land();
     landPhoto=null;
     avatar.style.visibility='';
     if (!disc.isConnected) return;
-    const box=card.getBoundingClientRect();
+    // It waits on the card, which can scroll, until the large photo has loaded.
+    const card=dialog.querySelector('.foil-card'), box=card.getBoundingClientRect();
     disc.removeAttribute('popover');
     disc.style.left=left-box.left+'px';
     disc.style.top=top-box.top+'px';
@@ -360,11 +254,28 @@ function flySmallPhoto(photo,avatar,frame,card) {
   };
   return disc;
 }
+function openWithPhoto(dialog,avatar) {
+  landPhoto?.();
+  const photo=dialog.querySelector('.card-photo'), ready=photo && canMove() && !!HTMLElement.prototype.showPopover && avatarInView(avatar);
+  dialog.classList.toggle('photo-opens',ready);
+  if (!ready) return;
+  const disc=flyPhoto(dialog,photo,avatar,false), still=new Promise(done=>setTimeout(done,200));
+  dialog.animate({opacity:[0,1]},{duration:150,easing:'ease-out'});
+  photo.style.visibility='hidden';
+  const show=()=>still.then(()=>{
+    photo.style.visibility='';
+    photo.animate({opacity:[0,1]},{duration:160});
+    disc.animate({opacity:[1,0]},{duration:200,fill:'forwards'}).onfinish=()=>disc.remove();
+  });
+  // A missing photo moves on to the next size by itself, which loads in turn.
+  photo.decode().then(show,show);
+}
 // True when the photo is on its way back, so the screen only needs to fade.
 function closeWithPhoto(dialog,avatar) {
   landPhoto?.();
   const photo=dialog.querySelector('.card-photo');
   if (!photo?.naturalWidth || photo.hidden || !HTMLElement.prototype.showPopover || dialog.scrollTop>260 || !avatarInView(avatar)) return false;
-  flyPhoto(photo,avatar,photoFrame(dialog,photo),true);
+  flyPhoto(dialog,photo,avatar,true);
+  photo.style.visibility='hidden';
   return true;
 }
