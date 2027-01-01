@@ -16,7 +16,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -25,22 +24,22 @@ import java.util.concurrent.ConcurrentHashMap;
  * sides build the key that stops an alert from arriving twice.
  */
 final class LeaguePage {
-    private static final Set<String> matches=ConcurrentHashMap.newKeySet();
+    private static final Map<String,Long> matches=new ConcurrentHashMap<>();
     private static final Map<String,LeaguePage> pages=new HashMap<>();
     // FotMob writes the start and end of each half as Norwegian local time.
     private static final DateTimeFormatter HALF=DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss",Locale.ROOT)
         .withZone(ZoneId.of("Europe/Oslo"));
     private static final DateTimeFormatter GOAL_TIME=DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmssZ",Locale.ROOT)
         .withZone(ZoneOffset.UTC);
-    private long read;
+    private long next;
     private JSONObject page;
 
     static void follow(String id,JSONObject watch) {
         String league=watch.optString("league");
-        if (!league.isEmpty() && !"premier-league".equals(league)) matches.add(id);
+        if (!league.isEmpty() && !"premier-league".equals(league)) matches.put(id,watch.optLong("kickoff"));
         else matches.remove(id);
     }
-    static boolean covers(String id) { return matches.contains(id); }
+    static boolean covers(String id) { return matches.containsKey(id); }
 
     /** Answers the Premier League path that the alert code asks for. */
     static String fetch(String id,String part) throws Exception {
@@ -54,22 +53,37 @@ final class LeaguePage {
         }
     }
 
+    /** FotMob keeps a match page for ten minutes. Leave it alone just before kickoff, like pageQuiet in leagues.js. */
+    static boolean quiet(long kickoff,long now) { return now>=kickoff-600000L && now<kickoff+120000L; }
+
+    /** When FotMob's own cache will renew this copy, or 0 if a newer one may already be there. */
+    static long freshUntil(HttpURLConnection conn,long now) {
+        return freshUntil(conn.getHeaderField("Cache-Control"),conn.getHeaderField("Age"),now);
+    }
+    static long freshUntil(String control,String age,long now) {
+        java.util.regex.Matcher life=java.util.regex.Pattern.compile("max-age=(\\d{1,6})").matcher(control==null?"":control);
+        if (!life.find()) return 0L;
+        long left=Long.parseLong(life.group(1))-(age!=null && age.matches("\\d{1,6}")?Long.parseLong(age):0L);
+        return left>0?now+Math.min(left,3600L)*1000L:0L;
+    }
+
     private static JSONObject page(String id) throws Exception {
         LeaguePage saved;
         synchronized (pages) { saved=pages.computeIfAbsent(id,key->new LeaguePage()); }
         // The scoreboard, timeline and goals all come from this page, so one download serves them.
         synchronized (saved) {
-            if (System.currentTimeMillis()-saved.read>=20000L) {
-                saved.read=System.currentTimeMillis();
+            long now=System.currentTimeMillis(),kickoff=matches.getOrDefault(id,0L);
+            if (now>=saved.next && !quiet(kickoff,now)) {
+                saved.next=now+20000L;
                 saved.page=null;
-                saved.page=download(id);
+                saved.page=download(id,saved);
             }
             if (saved.page==null) throw new IOException("Match page unavailable");
             return saved.page;
         }
     }
 
-    private static JSONObject download(String id) throws Exception {
+    private static JSONObject download(String id,LeaguePage saved) throws Exception {
         HttpURLConnection conn=(HttpURLConnection)new URL("https://www.fotmob.com/match/"+id).openConnection();
         conn.setRequestProperty("User-Agent","Touchline-Scouting/1.7");
         conn.setUseCaches(false);
@@ -77,12 +91,15 @@ final class LeaguePage {
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(9000);
         ByteArrayOutputStream text=new ByteArrayOutputStream();
+        long fresh;
         try (InputStream in=conn.getInputStream()) {
+            fresh=Math.min(freshUntil(conn,System.currentTimeMillis()),System.currentTimeMillis()+600000L);
             byte[] part=new byte[16384];
             for (int n;(n=in.read(part))>0;) text.write(part,0,n);
         } finally { conn.disconnect(); }
         JSONObject page=parse(text.toString("UTF-8"));
         if (!id.equals(page.getJSONObject("general").getString("matchId"))) throw new IOException("Wrong match");
+        saved.next=Math.max(saved.next,fresh);
         return page;
     }
 

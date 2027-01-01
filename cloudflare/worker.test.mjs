@@ -75,6 +75,22 @@ test('other leagues serve only their own fixtures, table and matches',async t=>{
   assert.equal(urls.length,count);
 });
 
+test("other leagues' pages are kept until FotMob renews them",async t=>{
+  const saved=JSON.parse(readFileSync(new URL('../android/app/src/test/resources/league-page.json',import.meta.url)));
+  let age=200;
+  const {get}=client(t,()=>new Response('<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:saved}})+'</script>',
+    {headers:{'Cache-Control':'public, max-age=600, s-maxage=600','Age':String(age)}}));
+  const first=await get('/live/match/5868133');
+  assert.equal(first.headers.get('Cache-Control'),'public, max-age=400');
+  assert.ok(Math.abs(Number(first.headers.get('X-Fresh-Until'))-Date.now()-400000)<5000);
+  age=700;
+  const other=client(t,()=>new Response('<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:saved}})+'</script>',
+    {headers:{'Cache-Control':'public, max-age=600','Age':String(age)}}));
+  const stale=await other.get('/live/match/5868133');
+  assert.equal(stale.headers.get('Cache-Control'),'public, max-age=15');
+  assert.equal(stale.headers.get('X-Fresh-Until'),null);
+});
+
 test('upstream failure is not cached and full-time feeds preserve the season check',async t=>{
   let count=0;
   const {get}=client(t,url=>{

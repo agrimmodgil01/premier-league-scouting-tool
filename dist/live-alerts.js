@@ -101,6 +101,8 @@ function liveLabel(g, now=Date.now()) {
     const second=feed.period==='SecondHalf';
     const start=feed.timeline?.find(e=>e.eventType===(second?'SECOND_HALF_START':'FIRST_HALF_START'));
     const seconds=Math.floor((now-Date.parse(start?.isoTimestampUtc))/1000);
+    // Wait at the end of a half until the page confirms the whistle.
+    if (pagedMatches.has(g.id) && seconds>=2700) return 'Live · '+(second?'90+':'45+');
     if (seconds>=0 && seconds<4500 && (second || feed.period==='FirstHalf')) {
       return 'Live · '+(Math.floor(seconds/60)+(second?45:0))+':'+String(seconds%60).padStart(2,'0');
     }
@@ -112,8 +114,9 @@ function liveLabel(g, now=Date.now()) {
 function applyLatestScores(fixtures) {
   return fixtures.map(f=>{
     const data=scoreFeeds.get(String(f.code));
-    if (isFinal(f) || !data?.scores || Date.now()-data.checked>pulseLife(f.code)) return f;
-    const final=data.period==='FullTime';
+    const final=data?.period==='FullTime';
+    // A league page can trail the final whistle by an hour, so a full-time score from the match page stays.
+    if (isFinal(f) || !data?.scores || (Date.now()-data.checked>pulseLife(f.code) && !(final && pagedMatches.has(String(f.code))))) return f;
     return {...f,started:true,finished:final,minutes:final?90:data.minute,
       team_h_score:data.scores[0],team_a_score:data.scores[1]};
   });
@@ -702,6 +705,7 @@ function pollLineupAlerts(fixtures,now) {
     const check=lineupChecks.get(id);
     if (check?.game.time===time && check.next>now) continue;
     const paged=pagedMatches.has(id);
+    if (paged && pageQuiet(time,now)) continue;
     lineupChecks.set(id,{game,request:now,next:now+(paged?60000:15000)});
     if (paged) matchPage(id).then(page=>receiveWatchedSheets(id,now,pageSheets(page)));
     else ids.push(id);
@@ -796,7 +800,7 @@ function pollOtherLeagues(now,offline) {
       upcoming.push(f);
       if (now<kickoff-30000) continue;
     }
-    if (offline) continue;
+    if (offline || (pagedMatches.has(id) && pageQuiet(kickoff,now))) continue;
     const over=scoreFeeds.get(id)?.timeline?.some(e=>e.eventType==='SECOND_HALF_END');
     if (over || now-kickoff>4*3600000) {
       subscriptions.delete(id);
@@ -827,8 +831,7 @@ function pollLive() {
       else if (watched) { subscriptions.delete(id); saveWatches(); nativeAlert({type:'off',id}); }
       continue;
     }
-    // The league page already carries every score outside England. Read whole match pages only when needed.
-    if (!watched && !selected && pagedMatches.has(id)) continue;
+    if (!f.started && pagedMatches.has(id) && pageQuiet(kickoff,now)) continue;
     if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) {
       if (watch && now>=kickoff && !(document.hidden && trackerState==='ready')) pollPenalties(id,watch,now);
       checkPulse(f,selected || watched);

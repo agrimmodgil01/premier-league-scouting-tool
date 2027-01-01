@@ -12,6 +12,9 @@ const leagueOf=id=>leagues.find(l=>l.id===id) || homeLeague;
 const pagedMatches=new Map();
 // Matches outside England read a whole page, so they are checked less often.
 const pageInterval=20000;
+// FotMob keeps a match page for ten minutes. Leave it alone just before kickoff, so that the first read
+// afterwards is a new page instead of one that still says the match has not started.
+function pageQuiet(kickoff,now) { return now>=kickoff-600000 && now<kickoff+120000; }
 const pulseLife=id=>pagedMatches.has(String(id))?75000:30000;
 function rememberMatches(fixtures,source=league) {
   if (source===homeLeague) return;
@@ -28,6 +31,8 @@ const leagueLogo=source=>themeAssetBase+'leagues/'+source.id+'/logo.png';
 
 // The public page data behind a league or match. Streamlit has to ask its server for it.
 const pageWaiting=new Map();
+// Each copy says how long it stays the newest one, so it is never downloaded twice.
+const pageCopies=new Map();
 async function livePage(path) {
   if (embedded) return new Promise(resolve=>{
     pageWaiting.get(path)?.(null);
@@ -36,11 +41,21 @@ async function livePage(path) {
     setTimeout(()=>{if (pageWaiting.get(path)===resolve) {pageWaiting.delete(path);resolve(null);}},25000);
   });
   if (!android && !pagesHost) return null;
+  const saved=pageCopies.get(path);
+  if (saved?.until>Date.now()) return saved.page;
+  pageCopies.delete(path);
   const response=await fetch('/live/'+path,{cache:'no-store',signal:AbortSignal.timeout(20000)});
   if (!response.ok) return null;
-  if (pagesHost) return response.json();
-  const data=(await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  return data?JSON.parse(data[1]).props.pageProps:null;
+  const until=Math.min(Number(response.headers.get('X-Fresh-Until')) || 0,Date.now()+(path.startsWith('match/')?600000:3600000));
+  let page;
+  if (pagesHost) page=await response.json();
+  else {
+    const data=(await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+    page=data?JSON.parse(data[1]).props.pageProps:null;
+  }
+  if (page && until>Date.now()) pageCopies.set(path,{page,until});
+  if (pageCopies.size>12) pageCopies.delete(pageCopies.keys().next().value);
+  return page;
 }
 function receivePage({path,page}) {
   const resolve=pageWaiting.get(path);

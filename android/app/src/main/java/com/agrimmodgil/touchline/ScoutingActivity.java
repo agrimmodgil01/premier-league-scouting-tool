@@ -57,7 +57,10 @@ public class ScoutingActivity extends Activity {
             // A league's address redirects to the same address with its name added.
             connection.setInstanceFollowRedirects(path.startsWith("league/"));
             if (connection.getResponseCode() == 200) {
-                return new WebResourceResponse(page ? "text/plain" : "application/json", "UTF-8", connection.getInputStream());
+                WebResourceResponse response = new WebResourceResponse(page ? "text/plain" : "application/json", "UTF-8", connection.getInputStream());
+                if (page) response.setResponseHeaders(Collections.singletonMap("X-Fresh-Until",
+                        String.valueOf(LeaguePage.freshUntil(connection, System.currentTimeMillis()))));
+                return response;
             }
             connection.disconnect();
         } catch (IOException ignored) {

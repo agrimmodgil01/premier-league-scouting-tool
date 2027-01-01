@@ -138,6 +138,18 @@ public class MatchLogicTest {
         assertEquals("Barcelona vs Villarreal",new MatchBoard("5868133",LeaguePage.board(page)).title());
     }
 
+    @Test public void otherLeaguesPagesAreReadWhenFotMobRenewsThem() {
+        assertEquals(401000L,LeaguePage.freshUntil("public, max-age=600, s-maxage=600","200",1000L));
+        assertEquals(601000L,LeaguePage.freshUntil("public, max-age=600",null,1000L));
+        assertEquals(0L,LeaguePage.freshUntil("public, max-age=600","700",1000L));
+        assertEquals(0L,LeaguePage.freshUntil(null,null,1000L));
+        long kickoff=10000000L;
+        assertFalse(LeaguePage.quiet(kickoff,kickoff-600001L));
+        assertTrue(LeaguePage.quiet(kickoff,kickoff-600000L));
+        assertTrue(LeaguePage.quiet(kickoff,kickoff+119999L));
+        assertFalse(LeaguePage.quiet(kickoff,kickoff+120000L));
+    }
+
     @Test public void otherLeaguesLineupsWaitForConfirmation() throws Exception {
         JSONObject page=leaguePage(),watch=new JSONObject().put("8634","Barcelona").put("10205","Villarreal");
         JSONObject sheets=LeaguePage.sheets(page);

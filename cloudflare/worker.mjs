@@ -53,6 +53,12 @@ function leaguePage(html,id) {
     table:[{data:{table:{all:table?.[0]?.data?.table?.all}}}]};
 }
 
+// How much longer FotMob's own cache keeps serving this copy of a page.
+function pageLife(headers) {
+  const life=Number(headers.get('Cache-Control')?.match(/max-age=(\d+)/)?.[1])-Number(headers.get('Age') || 0);
+  return life>0?Math.min(life,3600):0;
+}
+
 export function createWorker(sources,season) {
   const reports=new Set(Object.values(sources).map(String)), others=season.leagues || [];
   function route(path) {
@@ -86,8 +92,12 @@ export function createWorker(sources,season) {
           signal:AbortSignal.timeout(15000)});
         if (!response.ok) throw Error('Upstream '+response.status);
         const data=await parse(response);
-        const result=Response.json(data,{headers:{'Cache-Control':'public, max-age='+ttl,
-          'X-Content-Type-Options':'nosniff'}});
+        // Other leagues' pages stay the same until FotMob renews them, so keep each copy until then.
+        const paged=others.length && (url.pathname.startsWith('/live/league/') ||
+          others.includes(Number(data.general?.leagueId)));
+        const life=paged?pageLife(response.headers):0;
+        const result=Response.json(data,{headers:{'Cache-Control':'public, max-age='+Math.max(ttl,life),
+          ...(life && {'X-Fresh-Until':String(Date.now()+life*1000)}),'X-Content-Type-Options':'nosniff'}});
         ctx.waitUntil(cache.put(key,result.clone()));
         return result;
       } catch (error) {

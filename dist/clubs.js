@@ -333,8 +333,9 @@ async function checkResults(force=false) {
     const page=await livePage('league/'+source.fotmob).catch(()=>null);
     if (fixtureRequestStarted===request) fixtureRequestStarted=0;
     if (source!==league || request!==resultsRequest) return;
-    const fixtures=pageFixtures(page);
-    if (!fixtures) return;
+    const listed=pageFixtures(page);
+    if (!listed) return;
+    const fixtures=applyLatestScores(listed);
     if (!embedded) updateFixtures(fixtures);
     receiveResults(request,fixtures,{table:pageTable(page,fixtures)});
   } else if (embedded) {

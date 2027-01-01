@@ -67,6 +67,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **New or changed `/live/*` data:** update the Worker, `streamlit_app.py` and `ScoutingActivity.java` together.
 - **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
 - **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both. The same goes for `pageTimeline` in `leagues.js` and `LeaguePage.java`, which are tested against the same saved page.
+- **FotMob page age:** FotMob renews a match page every 10 to 13 minutes and a league page about hourly, and no allowed page is faster. Live scores outside England therefore come from match pages. `X-Fresh-Until` (Worker, `ScoutingActivity`) says when to read again, and `pageQuiet`/`LeaguePage.quiet` skip reads around kickoff so that a "not started" copy is not kept. Change both sides together.
 - **League code:** use `atHome()` for anything only the Premier League has. `setLeague` swaps state without a reload, so reset any new league-specific global there and check `league` again after every `await`. Bells carry their own league and club codes in `watch`.
 - **Adding a league:** follow "Adding a league" in `NEW_SEASON.md`.
 - **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.
