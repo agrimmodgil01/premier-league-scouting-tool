@@ -85,14 +85,12 @@ function renderFixtures() {
 }
 
 function buildFixtureScreen() {
-  const options = (items,selected)=>items.map(([id,label])=>
-    '<option value="'+id+'"'+(id===selected?' selected':'')+'>'+escapeText(label)+'</option>').join('');
   const zone = new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'}).formatToParts(new Date())
     .find(part=>part.type==='timeZoneName')?.value || 'local time';
   content.innerHTML='<section class="panel fixture-tools"><div class="fixture-status">'+
     '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(zone)+' · <span id="fixtureChecked"></span></small></div>'+
-    '<label>Club<select id="fixtureClub">'+options([[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</select></label>'+
-    '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:league.rounds},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
+    '<label>Club'+picker('fixtureClub','Club',[[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</label>'+
+    '<label>Matchweek'+picker('fixtureRound','Matchweek',[[0,'All weeks'],...Array.from({length:league.rounds},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</label></section>'+
     '<div class="alert-tools">'+teamAlertPanel()+'<button id="notificationSettings" class="panel">'+
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'+
     '<path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>Notification settings</button></div>'+

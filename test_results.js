@@ -1933,3 +1933,20 @@ test('only the league\'s tall photos are enlarged in small headshots',()=>{
   assert.match(table(),/class=""[^>]*fotmob/);
   for (const [rule] of css.matchAll(/[^}]*series-avatar img[^}]*width:185%/g)) assert.match(rule,/img\.kit-avatar/);
 });
+
+test('drop-downs use the app\'s own menu and report choices like a select',()=>{
+  const files=fs.readdirSync(__dirname+'/dist').filter(name=>name.endsWith('.js') || name==='index.html');
+  for (const name of files.filter(name=>name!=='menus.js')) assert.doesNotMatch(fs.readFileSync(__dirname+'/dist/'+name,'utf8'),/<select/,name);
+  const fired=[], button={id:'club',value:'7',setAttribute(key,value){this[key]=value;},dispatchEvent:event=>fired.push(event.type)};
+  const dialog={dataset:{menu:'club'}};
+  const scope=vm.createContext({escapeText:text=>String(text).replaceAll('&','&amp;'),Event,
+    $:id=>id==='menuDialog'?dialog:button,dismissDialog:(box,after)=>after()});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/menus.js','utf8'),scope);
+  const html=scope.picker('club','Club',[[0,'All & clubs'],[7,'Aston Villa']],7);
+  assert.match(html,/value="7"[^>]*aria-label="Club: Aston Villa">Aston Villa</);
+  assert.match(scope.picker('club','Club',[[0,'All & clubs'],[7,'Aston Villa']],99),/value="0"[^>]*>All &amp; clubs</);
+  scope.chooseFromMenu({dataset:{choice:'1'}});
+  assert.deepEqual(fired,[]); // Choosing the same value again changes nothing.
+  scope.chooseFromMenu({dataset:{choice:'0'}});
+  assert.deepEqual([button.value,button.textContent,button['aria-label'],fired.join()],['0','All & clubs','Club: All & clubs','change']);
+});

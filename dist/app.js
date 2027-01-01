@@ -347,9 +347,6 @@ function percentileRadar(names, series, description) {
   }
   return '<svg class="radar" viewBox="-22 0 346 185" role="img" aria-label="'+escapeText(description)+'">'+drawing+'</svg>';
 }
-function selectOptions(options, value) {
-  return options.map(x => '<option'+(x===value?' selected':'')+'>'+escapeText(x)+'</option>').join('');
-}
 function pagination(page,total,size=pageSize()) {
   const pages=Math.max(1,Math.ceil(total/size));
   return '<div class="list-foot"><span>'+ (total ? (page*size+1)+'–'+Math.min((page+1)*size,total)+' of '+total : '0 results')+'</span><div><button class="more" id="prev" '+(!page?'disabled':'')+'>Previous</button><button class="more" id="next" '+(page+1>=pages?'disabled':'')+'>Next</button></div></div>';
@@ -375,7 +372,7 @@ function renderSimilarity() {
     return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><div class="leader">'+playerAvatar(p,kitUrl(p))+'<div><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+' · '+escapeText(p.style)+'</span></div></div></td><td><span class="role">'+p.pos+'</span></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value==null||reference.value==null?'—':(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value)))+'</td><td><button class="row-btn" data-compare="'+p.id+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
   }).join('');
   content.innerHTML='<div class="cards">'+playerPanel(selected,best?.score)+radar(selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
-    '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page<select id="shortlistSize" class="filter">'+selectOptions([5,10,20,50],shortlistSize)+'</select></label></div>'+
+    '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page'+namedPicker('shortlistSize','Players shown',[5,10,20,50],shortlistSize)+'</label></div>'+
     table(['Rank','Player','Position','Age','Minutes / sample','Contract expiry','Similarity','Market value','Savings','Compare'],rows,true)+(results.length?'':'<p class="empty">'+(!reference.percentiles?'Rankings need a current appearance, 300 weighted minutes and complete current rates.':'No players meet these filters.')+'</p>')+pagination(simPage,results.length)+'</section>';
   if ($('chartToggle')) $('chartToggle').onclick=()=>{
     showBars=!showBars;
@@ -469,6 +466,7 @@ document.addEventListener('click',event=>{
 $('close').onclick=()=>dismissDialog($('dialog'));
 bindPlayerScreen();
 bindLeagues();
+bindMenus();
 // Search the entire roster, but only build buttons as the user approaches them.
 let pickerSource, sortedPlayers;
 function pickPlayer() {
@@ -518,7 +516,7 @@ function renderValueTable(){
 function renderValuation(){
   const cohort=fullRoster?players:players.filter(p=>p.percentiles && p.weightedMinutes>=minuteFloor);
   const cards=[['Players in sample',cohort.length,''],['Flagged undervalued',cohort.filter(p=>p.flag==='Undervalued').length,'green'],['Flagged overvalued',cohort.filter(p=>p.flag==='Overvalued').length,'pink']];
-  content.innerHTML='<div class="value-grid">'+cards.map(([label,v,cls])=>'<div class="value-card panel"><small>'+label+'</small><strong class="'+cls+'">'+v+'</strong></div>').join('')+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Player valuations</h2><span class="count" id="valCount"></span></div><div class="controls"><input class="search lookup" id="query" aria-label="Search player or club" placeholder="Search player or club"><select class="filter" id="pos" aria-label="Position">'+selectOptions(['All positions',...Object.values(role)],positionFilter)+'</select><select class="filter" id="flag" aria-label="Valuation flag">'+selectOptions(['All flags','Undervalued','Overvalued','Within range','Unrated'],flagFilter)+'</select></div></div><div class="scout-filters">'+minutesControl()+'<label class="toggle-label"><input type="checkbox" id="fullRoster" '+(fullRoster?'checked':'')+'>Include full roster</label></div><div id="valRows"></div></section>';
+  content.innerHTML='<div class="value-grid">'+cards.map(([label,v,cls])=>'<div class="value-card panel"><small>'+label+'</small><strong class="'+cls+'">'+v+'</strong></div>').join('')+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Player valuations</h2><span class="count" id="valCount"></span></div><div class="controls"><input class="search lookup" id="query" aria-label="Search player or club" placeholder="Search player or club">'+namedPicker('pos','Position',['All positions',...Object.values(role)],positionFilter)+namedPicker('flag','Valuation flag',['All flags','Undervalued','Overvalued','Within range','Unrated'],flagFilter)+'</div></div><div class="scout-filters">'+minutesControl()+'<label class="toggle-label"><input type="checkbox" id="fullRoster" '+(fullRoster?'checked':'')+'>Include full roster</label></div><div id="valRows"></div></section>';
   bindMinutes(renderValuation);
   $('fullRoster').onchange=e=>{fullRoster=e.target.checked;valPage=0;renderValuation();};
   $('query').value=query;$('query').oninput=e=>{query=e.target.value;valPage=0;renderValueTable();};
@@ -549,7 +547,7 @@ let registerQuery = '', registerClub = 'All clubs', registerGroup = 'All registr
 function renderRegister() {
   const profiles = new Map(players.map(p=>[p.id,p]));
   const clubs = [...new Set(registry.map(r=>r.club))].sort();
-  content.innerHTML = '<section class="results"><div class="result-head"><div class="result-title"><h2>'+(atHome()?'Registered players':'Squad players')+'</h2><span class="count" id="regCount"></span></div><div class="controls"><input class="search lookup" id="regQuery" aria-label="Search registered players" placeholder="Search player or club"><select class="filter" id="regClub" aria-label="Registered club">'+selectOptions(['All clubs',...clubs],registerClub)+'</select><select class="filter" id="regGroup" aria-label="Registration group">'+selectOptions(atHome()?['All registrations','Senior','Under-21']:['All positions',...Object.values(role)],registerGroup)+'</select></div></div><div id="regRows"></div></section>';
+  content.innerHTML = '<section class="results"><div class="result-head"><div class="result-title"><h2>'+(atHome()?'Registered players':'Squad players')+'</h2><span class="count" id="regCount"></span></div><div class="controls"><input class="search lookup" id="regQuery" aria-label="Search registered players" placeholder="Search player or club">'+namedPicker('regClub','Club',['All clubs',...clubs],registerClub)+namedPicker('regGroup',atHome()?'Squad list':'Position',atHome()?['All registrations','Senior','Under-21']:['All positions',...Object.values(role)],registerGroup)+'</div></div><div id="regRows"></div></section>';
   $('regQuery').value=registerQuery;
   function rows() {
     const filtered = registry.filter(r=>(registerClub==='All clubs'||r.club===registerClub) &&
@@ -635,11 +633,9 @@ function renderIdeal() {
     <label for="ideal-stat-${i}">${name}</label><output for="ideal-stat-${i}">${targets[i]}</output>
     <input type="range" id="ideal-stat-${i}" data-stat="${i}" min="0" max="100" value="${targets[i]}">
   </div>`).join('');
-  const positions = Object.entries(role).map(([pos, name]) => '<option value="' + pos + '"' +
-    (pos === idealPosition ? ' selected' : '') + '>' + name + '</option>').join('');
   content.innerHTML = `<div class="ideal-layout">
     <section class="panel"><div class="panel-head"><h2 class="section-name">${icon('profile')}Target profile</h2>
-    <select class="filter" id="idealPosition" aria-label="Player position">${positions}</select></div>
+    ${picker('idealPosition','Position',Object.entries(role),idealPosition)}</div>
     <div class="ideal-controls"><p>Set each per-90 attribute to a percentile within this position. 50 is typical.${idealPosition === 'GK' ? ' Set goals conceded low to target keepers who concede fewer.' : ''}</p>
     ${sliders}<button class="small-btn" id="idealReset">Reset to 50</button></div>
     <div class="scout-filters">

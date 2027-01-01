@@ -36,6 +36,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `leaders.js`: Clubs and Players switch on the table page, player leader rankings
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
 - `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it
+- `menus.js`: every drop-down. Use `picker` or `namedPicker` instead of `<select>`, whose list ignores the theme on phones. The button holds `value` and fires `change`
 - `app.js`: routing (`render`), switching leagues (`setLeague`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend
@@ -68,7 +69,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **League code:** use `atHome()` for anything only the Premier League has. `setLeague` swaps state without a reload, so reset any new league-specific global there and check `league` again after every `await`. Bells carry their own league and club codes in `watch`.
 - **Adding a league:** follow "Adding a league" in `NEW_SEASON.md`.
 - **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.
-- **Dialog order:** Android's back button closes the first open `dialog` in `index.html`, so keep `#playerDialog` and `#leagueDialog` ahead of `#dialog`.
+- **Dialog order:** Android's back button closes the first open `dialog` in `index.html`, so keep `#menuDialog` first, and `#playerDialog` and `#leagueDialog` ahead of `#dialog`.
 - **Never add a match to player totals twice.** Live totals always start from the fitted snapshot.
 - **Seasons:** never write a season, year or season ID outside `dist/season.js`; `test_season.py` fails if you do. Follow `NEW_SEASON.md` for the yearly changeover.
 - **Phone navigation:** below 1021px `nav` becomes the bottom dock. Similarity, Ideal player and Value share its Scout tab through `#scoutSwitch`.

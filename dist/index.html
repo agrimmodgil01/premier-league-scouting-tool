@@ -9,7 +9,7 @@
   <link id="appIcon" rel="icon" href="touchline-icon.png" data-united="touchline-united.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="season.js"></script><script defer src="leagues.js"></script><script defer src="players.js"></script><script defer src="fulltime.js"></script><script defer src="live-alerts.js"></script><script defer src="fixtures.js"></script><script defer src="commentary.js"></script><script defer src="match-centre.js"></script>
-  <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="player.js"></script><script defer src="app.js"></script>
+  <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="player.js"></script><script defer src="menus.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <div id="launch-screen" aria-hidden="true">
@@ -60,6 +60,10 @@
   <div id="content"></div>
   <footer><span>Touchline <b>/</b> <span id="footLeague"></span> <b>/</b> <span id="seasonLabel"></span></span><span id="coverage"></span></footer>
 </main>
+<dialog id="menuDialog" aria-labelledby="menuTitle">
+  <div class="theme-heading"><h2 id="menuTitle"></h2><button type="button" id="menuClose" class="icon-button" aria-label="Close menu">×</button></div>
+  <div id="menuList" role="listbox"></div>
+</dialog>
 <dialog id="playerDialog" aria-labelledby="playerName"><div class="dialog-top"><button id="playerBack" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5m6-7-7 7 7 7"/></svg><span></span></button>
 <div id="playerSteps"><button id="playerPrev" type="button" aria-label="Previous player">‹</button><span id="playerCount"></span><button id="playerNext" type="button" aria-label="Next player">›</button></div>
 <button id="playerClose" type="button" class="icon-button" aria-label="Close player">×</button></div>

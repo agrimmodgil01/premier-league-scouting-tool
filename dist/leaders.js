@@ -47,10 +47,9 @@ function drawTableView() {
   $('subtitle').textContent='Season totals for every '+league.name+' player.';
   const clubs=[...new Set(players.map(p=>p.club))].sort((a,b)=>a.localeCompare(b));
   $('tableBoard').innerHTML='<section class="results leaders"><div class="controls">'+
-    '<label>Stat<select class="filter" id="leaderStat">'+leaderStats.map(([key,label])=>
-      '<option value="'+key+'"'+(key===leaderStat?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-    '<label>Club<select class="filter" id="leaderClub">'+selectOptions(['All clubs',...clubs],leaderClub)+'</select></label>'+
-    '<label>Position<select class="filter" id="leaderPosition">'+selectOptions(['All positions',...Object.values(role)],leaderPosition)+'</select></label>'+
+    '<label>Stat'+picker('leaderStat','Stat',leaderStats,leaderStat)+'</label>'+
+    '<label>Club'+namedPicker('leaderClub','Club',['All clubs',...clubs],leaderClub)+'</label>'+
+    '<label>Position'+namedPicker('leaderPosition','Position',['All positions',...Object.values(role)],leaderPosition)+'</label>'+
     '</div><div id="leaderRows"></div></section>';
   $('leaderStat').onchange=$('leaderClub').onchange=$('leaderPosition').onchange=()=>{
     leaderStat=$('leaderStat').value;
