@@ -972,7 +972,7 @@ async function checkSeason() {
   } catch { /* Network and storage failures leave the current dashboard usable. */ }
   finally { clearTimeout(timer); }
 }
-checkSeason();
+if (atHome()) checkSeason(); // Other leagues check once their saved copy is open.
 document.addEventListener('visibilitychange',checkSeason);
 window.addEventListener('online',()=>{lastCheck=0;checkSeason();});
 setInterval(checkSeason,5*60*1000);
