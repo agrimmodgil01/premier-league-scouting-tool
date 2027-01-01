@@ -76,17 +76,20 @@ function glideTab(nav,places,from,to) {
   nav.classList.add('gliding');
   nav.prepend(pill);
   pill.animate([{transform:'translateX('+(start.left-end.left)+'px) scaleX('+start.width/end.width+')',transformOrigin:'0 50%'},{transform:'none',transformOrigin:'0 50%'}],
-    {duration:240,easing:settle}).onfinish=()=>{
+    {duration:180,easing:settle}).onfinish=()=>{
     if (!pill.isConnected) return;
     pill.remove();
     nav.classList.remove('gliding');
   };
 }
-function slideIn(panel,direction,distance=24) {
-  return panel.animate([{opacity:0,transform:'translateX('+Math.sign(direction)*distance+'px)'},{opacity:1,transform:'none'}],{duration:190,easing:settle});
+// The page can be read from the first frame, so a tab feels instant.
+function slideIn(panel,direction,distance=14) {
+  return panel.animate([{opacity:.35,transform:'translateX('+Math.sign(direction)*distance+'px)'},{opacity:1,transform:'none'}],{duration:130,easing:settle});
 }
 // Slide with a direction between tabs. Without one, fade into another league.
-function turnPage(change,direction=0) {
+// A tapped tab opens at its top, so whatever lies below the first screen waits until the page has settled.
+let arriving;
+function turnPage(change,direction=0,tapped=false) {
   if (turning) return change();
   if (!direction) scoresSince=Date.now();
   lastChart='';
@@ -94,9 +97,14 @@ function turnPage(change,direction=0) {
   const nav=wideTabs.matches && document.querySelector('.bar nav'), from=nav && openTab(nav), main=content.parentElement;
   const places=nav && !nav.classList.contains('gliding') && new Map(Array.from(nav.querySelectorAll('a'),a=>[a.id,{left:a.offsetLeft,top:a.offsetTop,width:a.offsetWidth,height:a.offsetHeight}]));
   entering?.cancel();
+  if (tapped) {
+    content.classList.add('arriving');
+    clearTimeout(arriving);
+    arriving=setTimeout(()=>content.classList.remove('arriving'),170);
+  }
   turning=true;
   try { change(); } finally { turning=false; }
-  entering=direction?slideIn(main,direction):main.animate({opacity:[0,1]},{duration:240,easing:'ease-out'});
+  entering=direction?slideIn(main,direction):main.animate({opacity:[.2,1]},{duration:160,easing:'ease-out'});
   const to=nav && openTab(nav);
   if (places && from && to && from!==to) glideTab(nav,places,from,to);
   drawChart(content);

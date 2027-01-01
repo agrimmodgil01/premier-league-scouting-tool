@@ -241,7 +241,7 @@ function drawSchedule(filterChanged=false) {
   const row=(game,kind)=>fixtureRow(game,kind,names,view);
   function block(title,games,kind) {
     const weeks=[...new Set(games.map(m=>m.round).filter(Number.isInteger))];
-    return '<section class="fixture-day '+kind+'"><div class="day-head"><h2 class="section-name">'+
+    return '<section class="fixture-day '+kind+'" style="--rows:'+games.length+'"><div class="day-head"><h2 class="section-name">'+
       icon(kind==='scheduled'?'calendar':'pitch')+escapeText(title)+'</h2><small>'+
       (weeks.length===1?'Matchweek '+weeks[0]:games.length+(games.length===1?' match':' matches'))+
       '</small></div><div class="panel">'+games.map(g=>row(g,kind)).join('')+'</div></section>';

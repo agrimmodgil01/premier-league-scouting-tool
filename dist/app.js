@@ -448,7 +448,7 @@ function renderSimilarity() {
     return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><div class="leader">'+playerAvatar(p)+'<div><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club,p.clubCode)+' · '+escapeText(p.role)+(p.league===league.id?'':' · '+escapeText(leagueOf(p.league).name))+'</span></div></div></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+levelText(p)+'</td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value==null||reference.value==null?'—':(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value)))+'</td><td><button class="row-btn" data-compare="'+key(p)+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
   }).join('');
   const empty=!styles?'Playing styles couldn’t load.':!profile?'Matches need about 300 league minutes, with a game this season.':'No players meet these filters.';
-  content.innerHTML='<div class="cards">'+playerPanel(profile,selected,best?.score)+radar(profile,selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
+  content.innerHTML='<div class="cards">'+playerPanel(profile,selected,best?.score)+radar(profile,selected)+'</div><section class="results style-results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
     '<div class="scout-filters style-filters"><label>Search in'+picker('searchIn','Search in',[['',league.name],['all','All five leagues']],allLeagues?'all':'')+'</label><label>What matters most'+picker('styleFocus','What matters most',[['','Whole style'],...(pool?.areas || []).map(a=>[a,a])],styleFocus)+'</label>'+(keeper?'':'<label>Level'+picker('levelFilter','Level',levelChoices,levelFilter)+'</label>')+'</div>'+
     '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page'+namedPicker('shortlistSize','Players shown',[5,10,20,50],shortlistSize)+'</label></div>'+
     table(['Rank','Player','Age','Minutes / sample','Contract expiry','Style match','Level','Market value','Savings','Compare'],rows,true)+(results.length?'':!styles && !stylesFailed?skeleton('rows'):'<p class="empty">'+empty+'</p>')+pagination(simPage,results.length)+'</section>';
@@ -525,31 +525,17 @@ for (const dialog of document.querySelectorAll('dialog')) {
   });
 }
 
-// Animate disclosure height without leaving a fixed size after the contents change.
-const disclosures=new WeakMap();
+// A menu opens and closes at once. Only its contents fade in: animating the height lays out the whole page on every frame.
 document.addEventListener('click',event=>{
-  const summary=event.target.closest('summary');
-  const menu=summary?.parentElement;
-  if (event.defaultPrevented || menu?.tagName!=='DETAILS' || !menu.animate ||
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  event.preventDefault();
-  const previous=disclosures.get(menu);
-  if (previous) {
-    previous.reverse();
-    return;
-  }
-  const start=menu.getBoundingClientRect().height;
-  const opening=!menu.open;
-  if (opening) menu.open=true;
-  const end=opening?menu.getBoundingClientRect().height:
-    summary.getBoundingClientRect().height+menu.offsetHeight-menu.clientHeight;
-  const animation=menu.animate([{height:start+'px',overflow:'hidden'},{height:end+'px',overflow:'hidden'}],
-    {duration:opening?215:165,easing:'cubic-bezier(.2,.75,.25,1)'});
-  disclosures.set(menu,animation);
-  animation.onfinish=()=>{
-    menu.open=animation.playbackRate>0?opening:!opening;
-    disclosures.delete(menu);
-  };
+  const menu=event.target.closest('summary')?.parentElement;
+  if (event.defaultPrevented || menu?.tagName!=='DETAILS' || menu.open || !canMove()) return;
+  // The browser opens it right after this tap, and this runs before the frame that shows it.
+  requestAnimationFrame(()=>{
+    if (!menu.open) return;
+    try {
+      menu.animate({opacity:[.25,1],transform:['translateY(-6px)','none']},{duration:120,easing:settle,pseudoElement:'::details-content'});
+    } catch { /* Older WebViews cannot move this part alone. It is already open. */ }
+  });
 });
 $('close').onclick=()=>dismissDialog($('dialog'));
 bindPlayerScreen();
@@ -785,14 +771,21 @@ function render(){
   turnPage(()=>{
     draw();
     if (tapped) window.scrollTo(0,0);
-  },pageOrder.indexOf(view)-pageOrder.indexOf(renderedView) || 1);
+  },pageOrder.indexOf(view)-pageOrder.indexOf(renderedView) || 1,tapped);
 }
 // A new tab opens at its top. Tapping the open tab again goes back up. The browser's back button keeps its own place.
 document.addEventListener('click',event=>{
   const link=event.target.closest?.('a[href^="#"]');
   if (!link) return;
-  if (link.getAttribute('href')!==currentView()) linkTapped=true;
+  const view=link.getAttribute('href'), other=view!==currentView();
+  if (other) linkTapped=true;
   else window.scrollTo({top:0,behavior:canMove()?'smooth':'auto'});
+  if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  // Draw within the tap itself. The browser's own hashchange event arrives a frame or more later.
+  event.preventDefault();
+  if (!other) return;
+  history.pushState(null,'',view);
+  render();
 });
 function drawPage(view){
   if (view!=='#fixtures') stopSoundTest();
@@ -837,6 +830,8 @@ function drawPage(view){
   renderedView=view;
 }
 window.addEventListener('hashchange',render);render();watchLoading();
+// Fetch the transfers once the app has settled, so that the first visit has something to show.
+setTimeout(loadTransfers,4000);
 
 const cacheKey = 'touchline-season-'+seasonConfig.key+'-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.

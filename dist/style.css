@@ -155,7 +155,7 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
   [data-view=table] .bar nav::before{transform:translateX(calc(200% + 4px))}
   [data-view=transfers] .bar nav::before{transform:translateX(calc(300% + 6px))}
   :is([data-view=similarity],[data-view=ideal],[data-view=valuation],[data-view=register]) .bar nav::before{transform:translateX(calc(400% + 8px))}
-  @media(prefers-reduced-motion:no-preference){.bar nav::before{transition:transform .24s cubic-bezier(.3,.7,.2,1)}}
+  @media(prefers-reduced-motion:no-preference){.bar nav::before{transition:transform .18s cubic-bezier(.3,.7,.2,1)}}
   #liveCount:not([hidden]){position:absolute;top:8px;left:calc(50% + 9px);width:9px;height:9px;padding:0;overflow:hidden;color:transparent;font-size:0}
   :is([data-view=similarity],[data-view=ideal],[data-view=valuation],[data-view=register]) #scoutSwitch{display:flex}
 }
@@ -575,7 +575,7 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
   dialog[open]{animation:dialog-in 195ms cubic-bezier(.18,.78,.22,1)}
   dialog[open]::backdrop{animation:backdrop-in 140ms ease-out}
   dialog[open].closing::backdrop{animation:backdrop-out 145ms ease-in forwards}
-  .team-alerts summary:after{transition:transform 185ms ease}
+  .team-alerts summary:after{transition:transform 120ms ease}
   dialog[open].swipe-away::backdrop{animation:backdrop-out 205ms ease-in forwards}
   @keyframes backdrop-out{to{opacity:0}}
   @keyframes dialog-in{from{opacity:0;transform:translateY(16px)}}
@@ -1075,6 +1075,16 @@ dialog::backdrop{touch-action:none}
 .android-app .pick-list .pick:nth-child(n+25){content-visibility:auto;contain-intrinsic-block-size:auto 96px}
 .android-app .members-panel{content-visibility:auto;contain-intrinsic-block-size:auto 920px}
 .android-app .fixture-day,.android-app .ideal-list{contain:layout style}
+/* A tapped tab draws the first screen alone. turnPage adds the rest below once the page has settled. */
+@media(max-width:1020px){
+  .arriving :is(.fixture-day:nth-child(n+3),.style-results,.match-bench,.members-panel,.story:nth-child(n+7),.deal-card:nth-child(n+4)){content-visibility:hidden}
+  .arriving .fixture-day{contain-intrinsic-block-size:calc(var(--rows)*65px + 35px)}
+  .arriving .style-results{contain-intrinsic-block-size:3400px}
+  .arriving .match-bench{contain-intrinsic-block-size:55px}
+  .arriving .members-panel{contain-intrinsic-block-size:920px}
+  .arriving .story{contain-intrinsic-block-size:150px}
+  .arriving .deal-card{contain-intrinsic-block-size:420px}
+}
 @media(prefers-reduced-motion:no-preference){
   .android-app dialog[open]{animation-duration:155ms}
 }

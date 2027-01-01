@@ -2394,6 +2394,24 @@ test('a page changes at once without movement, and an inner change joins the out
   assert.deepEqual(done,['still','inner']);
 });
 
+test('a tapped tab leaves what is below the first screen until the page has settled',()=>{
+  const scope=motionScope(), marks=new Set(), waits=[];
+  const classList={add:name=>marks.add(name),remove:name=>marks.delete(name)};
+  scope.content={classList,parentElement:{animate:()=>({cancel(){}})},querySelector:()=>null};
+  scope.document.querySelector=()=>null;
+  scope.setTimeout=(done,ms)=>waits.push([done,ms]);
+  scope.clearTimeout=()=>{};
+  let during;
+  scope.turnPage(()=>{during=marks.has('arriving');},1,true);
+  assert.equal(during,true);
+  assert.ok(waits[0][1]<250);
+  waits[0][0]();
+  assert.equal(marks.size,0);
+  // The browser's back button returns to its own place on the page, so everything is drawn at once.
+  scope.turnPage(()=>{during=marks.has('arriving');},-1);
+  assert.equal(during,false);
+});
+
 test('every loading shape is drawn and names what is loading',()=>{
   const scope=motionScope();
   for (const shape of vm.runInContext('Object.keys(boneShapes)',scope)) {
