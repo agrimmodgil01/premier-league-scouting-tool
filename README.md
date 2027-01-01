@@ -73,9 +73,30 @@ The stability preset chooses the lowest tested threshold within 0.03 of the best
 
 To reproduce the calibration, use the 6 December season CSV from commit 8653430 and run `python calibrate_profiles.py <cache-directory>`, followed by `python build_data.py`. The script downloads and caches the 38 gameweeks and player-code crosswalk and writes history, action-specific priors, and per-action validation results into `profile_history.json`. [Historical match and FPL data](https://github.com/olbauday/FPL-Core-Insights/tree/main/data/2025-2026)
 
-## Try a scouting brief
+## Similarity finder
 
-Select **Declan Rice**, set **Age under** to **25** and the strict budget to **€30m**. In this snapshot, **James McAtee** leads at **94.9%** similarity and **€22m**. Compare the per-90 actions to see where the profiles differ. The similarity score describes the shape of the two profiles. Match footage and team context matter when assessing a replacement.
+Select a player and the finder ranks those who play the same way, in one league or in all five. It uses what players did in their matches, and nothing from market values or reputation.
+
+| Part | How it works |
+| --- | --- |
+| Profile | 30 actions per 90 minutes and 7 shares, such as line-breaking passes, duels won and touches in the box. Goalkeepers have 16 actions of their own. Every action is relative to the league's average |
+| Place | Where a player starts on the lineup drawing: how far up, how wide and on which side. Midfielders and forwards share one pool, because sources disagree about wingers |
+| Recency | A match counts half after 180 days. Last season fills in small samples, and 300 minutes of average play are added to everyone |
+| Style match | A Mahalanobis distance learned from players seen in two separate sets of matches. Steady actions count more, and actions that always move together count once. 90% is typical for one player compared with their own earlier matches, and 25% for two random players |
+| Level | Average match rating against the league's average, plus the league's strength, as a place among the same position in five leagues. Strength comes from 110 players who changed league. Goalkeepers have no level, because their ratings do not repeat |
+| Confidence | From the less seen player's weighted minutes: low under 600, medium under 900, high from 900 |
+
+**How accurate it is.** Each profile from last season was compared with everyone's profile from this season. A good measure of style should find the same player again. Players used to learn the comparison were never used to test it.
+
+| Test, in the top five of all five leagues | Players | Result |
+| --- | ---: | ---: |
+| Same club a season later | 459 | 73% |
+| After a change of club | 127 | 47% |
+| Goalkeepers | 66 | 50% |
+
+The previous version, six percentiles compared by cosine, found 18% and 11% in the same kind of test. Adjusting for possession and for the strength of each opponent was tested too. Neither predicted a player's next matches better, so neither is used. Match data cannot show runs without the ball, sprint speed or how a player fits a coach's plan.
+
+`refresh_similarity.py` updates `static/leagues/similarity-v1.json` at most every three hours, after new matches. `calibrate_similarity.py` learns the comparison once or twice a season. `similarity.py` holds the calculations.
 
 ## Run and refresh
 
@@ -104,7 +125,7 @@ The roster, season minutes, starts, goals, fantasy assists, expected goals and a
 
 Transfermarkt contract and value observations are linked by FPL player and club in [pl-catalogue](https://github.com/oladeeayo/pl-catalogue), a compilation for non-commercial use. The [19 November Transfermarkt export](https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11) supplies newer observed values where identities and clubs match. The profile shows the reported valuation date or snapshot date. Contracts in this snapshot come from October. No unavailable contract or market value is estimated as a source fact.
 
-Cosine similarity uses within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 34% on this snapshot. Small early-season position groups limit precision.
+The similarity finder has [its own section](#similarity-finder). The radar on the ideal player page and the bars on the player screen use within-position percentiles. Three k-means clusters per position describe playing style. Position-specific ridge regressions use age, squared age, log minutes and per-90 actions to estimate log market value. Each prediction holds out the player being valued. The model flags a difference of at least 20% from a recorded value. The median held-out absolute percentage error is about 34% on this snapshot. Small early-season position groups limit precision.
 
 ## Fixtures and live scores
 

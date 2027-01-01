@@ -489,34 +489,72 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/scouting.js','utf8'),scouting);
 const roster=JSON.parse(fs.readFileSync(__dirname+'/dist/season-v1.json','utf8')).players;
 const rice=roster.find(p=>p.name==='Declan Rice');
 
-test('similar players are ranked by score within the position and every filter',()=>{
-  const ids=rows=>Array.from(rows,r=>r.p.id);
-  const all=scouting.findReplacements(roster,rice,{onlyCheaper:false});
-  assert.ok(all.length>20);
+const styleFeed=JSON.parse(fs.readFileSync(__dirname+'/static/leagues/similarity-v1.json','utf8'));
+const riceStyle=styleFeed.players.find(p=>p.league==='premier-league' && p.id===rice.id);
+const stylePool=styleFeed.pools[riceStyle.pool];
+
+test('similar players are ranked by style within the position, across leagues and for every filter',()=>{
+  const ids=rows=>Array.from(rows,r=>r.p.league+r.p.id);
+  const find=(filters,reference=riceStyle)=>scouting.findReplacements(styleFeed.players,reference,styleFeed.pools[reference.pool],filters);
+  const all=find({onlyCheaper:false});
+  assert.ok(all.length>100);
+  assert.ok(new Set(Array.from(all,r=>r.p.league)).size===5);
   assert.ok(all.every((r,i)=>!i || all[i-1].score>=r.score));
-  assert.ok(all.every(({p,score})=>p.pos==='MF' && p.id!==rice.id && p.status!=='u' &&
-    p.weightedMinutes>=900 && score>0 && score<=1));
-  const brief=scouting.findReplacements(roster,rice,{budget:30,ageLimit:'25'});
-  assert.ok(brief.length);
-  assert.ok(brief.every(({p})=>p.age<25 && p.value<30));
+  assert.ok(all.every(({p,score})=>p.pool===riceStyle.pool && p.fotmob!==riceStyle.fotmob && p.status!=='u' &&
+    p.weightedMinutes>=900 && score>=0 && score<=1));
+  const brief=find({budget:30,ageLimit:'25',leagueId:'premier-league'});
+  assert.ok(brief.every(({p})=>p.age<25 && p.value<30 && p.league==='premier-league'));
   assert.ok(ids(brief).every(id=>ids(all).includes(id)));
-  for (const p of roster.filter(p=>!p.percentiles)) assert.equal(scouting.findReplacements(roster,p).length,0);
+  assert.equal(scouting.findReplacements(styleFeed.players,undefined,undefined).length,0);
 });
 
-test('filters are exact at their limits and never pass an unknown age, value or contract',()=>{
-  const base={...rice,id:'candidate',age:24.99,weightedMinutes:1800,value:30,contract:'2027-06-30'};
-  const limits={ageLimit:'25',minuteFloor:1800,budget:30,strictBudget:false,contractLimit:'2027-06-30',sameStyle:true};
-  const found=(changes={},filters=limits)=>scouting.findReplacements([{...base,...changes}],rice,filters).length;
+test('a style score is 100% for the same profile, equal both ways and falls with distance',()=>{
+  const pool={metrics:[{group:'Passing'},{group:'Defending'}],matrix:[[2,.5],[.5,1]],size:2,power:2};
+  const at=(x,y)=>({z:[x,y]}), score=(a,b,focus)=>scouting.styleScores(pool,a,[b],focus)[0];
+  assert.equal(score(at(40,10),at(40,10)),1);
+  assert.equal(score(at(0,0),at(100,50)),score(at(100,50),at(0,0)));
+  assert.ok(score(at(0,0),at(100,0))>score(at(0,0),at(200,0)));
+  // One extreme number cannot decide a match on its own.
+  assert.equal(score(at(0,0),at(300,0)),score(at(0,0),at(900,0)));
+  // Choosing an area makes differences there count more, and others less.
+  assert.ok(score(at(0,0),at(100,0),'Passing')<score(at(0,0),at(100,0)));
+  assert.ok(score(at(0,0),at(0,100),'Passing')>score(at(0,0),at(0,100)));
+});
+
+test('filters are exact at their limits and never pass an unknown age, value, contract or level',()=>{
+  const reference={...riceStyle,level:80,style:'A'};
+  const base={...reference,fotmob:'candidate',age:24.99,weightedMinutes:1800,value:30,contract:'2027-06-30'};
+  const limits={ageLimit:'25',minuteFloor:1800,budget:30,strictBudget:false,contractLimit:'2027-06-30',sameStyle:true,level:'similar',
+    leagueId:'premier-league'};
+  const found=(changes={},filters=limits)=>scouting.findReplacements([{...base,...changes}],reference,stylePool,filters).length;
   assert.equal(found(),1);
   assert.equal(found({},{...limits,strictBudget:true}),0);
-  for (const change of [{age:25},{age:null},{weightedMinutes:1799},{contract:null},{contract:'2027-07-01'},
-      {style:'different'},{pos:'GK'},{id:rice.id},{value:30.1},{value:null},{status:'u'},{percentiles:null}])
+  for (const change of [{age:25},{age:null},{weightedMinutes:1799},{contract:null},{contract:'2027-07-01'},{level:69},{level:null},
+      {style:'different'},{pool:'GK'},{fotmob:riceStyle.fotmob},{value:30.1},{value:null},{status:'u'},{league:'laliga'}])
     assert.equal(found(change),0,JSON.stringify(change));
+  assert.equal(found({level:70}),1);
+  assert.equal(found({level:80},{onlyCheaper:false,level:'better'}),0);
+  assert.equal(found({level:81},{onlyCheaper:false,level:'better'}),1);
   const cheaper={onlyCheaper:true};
-  assert.equal(found({value:rice.value-1},cheaper),1);
-  assert.equal(found({value:rice.value},cheaper),0);
+  assert.equal(found({value:reference.value-1},cheaper),1);
+  assert.equal(found({value:reference.value},cheaper),0);
   assert.equal(found({value:null},cheaper),0);
-  assert.equal(found({value:null,age:null,contract:null},{onlyCheaper:false}),1);
+  assert.equal(found({value:null,age:null,contract:null,level:null},{onlyCheaper:false}),1);
+});
+
+test('a match is explained by unusual shared actions and the largest differences',()=>{
+  const metric=(label,group,extra={})=>({label,group,mean:1,sd:.5,factor:2,root:true,...extra});
+  const pool={metrics:[metric('Shots','Finishing'),metric('Goals','Finishing'),metric('Box','Finishing'),metric('Tackles','Defending'),
+    metric('Passes','Passing',{hidden:true}),metric('Lost','Carrying',{neutral:true})],areas:['Finishing','Defending']};
+  const a={z:[200,150,140,-100,300,200],weightedMinutes:1500}, b={z:[190,140,150,100,300,200],weightedMinutes:700};
+  const {alike,different}=scouting.explainMatch(pool,a,b);
+  assert.deepEqual(Array.from(alike,r=>r.metric.label),['Shots','Goals']);
+  assert.deepEqual(Array.from(different,r=>r.metric.label),['Tackles']);
+  assert.equal(scouting.actionRate(pool.metrics[0],100),4.5);
+  assert.equal(scouting.matchConfidence(a,b),'Medium');
+  assert.equal(scouting.matchConfidence(a,{weightedMinutes:900}),'High');
+  assert.equal(scouting.matchConfidence(a,{weightedMinutes:599}),'Low');
+  assert.deepEqual(Array.from(scouting.areaPercentiles(pool,[a,b],b)),[.25,.75]);
 });
 
 test('valuation flags start at exactly 20% and need both values',()=>{
@@ -2041,7 +2079,12 @@ test('scores outside England come from match pages and wait for the whistle',()=
 
 test('small headshots use the light photo and only tall league photos are enlarged',()=>{
   const source=fs.readFileSync(__dirname+'/dist/app.js','utf8'), css=fs.readFileSync(__dirname+'/dist/style.css','utf8');
-  const scope=vm.createContext({escapeText:String,atHome:()=>scope.home,home:true});
+  const scope=vm.createContext({escapeText:String,atHome:()=>scope.home,home:true,homeLeague:{id:'premier-league'}});
+  vm.runInContext(source.slice(source.indexOf('const fromHome'),source.indexOf('let clubCodes'))+
+    source.slice(source.indexOf('function avatarFallback'),source.indexOf('function ',source.indexOf('function playerAvatar')+10)),scope);
+  // The finder lists players of other leagues, whose numbers can belong to someone else's photo here.
+  const visitor={name:'Visitor',kit:'204480',fotmob:'204480',league:'laliga'};
+  assert.doesNotMatch(scope.playerAvatar(visitor)+scope.kitUrl(visitor),/premierleague/);
   vm.runInContext(source.slice(source.indexOf('function kitUrl'),source.indexOf('let clubCodes'))+
     source.slice(source.indexOf('function avatarFallback'),source.indexOf('function ',source.indexOf('function playerAvatar')+10)),scope);
   const player={name:'Declan Rice',kit:'204480',fotmob:'606212'};

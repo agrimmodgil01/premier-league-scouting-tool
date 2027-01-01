@@ -39,10 +39,16 @@ STATS = {
     "fouls": "fouls", "fouled": "was_fouled", "offsides": "Offsides", "penalties_conceded": "conceded_penalties",
     "saves": "saves", "goals_conceded": "goals_conceded", "penalties_saved": "saved_penalties",
     "claims": "keeper_high_claim", "punches": "punches",
+    "rating": "rating_title", "npxg": "expected_goals_non_penalty", "final_third_passes": "passes_into_final_third",
+    "line_breaking_passes": "line_breaking_passes", "accurate_crosses": "accurate_crosses",
+    "dispossessed": "dispossessed", "dribbled_past": "dribbled_past", "ground_duels_won": "ground_duels_won",
+    "sweeper": "keeper_sweeper", "throws": "player_throws", "goals_prevented": "goals_prevented",
+    "xgot_faced": "expected_goals_on_target_faced",
 }
-ATTEMPTS = {"accurate_passes": "passes", "accurate_long_balls": "long_balls", "aerials_won": "aerials"}
+ATTEMPTS = {"accurate_passes": "passes", "accurate_long_balls": "long_balls", "aerials_won": "aerials",
+            "successful_dribbles": "dribbles", "accurate_crosses": "crosses", "ground_duels_won": "ground_duels"}
 COLUMNS = ["match", "date", "round", "player", "name", "team", "pos", "start", "minutes", "clean_sheets", "yellow", "red",
-           *STATS, *ATTEMPTS.values()]
+           *STATS, *ATTEMPTS.values(), "opta", "x", "y"]
 # The dashboard's player screen reads these totals under the names used by the Premier League.
 # A minus sign takes one column from another.
 DETAILS = {
@@ -172,6 +178,10 @@ def appearances(p, game):
                 row[column] = number(stat.get("value"))
                 if column in ATTEMPTS:
                     row[ATTEMPTS[column]] = number(stat.get("total"))
+            # Starters' places on the lineup drawing, from 0 to 1: across the pitch, then up it from their own goal.
+            place = p_.get("verticalLayout") or {} if starter else {}
+            row.update(opta=(content["playerStats"].get(pid) or {}).get("optaId") or "",
+                       x=place.get("x", ""), y=place.get("y", ""))
             rows.append(row)
     if sum(r["start"] for r in rows) != 22 or not 1400 <= sum(r["minutes"] for r in rows) <= 2000:
         raise ValueError("Player minutes do not add up to a full match")
@@ -307,7 +317,7 @@ def refresh_clubs(league, limit, now, cache=None, pause=.6, load=page_props):
         raise ValueError("Completed matches are missing from the league page")
     reports, whistles = dict(previous.get("matchReports", {})), dict(previous.get("finalWhistles", {}))
     rows = read_rows(folder / "appearances.csv")
-    saved = {r["match"] for r in rows}
+    saved = {r["match"] for r in rows if r.get("opta")}  # Older rows lack the actions that playing styles need.
     problems, played = [], set()
     for f in finals:
         mid, scores = str(f["code"]), [f["team_h_score"], f["team_a_score"]]

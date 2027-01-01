@@ -10,6 +10,8 @@ on:
     paths:
       - '.github/workflows/league-data.yml'
       - 'refresh_league.py'
+      - 'refresh_similarity.py'
+      - 'similarity.py'
       - 'dist/season.js'
 permissions:
   contents: write
@@ -30,7 +32,7 @@ jobs:
           python-version: '3.14'
           cache: pip
       - run: python -m pip install scikit-learn==1.9.1
-      - run: python -m unittest -v test_leagues
+      - run: python -m unittest -v test_leagues test_similarity
       - name: Refresh each league and publish what changed
         shell: bash
         run: |
@@ -44,5 +46,9 @@ jobs:
             # Open dashboards read the feeds from GitHub, so this commit needs no new website build.
             git diff --cached --quiet || git commit -m "[CF-Pages-Skip] Refresh $league data"
           done
+          # Playing styles for all five leagues, from the matches saved above and the Premier League's own.
+          python refresh_similarity.py || failed=1
+          git add -- leagues/premier-league static/leagues/similarity-v1.json
+          git diff --cached --quiet || git commit -m "[CF-Pages-Skip] Refresh player similarity"
           git push origin HEAD:main || failed=1
           exit $failed

@@ -17,6 +17,8 @@ The browser also calls the league API directly for live scores, timelines and co
 Despite the name, edit it by hand. There is no bundler, framework or npm install. Only these files are generated, so never edit them:
 
 - `season-v1.json`, `players.js`: `build_data.py`
+- `static/leagues/similarity-v1.json`, `leagues/premier-league/appearances.csv`: `refresh_similarity.py`
+- `similarity/history.csv`, `similarity/model.json`: `calibrate_similarity.py`
 - `clubs-v1.json`: `refresh_clubs.py`
 - `h2h.js`: `build_h2h.py`
 - `static/leagues/<id>/*.json` and `leagues/<id>/*.csv`: `refresh_league.py`
@@ -32,7 +34,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `commentary.js`, `match-centre.js`: live and finished match dialog
 - `preview.js`: upcoming match dialog, weather, head-to-head, predicted lineups
 - `clubs.js`: squads page, league table, club feed and result polling
-- `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`
+- `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`. Similarity reads `static/leagues/similarity-v1.json`, which covers all five leagues and loads when the finder opens (`loadStyles` in `app.js`)
 - `leaders.js`: Clubs and Players switch on the table page, player leader rankings
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
 - `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it
@@ -46,6 +48,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `build_data.py` fits profiles, style clusters and value estimates from `season.csv` and `profile_history.json`.
 - `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
 - `refresh_league.py <league>` builds everything for a league outside England from public FotMob pages. Never use FotMob's `/api/`: its robots.txt forbids it. Each finished match is read once into `leagues/<id>/appearances.csv`; `leagues/<id>/names.json` maps openfootball club names for head-to-head.
+- `similarity.py` holds the playing-style calculations, `refresh_similarity.py` builds the feed after new matches and `calibrate_similarity.py` learns the comparison and tests it. Check any change to the calculations against the `tests` it prints. Players are joined across leagues and seasons by FotMob ID; `opta` links them to the Premier League's own data.
 - `calibrate_profiles.py` builds `profile_history.json` once per season, or a league's own with `--league`.
 - `.github/workflows/`: `season-data.yml` runs every two hours. `club-data.yml` runs hourly, plus every ten minutes from 11:00 to 23:59 UTC. `league-data.yml` refreshes the other leagues on a similar schedule.
 
@@ -53,7 +56,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest -v test_scouting test_clubs test_refresh test_leagues test_season test_app_version test_streamlit
+python -m unittest -v test_scouting test_clubs test_refresh test_leagues test_similarity test_season test_app_version test_streamlit
 node cloudflare/build.mjs                    # required before the worker tests
 node --test test_results.js cloudflare/worker.test.mjs
 python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404

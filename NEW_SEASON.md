@@ -55,11 +55,24 @@ python calibrate_profiles.py .calibration --league laliga  # last season's rates
 python refresh_league.py laliga --contracts 600
 ```
 
+Then build the similarity finder's feed once, for every league together. Delete the old
+`leagues/premier-league/appearances.csv` first.
+
+```sh
+python calibrate_similarity.py .calibration    # last season's playing styles, in similarity/history.csv
+python refresh_similarity.py --reports 400 --every 0
+```
+
+- [ ] Run both again in winter, once every league has played 90 matches. Only then can the script learn how to compare
+      players, measure the strength of each league and test itself. Until then it keeps the saved `similarity/model.json`.
+
 ### Adding a league
 
 Add it to `leagues` in `dist/season.js`: `fotmob` is the number in its FotMob address, `history` its openfootball file
 and `since` the first season that file covers. `scores` is optional and names a source in `quickScores` in
 `cloudflare/worker.mjs` with the league's ID there. Without it, scores come from FotMob's pages.
+
+Run `calibrate_similarity.py` again too: a league without a strength in `similarity/model.json` stops the similarity feed.
 
 Create `names.json`, using every club name that openfootball has used since then, and run the commands above. The
 website, the backup, the app, the refresh job and `test_leagues.py` read the same list. The Worker matches clubs in the
