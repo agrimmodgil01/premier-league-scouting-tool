@@ -1614,7 +1614,7 @@ test('without a match report the timeline takes its minutes from the league',()=
   const event=(eventType,playerId,minutes)=>({eventType,playerId,minutes,seconds:10,periodId:'1'});
   const timeline=[event('GOAL','11',8),event('GOAL','22',23),event('PENALTY_SCORED','11',46)];
   const shown=list=>list.map(e=>[e.kind,e.detail,e.time,e.home].join()).join('|');
-  assert.equal(shown(scope.fixtureActions({actions},timeline)),'Goal,Ann,9,true|Goal,Bo,24,false|Goal,Ann,45+2,true|Yellow card,Cy,,false');
+  assert.equal(shown(scope.fixtureActions({actions},timeline)),'Goal,Ann,9,true|Goal,Ann,45+2,true|Goal,Bo,24,false|Yellow card,Cy,,false');
   // A goal that one feed has not caught up with keeps its count instead of a wrong minute.
   assert.equal(shown(scope.fixtureActions({actions},timeline.slice(0,1))),'Goal,Ann × 2,,true|Goal,Bo,,false|Yellow card,Cy,,false');
 });
@@ -1789,6 +1789,39 @@ test('scoreboard sorts scorers, credits own goals to the opponent and hides stal
   assert.equal(app.leagueMinute({minutes:74,seconds:0,periodId:'2',eventType:'GOAL'}),'74');
   game.scores=[2,0];
   assert.equal(summary()[1],'');
+});
+
+test('a new goal joins the timeline before the match report has it, and only once',()=>{
+  const app=createContext({escapeText:String,players:[{id:'1',kit:'10',name:'A'},{id:'2',kit:'11',name:'B'},{id:'3',kit:'20',name:'C'}]});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),app);
+  const roster=[{name:'A',opta:'10',fotmob:'1'},{name:'B',opta:'11',fotmob:'2'},{name:'C',opta:'20',fotmob:'3'}];
+  const event=(eventType,playerId,teamId,minutes)=>({eventType,playerId,teamId,minutes,seconds:5,periodId:'1'});
+  const game={home:3,away:7,scores:[2,0],actions:[{identifier:'goals_scored',h:[{element:1,value:1}],a:[]}]};
+  const report={events:[{time:'9',home:true,kind:'Goal',detail:'A · assist by B',player:1},{time:'30',home:false,kind:'Yellow card',detail:'C',player:3}]};
+  const timeline=[event('GOAL','10','3',8),event('GOAL','11','3',23)];
+  const shown=(r=report)=>app.timelineEvents(game,r,timeline,roster).map(e=>e.time+' '+e.kind+' '+e.detail+' '+(e.home?'h':'a')).join('|');
+  assert.equal(shown(),'9 Goal A · assist by B h|24 Goal B h|30 Yellow card C a');
+  // The report arrives with the same goal a minute later: still one goal, now with its assist.
+  report.events.push({time:'25',home:true,kind:'Goal',detail:'B · assist by A',player:2});
+  assert.equal(shown(),'9 Goal A · assist by B h|25 Goal B · assist by A h|30 Yellow card C a');
+  // Two goals by one player in consecutive minutes stay two goals.
+  timeline.push(event('GOAL','11','3',25));
+  game.scores=[3,0];
+  assert.equal(shown(),'9 Goal A · assist by B h|25 Goal B · assist by A h|26 Goal B h|30 Yellow card C a');
+  // A goal taken off the score is not added back, and a score without its scorer adds nothing.
+  game.scores=[2,0];
+  assert.equal(shown(),'9 Goal A · assist by B h|25 Goal B · assist by A h|30 Yellow card C a');
+  // An own goal counts for the other side, and its commentary still looks for the scorer's team.
+  timeline.push(event('OWN_GOAL','20','7',39));
+  game.scores=[4,0];
+  assert.match(shown(),/40 Own goal C h$/);
+  const own=app.timelineEvents(game,report,timeline,roster).at(-1);
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/commentary.js','utf8'),app);
+  assert.equal(app.commentaryTarget({game,report},own).team,'7');
+  // Without any report, the league's goals replace the untimed ones.
+  assert.equal(shown(null),'9 Goal A h|24 Goal B h|26 Goal B h|40 Own goal C h');
+  game.scores=[5,0];
+  assert.equal(shown(null),'9 Goal A h');
 });
 
 test('official backup requires the right team and all eleven starters',()=>{
