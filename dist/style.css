@@ -495,7 +495,6 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 @media(hover:hover){.sound-tests button:hover{border-color:var(--accent)}}
 @media(max-width:720px){
   .sound-tests>div{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .sound-tests [data-test-sound=DEFAULT]{grid-column:1/-1}
 }
 
 /* Segmented controls */

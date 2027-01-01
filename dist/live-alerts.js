@@ -224,14 +224,24 @@ function followsMatch(f) {
 }
 
 const alertSounds={
-  FIRST_HALF_START:'whistle_kickoff',FIRST_HALF_END:'whistle_halftime',SECOND_HALF_END:'whistle_fulltime',
-  GOAL:'goal_cheer',OWN_GOAL:'goal_cheer',PENALTY_SCORED:'goal_cheer'
+  FIRST_HALF_START:'alert_kickoff',FIRST_HALF_END:'whistle_halftime',
+  SECOND_HALF_START:'alert_second_half',SECOND_HALF_END:'alert_full_time',
+  GOAL:'goal_cheer',OWN_GOAL:'goal_cheer',PENALTY_SCORED:'goal_cheer',
+  PENALTY_AWARDED:'alert_penalty',PENALTY_WON:'alert_penalty',VAR_PENALTY_AWARDED:'alert_penalty',
+  PENALTY_MISSED:'alert_penalty_missed',PENALTY_SAVED:'alert_penalty_missed',
+  RED_CARD:'alert_red_card',SECOND_YELLOW:'alert_red_card',SECOND_YELLOW_CARD:'alert_red_card',
+  GOAL_DISALLOWED:'alert_var',VAR_GOAL_DISALLOWED:'alert_var',VAR_GOAL_AWARDED:'alert_var',
+  VAR_PENALTY_OVERTURNED:'alert_var',VAR_RED_CARD_OVERTURNED:'alert_var',
+  LINEUPS:'alert_lineups',REMINDER:'alert_reminder'
 };
 let activeSound=null;
 
 const testSounds=[
-  ['FIRST_HALF_START','Kickoff'],['FIRST_HALF_END','Half-time'],
-  ['SECOND_HALF_END','Full-time'],['GOAL','Goal cheer']
+  ['LINEUPS','Lineups'],['REMINDER','Reminder'],
+  ['FIRST_HALF_START','Kickoff'],['FIRST_HALF_END','Half time'],
+  ['SECOND_HALF_START','Second half'],['SECOND_HALF_END','Full time'],
+  ['GOAL','Goal'],['PENALTY_AWARDED','Penalty'],
+  ['PENALTY_MISSED','Missed penalty'],['RED_CARD','Red card'],['VAR_GOAL_DISALLOWED','VAR']
 ];
 const soundTestHint='Tap a sound to play it. Tap again to stop.';
 let testingSound=null, soundRequest=0;
@@ -798,7 +808,7 @@ function lineupReady(game,official) {
   if (nativeAlert({type:'event',key:'lineups',id,title,body,incident:{eventType:'LINEUPS'}})) return;
   const target={id,lineup:true};
   announce(title,body,()=>openAlertFixture(target));
-  desktopAlert(title,body,'lineups-'+id,target);
+  webMatchAlert('LINEUPS',title,body,'lineups-'+id,target);
 }
 
 function receiveWatchedSheets(id,request,data) {
@@ -863,7 +873,7 @@ function kickoffReminder(id,watch,kickoff,now) {
   const title='Kickoff in '+left+(left===1?' minute':' minutes');
   const body=watch.title+' · '+fixtureTime.format(new Date(kickoff));
   announce(title,body,()=>openAlertFixture(target));
-  desktopAlert(title,body,'reminder-'+id,target);
+  webMatchAlert('REMINDER',title,body,'reminder-'+id,target);
 }
 
 function openAlertFixture(detail) {

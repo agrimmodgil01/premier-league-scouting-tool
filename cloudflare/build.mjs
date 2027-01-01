@@ -13,7 +13,8 @@ mkdirSync(output,{recursive:true});
 copy('dist','.');
 copy('static/team-assets','static/team-assets');
 copy('static/leagues','static/leagues');
-const sounds=['whistle_kickoff','whistle_halftime','whistle_fulltime','goal_cheer'];
+const sounds=['alert_lineups','alert_reminder','alert_kickoff','whistle_halftime','alert_second_half','alert_full_time',
+  'goal_cheer','alert_penalty','alert_penalty_missed','alert_red_card','alert_var'];
 const audio=sounds.map(name=>{
   copy('android/app/src/main/res/raw/'+name+'.mp3','audio/'+name+'.mp3');
   return '<audio id="sound-'+name+'" preload="none" src="/audio/'+name+'.mp3"></audio>';

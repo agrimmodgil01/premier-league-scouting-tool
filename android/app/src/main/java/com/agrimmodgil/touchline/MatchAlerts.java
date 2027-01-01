@@ -29,7 +29,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Set;
 import java.util.concurrent.Future;
@@ -39,18 +41,34 @@ import java.util.concurrent.TimeUnit;
 public class MatchAlerts extends JobService {
     static final int REQUEST = 343;
     static final String CHANNEL = "match-events";
+    /** Every alert's sound. A channel keeps its first sound for ever, so a new recording needs a new file name. */
     enum MatchSound {
-        KICKOFF("FIRST_HALF_START", "Kickoff whistle", R.raw.whistle_kickoff),
-        HALF_TIME("FIRST_HALF_END", "Half time whistle", R.raw.whistle_halftime),
-        FULL_TIME("SECOND_HALF_END", "Full time whistle", R.raw.whistle_fulltime),
-        GOAL("GOAL", "Goal cheer", R.raw.goal_cheer);
+        KICKOFF("Kickoff", R.raw.alert_kickoff, "whistle_kickoff", "FIRST_HALF_START"),
+        HALF_TIME("Half time", R.raw.whistle_halftime, null, "FIRST_HALF_END"),
+        SECOND_HALF("Second half", R.raw.alert_second_half, null, "SECOND_HALF_START"),
+        FULL_TIME("Full time", R.raw.alert_full_time, "whistle_fulltime", "SECOND_HALF_END"),
+        GOAL("Goals", R.raw.goal_cheer, null, "GOAL","OWN_GOAL","PENALTY_SCORED"),
+        PENALTY("Penalties awarded", R.raw.alert_penalty, null, "PENALTY_AWARDED","PENALTY_WON","VAR_PENALTY_AWARDED"),
+        PENALTY_MISSED("Missed and saved penalties", R.raw.alert_penalty_missed, null, "PENALTY_MISSED","PENALTY_SAVED"),
+        RED_CARD("Red cards", R.raw.alert_red_card, null, "RED_CARD","SECOND_YELLOW","SECOND_YELLOW_CARD"),
+        VAR("VAR and disallowed goals", R.raw.alert_var, null, "GOAL_DISALLOWED","VAR_GOAL_DISALLOWED","VAR_GOAL_AWARDED",
+            "VAR_PENALTY_OVERTURNED","VAR_RED_CARD_OVERTURNED"),
+        LINEUPS("Official lineups", R.raw.alert_lineups, null, "LINEUPS"),
+        REMINDER("Kickoff reminder", R.raw.alert_reminder, null, "REMINDER");
 
-        final String event, name;
+        final String name, replaces;
         final int sound;
-        MatchSound(String event, String name, int sound) {
-            this.event=event;
+        final List<String> events;
+        MatchSound(String name, int sound, String replaces, String... events) {
             this.name=name;
             this.sound=sound;
+            this.replaces=replaces;
+            this.events=Arrays.asList(events);
+        }
+
+        static MatchSound of(String event) {
+            for (MatchSound alert:values()) if (alert.events.contains(event)) return alert;
+            return null;
         }
     }
     static final long HOUR = 3600000L;
@@ -181,31 +199,40 @@ public class MatchAlerts extends JobService {
     static void ensureChannels(Context context) {
         NotificationManager manager=context.getSystemService(NotificationManager.class);
         ArrayList<NotificationChannel> channels=new ArrayList<>();
+        ArrayList<String> replaced=new ArrayList<>();
         channels.add(new NotificationChannel(CHANNEL,"Match alerts",NotificationManager.IMPORTANCE_HIGH));
         AudioAttributes audio=new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
         for (MatchSound alert:MatchSound.values()) {
             // The channel and its sound URI survive upgrades, while numeric resource IDs can change.
             String file=context.getResources().getResourceEntryName(alert.sound);
-            NotificationChannel channel=new NotificationChannel(file,alert.name,NotificationManager.IMPORTANCE_HIGH);
-            channel.setSound(Uri.parse("android.resource://"+context.getPackageName()+"/raw/"+file),audio);
+            Uri sound=Uri.parse("android.resource://"+context.getPackageName()+"/raw/"+file);
+            int importance=NotificationManager.IMPORTANCE_HIGH;
+            NotificationChannel old=alert.replaces==null?null:manager.getNotificationChannel(alert.replaces);
+            if (old!=null) {
+                // Someone who silenced the old channel, or gave it their own sound, keeps that.
+                importance=old.getImportance();
+                if (old.getSound()==null || !old.getSound().toString().endsWith("/raw/"+alert.replaces)) sound=old.getSound();
+                replaced.add(alert.replaces);
+            }
+            NotificationChannel channel=new NotificationChannel(file,alert.name,importance);
+            channel.setSound(sound,audio);
             channels.add(channel);
         }
         manager.createNotificationChannels(channels);
+        for (String id:replaced) manager.deleteNotificationChannel(id);
     }
 
     static String eventChannel(Context context,NotificationManager manager,String event) {
-        for (MatchSound alert:MatchSound.values()) {
-            if (!alert.event.equals(event)) continue;
-            // Respect existing users who already silenced or disabled match alerts.
-            NotificationChannel base=manager.getNotificationChannel(CHANNEL);
-            if (base!=null && (base.getImportance()<NotificationManager.IMPORTANCE_DEFAULT || base.getSound()==null))
-                return CHANNEL;
-            String id=context.getResources().getResourceEntryName(alert.sound);
-            if (manager.getNotificationChannel(id)==null) ensureChannels(context);
-            return id;
-        }
-        return CHANNEL;
+        MatchSound alert=MatchSound.of(event);
+        if (alert==null) return CHANNEL;
+        // Respect existing users who already silenced or disabled match alerts.
+        NotificationChannel base=manager.getNotificationChannel(CHANNEL);
+        if (base!=null && (base.getImportance()<NotificationManager.IMPORTANCE_DEFAULT || base.getSound()==null))
+            return CHANNEL;
+        String id=context.getResources().getResourceEntryName(alert.sound);
+        if (manager.getNotificationChannel(id)==null) ensureChannels(context);
+        return id;
     }
 
     static void enableNotifications(Activity activity) {

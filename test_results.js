@@ -230,7 +230,7 @@ test('official lineup alerts require both teams, honor mutes and send once per f
     embedded:true,document:{hidden:false},window:{parent:{postMessage:m=>messages.push(m)}}});
   for (const f of ['fulltime','live-alerts','match-centre','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+f+'.js','utf8'),app);
-  app.desktopAlert=(...args)=>desktop.push(args);
+  app.webMatchAlert=(event,...args)=>{assert.equal(event,'LINEUPS');desktop.push(args);};
   app.announce=(...args)=>toasts.push(args);
   const run=code=>vm.runInContext(code,app);
   run("followedClubs.add(54);followedClubs.add(94);subscriptions.set(game.id,makeWatch(fixture,false))");
@@ -956,7 +956,7 @@ test('custom reminder respects switch, bounds, exact due time and kickoff cutoff
   const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
   const watch={title:'Home vs Away',since:now-3600000,seen:[]};
   app.announce=title=>alerts.push(title);
-  app.desktopAlert=()=>{};
+  app.webMatchAlert=()=>{};
   app.readAlertSettings('{"disabled":["REMINDER"],"minutes":27}');
   app.kickoffReminder(id,watch,now+27*60000,now);
   assert.equal(alerts.length,0);
@@ -1029,7 +1029,7 @@ test('15-minute reminders respect kickoff changes, mutes, late follows and dupli
   const watch={title:'Home vs Away',since:now-10000,seen:['lineups']};
   const alerts=[],cards=[],taps=[],app=createContext({window:{}});
   for (const file of ['live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
-  app.desktopAlert=(...args)=>alerts.push(args);
+  app.webMatchAlert=(event,...args)=>{assert.equal(event,'REMINDER');alerts.push(args);};
   app.announce=(...args)=>cards.push(args);
   app.openAlertFixture=target=>taps.push(target);
   app.kickoffReminder(id,watch,kickoff,now-1);
@@ -1473,9 +1473,9 @@ function soundPreviewHarness(native) {
   return {app,button,tracks,status,events,bridge,messages};
 }
 
-test('web previews play the four real tracks and stop on repeat, switch, collapse and completion',async()=>{
+test('web previews play every alert sound and stop on repeat, switch, collapse and completion',async()=>{
   const {app,button,tracks,events}=soundPreviewHarness(false);
-  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,4);
+  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,11);
   const a=button('FIRST_HALF_START'),b=button('FIRST_HALF_END');
   await app.testAlertSound(a);
   assert.equal(a['aria-pressed'],'true');
@@ -1493,12 +1493,12 @@ test('web previews play the four real tracks and stop on repeat, switch, collaps
   await app.testAlertSound(d);
   tracks[3].onended();
   assert.equal(d['aria-pressed'],'false');
-  assert.deepEqual(tracks.map(t=>t.id),['sound-whistle_kickoff','sound-whistle_halftime','sound-whistle_fulltime','sound-goal_cheer']);
+  assert.deepEqual(tracks.map(t=>t.id),['sound-alert_kickoff','sound-whistle_halftime','sound-alert_full_time','sound-goal_cheer']);
 });
 
 test('Android tests send only preview commands, handle muted settings and ignore late replies',async()=>{
   const {app,button,tracks,status,bridge,messages}=soundPreviewHarness(true);
-  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,5);
+  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,12);
   const a=button('GOAL'),b=button('DEFAULT');
   await app.testAlertSound(a);
   await app.testAlertSound(b);
@@ -1543,30 +1543,46 @@ test('goal alerts and match whistles play once without a second notification sou
   app.handleIncidents('2645337',{timeline});
   app.handleIncidents('2645337',{timeline});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(played,['sound-whistle_kickoff','sound-whistle_halftime','sound-goal_cheer','sound-whistle_fulltime']);
+  assert.deepEqual(played,['sound-alert_kickoff','sound-whistle_halftime','sound-alert_second_half','sound-goal_cheer','sound-alert_full_time']);
   assert.equal(notices.length,5);
-  assert.equal(notices.filter(n=>n.silent).length,4);
+  assert.equal(notices.filter(n=>n.silent).length,5);
   await app.webMatchAlert('SECOND_HALF_END','Full time','Another fixture','other');
-  assert.equal(played.length,4);
-  tracks.get('sound-whistle_kickoff').play=async()=>{throw Error('Autoplay blocked');};
+  assert.equal(played.length,5);
+  tracks.get('sound-alert_kickoff').play=async()=>{throw Error('Autoplay blocked');};
   await app.webMatchAlert('FIRST_HALF_START','Kickoff','Another fixture','later');
   assert.equal(notices.at(-1).silent,undefined);
   app.window.TouchlineAlerts={postMessage:s=>native.push(JSON.parse(s))};
   watch('2645338');
   app.handleIncidents('2645338',{timeline});
   assert.deepEqual(native.map(n=>n.incident.eventType),eventTypes);
-  assert.equal(played.length,4);
+  assert.equal(played.length,5);
   assert.equal(notices.length,7);
 });
 
-test('scored penalties and own goals use the cheer, VAR and missed penalties do not',async()=>{
+test('each kind of event plays its own sound and only goals use the cheer',async()=>{
   const played=[];
   const app=createContext({window:{},document:{hidden:false},$:id=>({pause(){},async play(){played.push(id);}})});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
   for (const type of ['OWN_GOAL','PENALTY_SCORED','PENALTY_MISSED','PENALTY_SAVED','PENALTY_AWARDED',
-                       'VAR_GOAL_AWARDED','VAR_GOAL_DISALLOWED','GOAL_DISALLOWED','RED_CARD'])
+                       'VAR_GOAL_AWARDED','VAR_GOAL_DISALLOWED','GOAL_DISALLOWED','RED_CARD','MATCH_SUSPENDED'])
     await app.webMatchAlert(type,type,'Test fixture',type);
-  assert.deepEqual(played,['sound-goal_cheer','sound-goal_cheer']);
+  assert.deepEqual(played,['goal_cheer','goal_cheer','alert_penalty_missed','alert_penalty_missed','alert_penalty',
+    'alert_var','alert_var','alert_var','alert_red_card'].map(name=>'sound-'+name));
+});
+
+test('the phone, the website and the backup site use the same alert sounds',()=>{
+  const read=file=>fs.readFileSync(__dirname+'/'+file,'utf8');
+  const app=createContext({window:{},document:{}});
+  vm.runInContext(read('dist/live-alerts.js'),app);
+  const web=JSON.parse(vm.runInContext('JSON.stringify(alertSounds)',app)),phone={};
+  const java=read('android/app/src/main/java/com/agrimmodgil/touchline/MatchAlerts.java').match(/enum MatchSound \{([\s\S]*?);/)[1];
+  for (const [,name,events] of java.matchAll(/R\.raw\.(\w+), (?:null|"\w+"), ([^)]+)\)/g))
+    for (const [,event] of events.matchAll(/"(\w+)"/g)) phone[event]=name;
+  assert.deepEqual(phone,web);
+  const files=fs.readdirSync(__dirname+'/android/app/src/main/res/raw').map(f=>f.replace('.mp3','')).sort();
+  assert.deepEqual([...new Set(Object.values(web))].sort(),files);
+  for (const host of ['cloudflare/build.mjs','streamlit_app.py'])
+    for (const name of files) assert.match(read(host),new RegExp('[\'"]'+name+'[\'"]'),host);
 });
 
 test('match alerts only fire once and skip events from before opting in',()=>{

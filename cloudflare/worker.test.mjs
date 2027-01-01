@@ -235,13 +235,13 @@ test('upstream failure is not cached and full-time feeds preserve the season che
   assert.equal((await (await get('/live/table')).json()).tables.length,1);
 });
 
-test('Pages build preserves dashboard scripts, themes and all four sounds',()=>{
+test('Pages build preserves dashboard scripts, themes and every alert sound',()=>{
   const file=name=>new URL('./site/'+name,import.meta.url);
   const page=readFileSync(file('index.html'),'utf8');
   assert.match(page,/data-pages/);
   for (const [,path] of page.matchAll(/(?:src|href)="\/?([^"#]+\.(?:js|css|mp3|png|svg))"/g))
     assert.ok(existsSync(file(path)),path);
-  assert.equal(page.match(/<audio id="sound-/g).length,4);
+  assert.equal(page.match(/<audio id="sound-/g).length,11);
   const themes=JSON.parse(readFileSync(file('themes.js'),'utf8').trim().slice('const teamThemes = '.length,-1));
   assert.equal(themes.length,96);
   for (const club of themes) assert.ok(existsSync(file('static/'+club.crest)),club.crest);

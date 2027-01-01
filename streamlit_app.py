@@ -42,7 +42,8 @@ def dashboard():
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     sounds = ASSETS.parent / "android/app/src/main/res/raw"
     audio = ""
-    for name in ("whistle_kickoff", "whistle_halftime", "whistle_fulltime", "goal_cheer"):
+    for name in ("alert_lineups", "alert_reminder", "alert_kickoff", "whistle_halftime", "alert_second_half", "alert_full_time",
+                 "goal_cheer", "alert_penalty", "alert_penalty_missed", "alert_red_card", "alert_var"):
         src = data_url(sounds / f"{name}.mp3", "audio/mpeg")
         audio += f'<audio id="sound-{name}" preload="none" src="{src}"></audio>'
     return page.replace("</body>", audio + f'<script type="application/json" id="clubSnapshot">{clubs}</script>'

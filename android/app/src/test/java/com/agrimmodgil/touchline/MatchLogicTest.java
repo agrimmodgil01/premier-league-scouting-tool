@@ -367,4 +367,27 @@ public class MatchLogicTest {
         assertEquals(3,log.split("Test alert 1 of 3").length);
         assertFalse(log,log.contains("after the phone closed it"));
     }
+
+    @Test public void newSoundsKeepWhatSomeoneChoseForTheOldOnes() {
+        android.app.NotificationManager manager=notices();
+        for (android.app.NotificationChannel channel:manager.getNotificationChannels()) manager.deleteNotificationChannel(channel.getId());
+        android.app.NotificationChannel kickoff=new android.app.NotificationChannel("whistle_kickoff","Kickoff whistle",
+            android.app.NotificationManager.IMPORTANCE_LOW);
+        kickoff.setSound(Uri.parse("android.resource://com.agrimmodgil.touchline/raw/whistle_kickoff"),null);
+        android.app.NotificationChannel full=new android.app.NotificationChannel("whistle_fulltime","Full time whistle",
+            android.app.NotificationManager.IMPORTANCE_HIGH);
+        full.setSound(Uri.parse("content://media/my-tone"),null);
+        manager.createNotificationChannels(java.util.Arrays.asList(kickoff,full));
+        assertEquals("alert_kickoff",MatchAlerts.eventChannel(phone(),manager,"FIRST_HALF_START"));
+        assertEquals(android.app.NotificationManager.IMPORTANCE_LOW,manager.getNotificationChannel("alert_kickoff").getImportance());
+        assertTrue(manager.getNotificationChannel("alert_kickoff").getSound().toString().endsWith("/raw/alert_kickoff"));
+        assertEquals("content://media/my-tone",manager.getNotificationChannel("alert_full_time").getSound().toString());
+        assertNull(manager.getNotificationChannel("whistle_kickoff"));
+        assertNull(manager.getNotificationChannel("whistle_fulltime"));
+        assertEquals("alert_red_card",MatchAlerts.eventChannel(phone(),manager,"SECOND_YELLOW"));
+        assertEquals("alert_lineups",MatchAlerts.eventChannel(phone(),manager,"LINEUPS"));
+        assertEquals(MatchAlerts.CHANNEL,MatchAlerts.eventChannel(phone(),manager,"MATCH_SUSPENDED"));
+        for (MatchAlerts.MatchSound alert:MatchAlerts.MatchSound.values())
+            for (String event:alert.events) if (!"LINEUPS".equals(event) && !"REMINDER".equals(event)) assertNotNull(event,MatchAlerts.label(event));
+    }
 }
