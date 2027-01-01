@@ -1,0 +1,85 @@
+name: Android release
+# One release per versionName. Website and data changes that leave the version alone do nothing here.
+on:
+  push:
+    branches: [main]
+    paths: ['android/app/build.gradle', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find what this version still needs
+        id: plan
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        run: |
+          version=$(sed -nE "s/^ *versionName '([0-9.]+)'.*/\1/p" android/app/build.gradle)
+          test -n "$version"
+          tag="v$version"
+          released=no; apk=no
+          if assets=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
+            released=yes
+            if grep -qx "touchline-$version.apk" <<<"$assets"; then apk=yes; fi
+            # Build the released commit, not whatever main holds now.
+            git checkout --quiet "$tag"
+          fi
+          build=no
+          if [ "$apk" = no ] && [ "$HAS_KEY" = true ]; then build=yes; fi
+          if [ "$apk" = no ] && [ "$HAS_KEY" != true ]; then
+            echo "::warning::No APK for $tag. Add the ANDROID_KEYSTORE_BASE64 secret, then run this workflow again."
+          fi
+          printf '%s\n' "version=$version" "tag=$tag" "released=$released" "build=$build" >> "$GITHUB_OUTPUT"
+      - if: steps.plan.outputs.build == 'yes'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Build the APK
+        if: steps.plan.outputs.build == 'yes'
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1" "build-tools;36.0.0" >/dev/null
+          cd android
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Sign the APK
+        if: steps.plan.outputs.build == 'yes'
+        # The defaults are the ones Android Studio gives every debug.keystore.
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD || 'android' }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD || 'android' }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS || 'androiddebugkey' }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          keystore="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          base64 --decode <<<"$KEYSTORE" > "$keystore"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
+          "$tools/apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
+            --key-pass env:KEY_PASSWORD --out "touchline-$VERSION.apk" aligned.apk
+          "$tools/apksigner" verify --print-certs "touchline-$VERSION.apk"
+      - name: Publish the release
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          RELEASED: ${{ steps.plan.outputs.released }}
+          BUILD: ${{ steps.plan.outputs.build }}
+        run: |
+          if [ "$RELEASED" = no ]; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Touchline $VERSION" --generate-notes
+          fi
+          if [ "$BUILD" = yes ]; then gh release upload "$TAG" "touchline-$VERSION.apk"; fi

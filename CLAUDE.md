@@ -45,7 +45,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest -v test_scouting test_clubs test_refresh test_season test_streamlit
+python -m unittest -v test_scouting test_clubs test_refresh test_season test_app_version test_streamlit
 node cloudflare/build.mjs                    # required before the worker tests
 node --test test_results.js cloudflare/worker.test.mjs
 python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404
@@ -64,7 +64,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **Seasons:** never write a season, year or season ID outside `dist/season.js`; `test_season.py` fails if you do. Follow `NEW_SEASON.md` for the yearly changeover.
 - Escape feed text with `escapeText` before inserting HTML. Check `currentView()`, not `location.hash`, because Streamlit runs in an iframe.
 - Bots commit data to `main` many times a day. Pull before pushing, and leave generated data out of feature commits.
-- Bump `versionCode` and `versionName` in `android/app/build.gradle` for an Android release.
+- **App releases:** any change to `android/`, `static/` or hand-written files in `dist/` needs a higher `versionCode` and a new `versionName` in `android/app/build.gradle`. `check_app_version.py` enforces this on pull requests. Merging it makes `release.yml` publish a GitHub release with an APK signed by the `ANDROID_KEYSTORE_BASE64` secret. Never change that key: phones refuse updates signed with another one.
 
 ## IDs
 
