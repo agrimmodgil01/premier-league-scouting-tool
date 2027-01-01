@@ -35,7 +35,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 ## Backend
 
-- `refresh_data.py` writes `season.csv` and `registrations.json`. It raises `AwaitingMatchData` while a match is live or a report is missing. After a transfer within the league, a player keeps their dated market value but not the old contract.
+- `refresh_data.py` writes `season.csv` and `registrations.json`. If the squad register page is refused or offline, it keeps the saved register and prints a workflow warning. It raises `AwaitingMatchData` while a match is live or a report is missing. After a transfer within the league, a player keeps their dated market value but not the old contract.
 - `build_data.py` fits profiles, style clusters and value estimates from `season.csv` and `profile_history.json`.
 - `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
 - `calibrate_profiles.py` builds `profile_history.json` once per season.

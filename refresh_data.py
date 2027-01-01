@@ -130,6 +130,21 @@ def registrations(page, players, records):
     return result
 
 
+def saved_register(records, error):
+    """The last good register, for when the league site refuses the page. Player statistics do not depend on it."""
+    path = BASE / "registrations.json"
+    # A moved page needs a new address in dist/season.js, so that must still fail.
+    if isinstance(error, HTTPError) and error.code in (404, 410) or not path.exists():
+        raise error
+    register = json.loads(path.read_text(encoding="utf-8"))
+    if {r["club"] for r in register} != {r["team"] for r in records}:
+        raise error  # Saved for another season's clubs.
+    print(f"::warning::Squad register unavailable ({error}). Kept the last good copy.")
+    # Registrations belong to a club, so unlink anyone who has since left it.
+    clubs = {r["id"].split("-")[0]: r["team"] for r in records}
+    return [r if clubs.get(r["player"]) == r["club"] else dict(r, player=None) for r in register]
+
+
 def market_record(p, profile, market):
     """The player's record at their current club, or their latest one from before a transfer.
 
@@ -257,7 +272,10 @@ def refresh(folder=None):
         results.append(rec)
     if not market or not any(r["market_m"] for r in results) or not all(math.isfinite(float(r["minutes"])) for r in results):
         raise ValueError("Missing valuations or invalid season minutes.")
-    register = registrations(read("registrations.html", REGISTER), players, results)
+    try:
+        register = registrations(read("registrations.html", REGISTER), players, results)
+    except (URLError, TimeoutError) as exc:
+        register = saved_register(results, exc)
     with NamedTemporaryFile("w", encoding="utf-8", dir=BASE, delete=False) as reg:
         json.dump(register, reg, ensure_ascii=False, separators=(",", ":"))
     Path(reg.name).replace(BASE / "registrations.json")
