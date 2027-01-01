@@ -232,11 +232,12 @@ function paintPlayer() {
     view.painted=kit;
     view.parts=[];
   }
+  const sections=body.querySelectorAll('section');
   playerSections(view,kit).forEach((html,i)=>{
     if (view.parts[i]===html) return;
     view.parts[i]=html;
-    body.children[i].innerHTML=html;
-    const details=body.children[i].querySelector('details');
+    sections[i].innerHTML=html;
+    const details=sections[i].querySelector('details');
     if (details) details.ontoggle=()=>{if (details.isConnected) view.scouting=details.open;};
   });
   const many=view.kits.length>1;

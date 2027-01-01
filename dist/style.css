@@ -206,19 +206,22 @@ dialog::backdrop{background:#030806b8;-webkit-backdrop-filter:blur(8px);backdrop
 .card-foil,.card-sheen{position:absolute;inset:0;z-index:-1}
 .card-foil{background:repeating-linear-gradient(118deg,#ffffff24 0 12px,transparent 12px 30px)}
 .card-foil b{position:absolute;right:-.06em;top:.08em;color:#fff;opacity:.3;font-size:min(62cqw,250px);font-weight:800;line-height:1;letter-spacing:-.08em}
-.card-photo{position:absolute;z-index:-1;left:50%;bottom:0;width:94%;transform:translateX(-50%)}
+/* Photos hang from the top of the card. Each card keeps the face clear and grows when a long name needs more room. */
+.card-photo{position:absolute;z-index:-1;left:50%;max-width:none;transform:translateX(-50%)}
 /* Square photos end at the chest, so they fade out behind the glass plate. */
 .card-photo:not(.kit-size,.head-only){-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
 .card-sheen{z-index:0;pointer-events:none;background:linear-gradient(105deg,transparent 40%,#ffffff6b 50%,transparent 60%) 180% 0/260% 100% no-repeat}
 .card-pair{display:flex;justify-content:center;gap:10px;padding:4px 16px 0}
-.card-pair .foil-card{flex:1 1 0;min-width:0;max-width:256px;height:clamp(236px,23vw,300px);container-type:inline-size;border-radius:28px}
-.card-pair .card-photo{bottom:10%;width:min(114%,256px);max-width:none}.card-pair .card-photo.kit-size{bottom:8%;width:auto;height:86%}.card-pair .card-photo.head-only{bottom:24%;width:auto;height:54%}
+.card-pair .foil-card{flex:1 1 0;min-width:0;max-width:256px;container-type:inline-size;border-radius:28px;display:flex;flex-direction:column}
+.card-pair .card-photo{top:34px;width:min(114%,256px)}.card-pair .card-photo.kit-size{width:100%}.card-pair .card-photo.head-only{width:60%;top:44px}
 .card-tag{position:absolute;left:10px;top:10px;padding:5px 11px;border-radius:14px;background:#0a120eb8;font-size:13px;font-weight:650}
 .foil-card+.foil-card .card-tag{background:var(--accent);color:var(--on-accent)}
 .card-plate{border:1px solid #ffffff3d;background:linear-gradient(140deg,#0c1712d1,#0c1712a8);box-shadow:inset 0 1px 0 #ffffff4d;-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%)}
-.card-pair .card-plate{position:absolute;inset:auto 7px 7px;padding:10px 13px 11px;border-radius:22px}
-.card-pair .card-plate h3{font-size:16px;font-weight:650;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
-.card-pair .card-plate p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin-top:4px;font-size:13.5px}
+.card-pair .card-plate{flex:1;display:flex;flex-direction:column;justify-content:space-between;margin:calc(36px + min(64cqw,150px)) 7px 7px;padding:10px 10px 11px 12px;border-radius:22px}
+/* Text scales with the card, so long words stay whole on narrow phones. */
+.card-pair .card-plate h3{font-size:clamp(11.5px,10.4cqw,16px);font-weight:650;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
+.card-pair .card-plate p{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 8px;margin-top:4px;font-size:clamp(11px,8.8cqw,13.5px)}
+.card-pair .club-label{min-width:0;gap:clamp(3px,3cqw,6px);overflow-wrap:anywhere}.card-pair .club-crest{width:clamp(15px,13cqw,20px);height:auto}
 .versus-facts{margin-top:12px;table-layout:fixed;white-space:normal}
 .versus-facts :is(td,th){padding:10px 12px;vertical-align:top;font-size:14px;line-height:1.35}.versus-facts th{width:82px;padding-left:21px;font-size:13px}.versus-facts td{font-weight:550}
 @media(prefers-reduced-motion:no-preference){
@@ -792,11 +795,12 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 #playerSteps button{width:36px;height:40px;padding:0 0 3px;font-size:24px;line-height:1}#playerSteps button:disabled{opacity:.35;cursor:default}
 #playerBody{display:grid;grid-template-columns:minmax(0,350px) minmax(0,1fr);align-items:start;gap:14px 20px;padding:4px 20px 22px}
 #playerBody>section{min-width:0;grid-column:2}#playerBody>section:empty{display:none}
-/* The card's photo and its text share one spot. */
-#playerBody>section:nth-child(-n+2){grid-column:1;grid-row:1/span 9;position:sticky;top:70px;height:470px}
-#playerBody>section:nth-child(2){z-index:1;display:grid;align-items:end;padding:10px;pointer-events:none}
-#playerBody .foil-card{height:470px;border-radius:36px;container-type:inline-size}
-#playerBody .card-photo{bottom:96px;width:100%}#playerBody .card-photo.kit-size{bottom:22px;width:330px;max-width:none}#playerBody .card-photo.head-only{width:190px;bottom:160px}
+/* The card's photo and its text share one grid cell, so the card is as tall as its text needs. */
+.card-stack{position:sticky;top:70px;grid-column:1;grid-row:1/span 9;display:grid;min-height:470px}
+.card-stack>section{grid-area:1/1;min-width:0}
+.card-stack>section+section{z-index:1;display:grid;align-items:end;padding:calc(18px + min(58%,212px)) 10px 10px;pointer-events:none}
+#playerBody .foil-card{height:100%;border-radius:36px;container-type:inline-size}
+#playerBody .card-photo{top:16px;width:100%}#playerBody .card-photo.kit-size{width:min(94%,330px)}#playerBody .card-photo.head-only{width:54%;top:44px}
 #playerBody .foil-card .crest{position:absolute;right:18px;top:18px;width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 4px 8px #0005)}
 #playerBody .card-foil b{top:.2em}
 .card-rating{position:absolute;left:20px;top:18px;color:var(--on-kit,#fff);font-size:13.5px;font-weight:600;line-height:1.3}
@@ -843,9 +847,8 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 @media(max-width:760px){
   #playerDialog{width:100%;max-width:100%;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0}
   #playerBody{display:block;padding:4px 14px 24px}
-  #playerBody>section+section{margin-top:14px}
-  #playerBody>section:nth-child(-n+2){position:relative;top:auto;max-width:360px;margin:auto}
-  #playerBody>section:nth-child(2){margin-top:-470px}
+  #playerBody>*+*{margin-top:14px}
+  .card-stack{position:relative;top:auto;max-width:360px;margin:auto}
 }
 
 /* Splash screen */
