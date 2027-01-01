@@ -57,6 +57,8 @@ test('theme search covers every league and supports common club abbreviations',(
     const crest = fs.readFileSync(__dirname+'/static/'+club.crest);
     const size=club.league==='premier-league'?320:250; // FotMob's largest crest is smaller for a few clubs.
     assert.ok(crest.readUInt32BE(16)>=size && crest.readUInt32BE(20)>=size,club.name+' crest is too small');
+    const list = fs.readFileSync(__dirname+'/static/'+club.crest.replace('team-assets/','team-assets/small/'));
+    assert.equal(list.readUInt32BE(16),128,club.name+' needs its list crest from shrink_crests.py');
   }
 });
 

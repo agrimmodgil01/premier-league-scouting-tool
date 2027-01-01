@@ -476,7 +476,7 @@ function paintMatch() {
   paintPlayer();
   const standings=tab!=='table'?null:openGame.historical?
     historicalTable(clubFeed,scoredSchedule(),g,resultWhistle):displayStandings();
-  const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+
+  const team=(name,i)=>'<div class="score-team">'+largeClubLabel(name)+
     matchRank(standings,i?g.away:g.home)+'<div class="scorers">'+scorers[i]+'</div></div>';
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);

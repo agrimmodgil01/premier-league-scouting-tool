@@ -53,6 +53,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
 - `refresh_league.py <league>` builds everything for a league outside England from public FotMob pages. Never use FotMob's `/api/`: its robots.txt forbids it. Each finished match is read once into `leagues/<id>/appearances.csv`; `leagues/<id>/names.json` maps openfootball club names for head-to-head.
 - `similarity.py` holds the playing-style calculations, `refresh_similarity.py` builds the feed after new matches and `calibrate_similarity.py` learns the comparison and tests it. Check any change to the calculations against the `tests` it prints. Players are joined across leagues and seasons by FotMob ID; `opta` links them to the Premier League's own data.
+- `shrink_crests.py` makes the 128-pixel crests that lists use, in `static/team-assets/small`. Use `largeClubLabel` where a crest is wider than 32 pixels, or it looks blurred.
 - `calibrate_profiles.py` builds `profile_history.json` once per season, or a league's own with `--league`.
 - `.github/workflows/`: `season-data.yml` runs every two hours. `club-data.yml` runs hourly, plus every ten minutes from 11:00 to 23:59 UTC. `league-data.yml` refreshes the other leagues on a similar schedule.
 

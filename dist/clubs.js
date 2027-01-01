@@ -233,7 +233,7 @@ function lineupPitch(match, showChanges=false) {
   const rows = match.rows.slice().reverse().map((row, index) =>
     '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(p=>position(p,row.length)).join('')+'</div>').join('');
   return '<div class="squad-pitch" role="group" aria-label="'+(showChanges?'Lineup':'Starting eleven')+' in a '+escapeText(match.formation)+' formation">'+
-    '<div class="pitch-lines" aria-hidden="true"><i></i><i></i></div>'+rows+'</div>';
+    '<div class="pitch-lines" aria-hidden="true"></div>'+rows+'</div>';
 }
 
 // Phones show one team at a time. Wider screens show both, so the switch hides.
@@ -422,7 +422,7 @@ function renderClubs() {
   const roleTitles = {Goalkeeper:'Goalkeepers', Defender:'Defenders', Midfielder:'Midfielders', Forward:'Forwards'};
   const roster = Array.from(groups, ([pos, members])=>'<div class="squad-group"><h3>'+escapeText(roleTitles[pos] || pos)+'</h3><ul>'+
     members.map(p=>'<li><span>'+escapeText(p.number ?? '–')+'</span>'+escapeText(p.name)+'</li>').join('')+'</ul></div>').join('');
-  content.innerHTML='<section class="club-strip panel"><div class="club-id">'+clubLabel(club.name)+'</div><label>Club'+
+  content.innerHTML='<section class="club-strip panel"><div class="club-id">'+largeClubLabel(club.name)+'</div><label>Club'+
     picker('clubPick','Club',clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</label></section>'+
     recentResults(club,names)+'<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
     '<label class="fixture-pick">Recent league match'+picker('fixturePick','Recent league match',club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</label>'+

@@ -54,7 +54,7 @@ function previewHeader(game,names,standings) {
   const day=dated?previewDay.format(when):'Date to be confirmed';
   const zone=dated?previewZone.formatToParts(when)
     .find(p=>p.type==='timeZoneName')?.value:'';
-  const team=code=>'<div class="score-team">'+clubLabel(names.get(code))+matchRank(standings,code)+'</div>';
+  const team=code=>'<div class="score-team">'+largeClubLabel(names.get(code))+matchRank(standings,code)+'</div>';
   return '<div class="preview-date">'+escapeText(day)+(dated && game.provisional?' · Provisional':'')+'</div>'+
     '<div class="match-scoreboard">'+team(game.home)+'<div><b>'+(dated?fixtureTime.format(when):'TBC')+
     '</b><small>'+escapeText(zone || 'Kickoff')+'</small>'+

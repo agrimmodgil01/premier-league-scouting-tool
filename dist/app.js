@@ -268,17 +268,19 @@ function portraitUrl(p) {
 let clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
 
 const clubLabels=new Map();
-// Bundled at 320 pixels, so crests stay sharp at every size and work offline.
-const crestUrl=code=>themeAssetBase+'team-assets/'+code+'.png';
+// Bundled at 320 pixels for large crests and 128 for lists, so they stay sharp, cost little to draw and work offline.
+const crestUrl=(code,small='')=>themeAssetBase+'team-assets/'+small+code+'.png';
 function clubLabel(name,code=clubCodes.get(name)) {
   if (clubLabels.has(name)) return clubLabels.get(name);
-  const crest = code ? '<img class="club-crest" decoding="async" src="'+crestUrl(code)+'" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
+  const crest = code ? '<img class="club-crest" decoding="async" src="'+crestUrl(code,'small/')+'" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
   // The longest club name may break, so that it does not push a table's points off a phone.
   const text=escapeText(name).replace('chenglad','chen\u00adglad');
   const label='<span class="club-label">'+crest+'<span>'+text+'</span></span>';
   clubLabels.set(name,label);
   return label;
 }
+// For the few places that show a club's crest larger than 32 pixels.
+const largeClubLabel=name=>clubLabel(name).replace('team-assets/small/','team-assets/');
 function crestImage(code) {
   return '<img class="crest" alt="" decoding="async" src="'+crestUrl(code)+'" onerror="this.hidden=true">';
 }
