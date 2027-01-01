@@ -1,4 +1,4 @@
-# Touchline on Cloudflare Pages
+# Farpost on Cloudflare Pages
 
 Pages serves the same dashboard, data snapshots, team assets and sounds used by the existing clients. The Pages Worker handles only `/live/*`. It reads the fixture list, standings, scores, roster changes, matchweek data, match reports and official lineups. Match IDs come from the season index at build time. Live score and commentary polling still run in the browser against the league feed.
 

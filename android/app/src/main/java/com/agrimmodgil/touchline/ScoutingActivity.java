@@ -160,9 +160,9 @@ public class ScoutingActivity extends Activity {
         }
         long duration = 2 * 60 * 60 * 1000L;
         if (start <= now || start > Long.MAX_VALUE - duration) return null;
-        String description = "Football match · Touchline";
+        String description = "Football match · Farpost";
         if ("1".equals(link.getQueryParameter("provisional"))) {
-            description += "\nProvisional kickoff. Check Touchline for schedule changes.";
+            description += "\nProvisional kickoff. Check Farpost for schedule changes.";
         }
         // Calendar owns the alert offset and asks the user to confirm the event.
         Intent event = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
@@ -223,7 +223,7 @@ public class ScoutingActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == MatchAlerts.REQUEST && (results.length==0 || results[0]!=PackageManager.PERMISSION_GRANTED)) {
-            Toast.makeText(this,"Phone notifications are off. Alerts will still appear inside Touchline.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Phone notifications are off. Alerts will still appear inside Farpost.",Toast.LENGTH_LONG).show();
         } else if (code==MatchAlerts.REQUEST && MatchTracker.enabled(this)) {
             MatchTracker.configure(this,true);
         }

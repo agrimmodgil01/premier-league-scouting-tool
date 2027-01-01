@@ -1,4 +1,4 @@
-// Touchline's read-only Pages API. Only fixed providers and season IDs are allowed.
+// Farpost's read-only Pages API. Only fixed providers and season IDs are allowed.
 const fantasy='https://fantasy.premierleague.com/api';
 const league='https://sdp-prem-prod.premier-league-prod.pulselive.com/api';
 const fixtureFields=['id','event','code','kickoff_time','team_h','team_a','team_h_score','team_a_score',

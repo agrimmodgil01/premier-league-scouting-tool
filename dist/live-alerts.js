@@ -138,11 +138,11 @@ function bellIcon(on) {
 let trackerState='off';
 function trackerControl() {
   const state=trackerState;
-  const info={off:'Turned off. Alerts arrive on time only while Touchline is open.',
-    notifications:'Allow Touchline notifications in Android settings to get match alerts.',
-    alarms:'Allow Alarms & reminders for Touchline so tracking can start before kickoff.',
-    battery:'On. Let Touchline run without battery limits, so your phone cannot pause alerts while it is locked.',
-    ready:'On for every match and team you follow, also with the phone locked or Touchline closed. A quiet notification shows the score until full time.'};
+  const info={off:'Turned off. Alerts arrive on time only while Farpost is open.',
+    notifications:'Allow Farpost notifications in Android settings to get match alerts.',
+    alarms:'Allow Alarms & reminders for Farpost so tracking can start before kickoff.',
+    battery:'On. Let Farpost run without battery limits, so your phone cannot pause alerts while it is locked.',
+    ready:'On for every match and team you follow, also with the phone locked or Farpost closed. A quiet notification shows the score until full time.'};
   const on=state==='ready' || state==='battery';
   return '<span><strong>Live alerts when closed</strong><small>'+info[state]+'</small></span>'+
     '<button type="button" class="small-btn" data-tracker="'+(state==='ready'?'off':'on')+'">'+
@@ -299,10 +299,10 @@ function desktopControls() {
   let hint='Get match alerts while you use another tab or minimize the browser.';
   let buttons='<button class="small-btn" type="button" data-desktop="enable">Enable</button>';
   if (!host) {
-    hint='Open Touchline directly in a desktop browser that supports notifications.';
+    hint='Open Farpost directly in a desktop browser that supports notifications.';
     buttons='';
   } else if (permission==='denied') {
-    hint='Notifications are blocked. Allow notifications in your browser’s site settings for Touchline.';
+    hint='Notifications are blocked. Allow notifications in your browser’s site settings for Farpost.';
     buttons='<button class="small-btn" type="button" data-desktop="refresh">Check again</button>';
   } else if (desktopAsking) {
     hint='Choose Allow in the browser permission prompt.';
@@ -349,7 +349,7 @@ function desktopAlert(title,body,tag,id,silent=false,test=false) {
   try {
     const options={body,tag:'touchline-'+tag,icon:$('appIcon')?.href};
     if (silent) options.silent=true;
-    const notice=new host.Notification('Touchline · '+title,options);
+    const notice=new host.Notification('Farpost · '+title,options);
     notice.onclick=()=>{
       notice.close();
       host.focus();
@@ -1027,7 +1027,7 @@ function bindLiveAlerts() {
       if (action==='enable') requestWebAlerts(true);
       else if (action==='disable') saveDesktopChoice(true);
       else if (action==='refresh') refreshDesktop();
-      else if (action==='test' && desktopAlert('Test notification','Match alerts will appear here when Touchline is in the background.','test',null,false,true))
+      else if (action==='test' && desktopAlert('Test notification','Match alerts will appear here when Farpost is in the background.','test',null,false,true))
         refreshDesktop('Test sent. If it doesn’t appear, check Windows notifications and Do not disturb.');
       return;
     }

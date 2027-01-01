@@ -38,7 +38,7 @@ if (inDashboardFrame) {
 function syncThemeIcon() {
   const theme = themeSelect.value;
   const club = themesById.get(theme);
-  themeSelect.setAttribute('aria-label', 'Theme, current selection ' + (club?.name || 'Touchline default'));
+  themeSelect.setAttribute('aria-label', 'Theme, current selection ' + (club?.name || 'Farpost default'));
   document.querySelector('.club-signature strong').textContent = club?.name || '';
   document.querySelector('.club-signature span').textContent = club?.ground || '';
   appIcon.href = club ? (club.code === 1 ? appIcon.dataset.united : themeAssetBase + 'team-assets/' + club.code + '.svg') : defaultIcon;

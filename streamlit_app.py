@@ -1,4 +1,4 @@
-"""Serve the original Touchline interface with the current season's fitted models."""
+"""Serve the Farpost interface with the current season's fitted models."""
 import base64
 import json
 import re
@@ -13,7 +13,7 @@ from season import SEASON
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
 THEMES = {club["id"]: club for club in json.loads(THEME_SCRIPT.strip().removeprefix("const teamThemes = ").removesuffix(";"))}
-st.set_page_config(page_title="Touchline · Football companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
+st.set_page_config(page_title="Farpost · Football companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
@@ -54,11 +54,11 @@ st.html("""<style>
 [data-testid="stAppViewContainer"], [data-testid="stApp"] { background: #06100c; }
 [data-testid="stMainBlockContainer"] { padding: 0; max-width: 100%; }
 .st-key-favicon_sync { display: none; }
-iframe[title="Touchline. scouting dashboard"] { display: block; height: 100dvh; border: 0; }
+iframe[title="Farpost. scouting dashboard"] { display: block; height: 100dvh; border: 0; }
 </style>""")
 theme_listener = st.components.v2.component("touchline_theme_listener", js="""
 export default function({data, setStateValue}) {
-    const dashboardWindow = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboardWindow = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source !== dashboardWindow() || event.data?.type !== 'touchline-theme') return;
         const theme = event.data.theme;
@@ -119,7 +119,7 @@ def live_source(source, match_count):
 
 results_listener = st.components.v2.component("touchline_results", js="""
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-results' &&
             Number.isSafeInteger(event.data.request)) setStateValue('request', {
@@ -191,7 +191,7 @@ def official_lineups(code):
 
 match_listener = st.components.v2.component("touchline_match", js="""
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-match' &&
             Number.isSafeInteger(event.data.request) && /^\\d+$/.test(event.data.id))
@@ -221,7 +221,7 @@ def match_updates():
 # Keep simultaneous watches separate from the single visible match request.
 lineup_listener = st.components.v2.component("touchline_lineup_alerts", js="""
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-lineups' &&
             Number.isSafeInteger(event.data.request) && Array.isArray(event.data.ids))
@@ -297,7 +297,7 @@ def live_page(path):
 page_listener = st.components.v2.component("touchline_pages", js="""
 const waiting = new Set();  // Kept between updates, so a request made during one is not lost.
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source !== dashboard() || event.data?.type !== 'touchline-check-page' ||
             !/^((league|match|scores|transfers)\\/\\d{1,7}|rumours\\/[a-z]{2,12})$/.test(event.data.path)) return;
@@ -330,7 +330,7 @@ def page_updates():
                   default={"pages": None}, on_pages_change=lambda: None)
 
 
-st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
+st.iframe(dashboard(), height="stretch", alt="Farpost. scouting dashboard")
 with st.container(key="favicon_sync"):
     browser_icon()
     result_updates()

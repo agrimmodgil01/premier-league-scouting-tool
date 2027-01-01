@@ -42,4 +42,4 @@ const leagues=config.leagues.slice(1).map(({id,fotmob,scores})=>{
 write('_routes.json',JSON.stringify({version:1,include:['/live/*'],exclude:[]}));
 write('_worker.js',read('cloudflare/worker.mjs')+'\nexport default createWorker('+JSON.stringify(matchSources)+','+
   JSON.stringify({id:config.id,firstMonth:config.firstMonth,leagues})+');\n');
-console.log('Built Touchline with '+Object.keys(matchSources).length+' fixture mappings.');
+console.log('Built Farpost with '+Object.keys(matchSources).length+' fixture mappings.');

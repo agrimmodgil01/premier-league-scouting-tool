@@ -2093,7 +2093,7 @@ test('a goal from a quicker source is announced once, and the page only adds the
 
 test('the alerts panel says what is missing and offers a test with the phone locked',()=>{
   const app=notificationApp(), panel=state=>{vm.runInContext('trackerState='+JSON.stringify(state),app);return app.trackerControl();};
-  assert.match(panel('ready'),/phone locked or Touchline closed[\s\S]*>Turn off<[\s\S]*data-locked-test/);
+  assert.match(panel('ready'),/phone locked or Farpost closed[\s\S]*>Turn off<[\s\S]*data-locked-test/);
   assert.match(panel('battery'),/battery limits[\s\S]*>Finish setup<[\s\S]*>Turn off<[\s\S]*data-locked-test/);
   assert.match(panel('off'),/>Turn on</);
   let shown='';

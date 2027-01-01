@@ -1,6 +1,8 @@
-# Touchline
+# Farpost
 
 Football companion and scouting tool for the Premier League, LaLiga, the Bundesliga, Serie A and Ligue 1, 2026/27 season. One league is on screen at a time. README.md covers features, data sources and model details.
+
+The app was called Touchline until January 2027. Storage keys, message types, file names, the Android package, launcher names and web addresses still say `touchline`: keep them, or installed apps lose their saved choices and updates.
 
 There is no database or app server. GitHub Actions commits JSON to `main`, and one plain-JavaScript dashboard reads it in three places. **Pushing to `main` deploys** the website and the Streamlit backup.
 
@@ -42,6 +44,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `transfers.js`: transfers page, with rumours, confirmed deals, loans and a board by club. The Worker reads and filters the sources (`outlets`, `isTransfer`), so the filter can improve without an app update. Headlines are matched to clubs by `name` and `press` in `themes.js`. Deal cards use the Premier League's 500-pixel photo when `officialPhoto` is sure of the player. FotMob's largest photo has 256 pixels, so keep it at about 118 or it looks blurred
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
 - `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it. Keep panel backgrounds to plain colours with the sheen at the top, and animate without `scale` on anything large: panels are thousands of pixels tall
+- Logo: the shapes sit once in `.logo-parts` at the top of `index.html`, and `.mark` and `.name` reuse them. The goalposts and the O take `--logo`, or else `--accent`, so they follow the theme and the league. The same mark is drawn in `launch_mark.xml`, `united_mark.xml` (the template for every club's launcher icon), `alert_icon.xml`, `touchline-icon.png`, `touchline-united.svg` and `static/team-assets/<code>.svg`: change them together
 - `menus.js`: every drop-down. Use `picker` or `namedPicker` instead of `<select>`, whose list ignores the theme on phones. The button holds `value` and fires `change`
 - `touch.js`: the glow on every tappable element. While it runs, `<touch-glow>` is the element's last child, so style its content by class or `:last-of-type` instead of `:last-child`
 - `app.js`: routing (`render`), switching leagues (`setLeague`), dialogs, similarity, ideal player, valuation, register, season feed

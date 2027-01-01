@@ -97,7 +97,7 @@ public final class MatchTracker extends Service {
                         .putExtra(Settings.EXTRA_APP_PACKAGE,activity.getPackageName()));
                 } else if (status.equals("battery")) askBattery(activity);
             } catch (android.content.ActivityNotFoundException ignored) {
-                Toast.makeText(activity,"Allow notifications and unrestricted battery use for Touchline in Android settings.",Toast.LENGTH_LONG).show();
+                Toast.makeText(activity,"Allow notifications and unrestricted battery use for Farpost in Android settings.",Toast.LENGTH_LONG).show();
             }
         }
         MatchAlerts.schedule(activity);
@@ -240,7 +240,7 @@ public final class MatchTracker extends Service {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.alert_icon)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentTitle("Touchline · Live match alerts").setContentText(text).setContentIntent(open)
+            .setContentTitle("Farpost · Live match alerts").setContentText(text).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
             .addAction(new Notification.Action.Builder(null,"Turn off live tracking",stop).build());
         if (scores!=null && !scores.isEmpty()) {

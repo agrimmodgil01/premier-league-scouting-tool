@@ -320,13 +320,13 @@ function paintLeague() {
     if (all || atHome()) root.style.removeProperty('--accent');
     else root.style.setProperty('--accent',league.accent);
   }
-  document.title='Touchline · '+name;
+  document.title='Farpost · '+name;
   $('footLeague').textContent=name;
   $('scoreCredit').innerHTML=(all?leagues:[league]).some(l=>l.scores?.openligadb)?' <b>/</b> Live scores include data from <a href="https://www.openligadb.de/" target="_blank" rel="noopener">OpenLigaDB</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>)':'';
   $('registerNav').lastElementChild.textContent=atHome()?'Register':'Players';
 }
 const leagueDisc=source=>source?'<span class="league-disc"><img alt="" decoding="async" src="'+leagueLogo(source)+'"></span>':
-  '<span class="league-disc all-disc" aria-hidden="true"><span class="mark"><i></i><i></i><i></i><i></i><i></i></span></span>';
+  '<span class="league-disc all-disc" aria-hidden="true"><svg class="mark" viewBox="0 0 100 100"><use class="mark-posts" href="#goalPosts"/><use class="mark-shot" href="#goalShot"/></svg></span>';
 const nextKickoffs=new Map();
 function noteNextKickoff(fixtures,source=league) {
   const now=Date.now(), live=fixtures.filter(f=>f.started && !isFinal(f)).length;
