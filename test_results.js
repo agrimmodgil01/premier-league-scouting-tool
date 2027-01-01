@@ -1920,3 +1920,16 @@ test('bells pick up new kickoff times for a league that is not on screen',async(
   await scope.readKickoff(vm.runInContext('leagues[1]',scope));
   assert.deepEqual(moved,[['5868187',Date.parse('2027-01-03T20:00:00Z')]]);
 });
+
+test('only the league\'s tall photos are enlarged in small headshots',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8'), css=fs.readFileSync(__dirname+'/dist/style.css','utf8');
+  const scope=vm.createContext({escapeText:String,atHome:()=>scope.home,home:true});
+  vm.runInContext(source.slice(source.indexOf('function kitUrl'),source.indexOf('let clubCodes'))+
+    source.slice(source.indexOf('function playerAvatar'),source.indexOf('function ',source.indexOf('function playerAvatar')+10)),scope);
+  const player={name:'Lamine Yamal',kit:'1467236',fotmob:'1467236'}, table=()=>scope.playerAvatar(player,scope.kitUrl(player));
+  assert.match(table(),/class="kit-avatar"[^>]*premierleague/);
+  assert.match(scope.playerAvatar(player),/class=""[^>]*fotmob/);
+  scope.home=false;
+  assert.match(table(),/class=""[^>]*fotmob/);
+  for (const [rule] of css.matchAll(/[^}]*series-avatar img[^}]*width:185%/g)) assert.match(rule,/img\.kit-avatar/);
+});

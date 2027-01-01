@@ -752,8 +752,8 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 .leader{display:flex;align-items:center;gap:12px}
 .leader>div{min-width:0}
 .leader .series-avatar{width:42px;height:42px;overflow:hidden;--series-color:var(--soft)}
-/* League photos show head to waist. Enlarge them so the face fills the circle. */
-.leader .series-avatar img{inset:-1px auto auto 50%;width:185%;height:auto;max-width:none;border-radius:0;transform:translateX(-50%)}
+/* Premier League photos show head to waist. Enlarge them so the face fills the circle. */
+.leader .series-avatar img.kit-avatar{inset:-1px auto auto 50%;width:185%;height:auto;max-width:none;border-radius:0;transform:translateX(-50%)}
 .leader .series-avatar::after{display:none}
 .leaders .pname{padding:0;text-align:left;font-size:15px}
 .leaders .sub{margin-top:3px}

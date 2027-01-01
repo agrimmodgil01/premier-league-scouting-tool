@@ -297,7 +297,7 @@ function playerPanel(other,score) {
 function playerAvatar(player,photo=portraitUrl(player)) {
   const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
     .map(word => word[0]).join('');
-  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" decoding="async" src="'+photo+'" onerror="this.hidden=true"></span>';
+  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(photo.includes('fotmob')?'':'kit-avatar')+'" alt="" decoding="async" src="'+photo+'" onerror="this.hidden=true"></span>';
 }
 function chartLegend(other) {
   function entry(player, label) {
