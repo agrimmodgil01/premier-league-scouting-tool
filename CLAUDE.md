@@ -42,18 +42,18 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 ## Commands
 
 ```sh
-python -m pip install scikit-learn==1.9.1    # enough for the model and tests
-python -m unittest -v test_scouting test_clubs
+python -m pip install -r requirements.txt
+python -m unittest -v test_scouting test_clubs test_streamlit
 node cloudflare/build.mjs                    # required before the worker tests
 node --test test_results.js cloudflare/worker.test.mjs
 python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404
 ```
 
-Production uses Python 3.14 and Node 22 or newer. Use `wrangler pages dev` (see `cloudflare/README.md`) to preview with live data. Build Android from `android/` with `./gradlew :app:assembleDebug`.
+Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` runs every suite on pull requests. Use `wrangler pages dev` (see `cloudflare/README.md`) to preview with live data. Build and test Android from `android/` with `./gradlew :app:assembleDebug :app:testDebugUnitTest`.
 
 ## Rules when changing things
 
-- **New script in `dist/`:** add it to `index.html` and to `modules` in `streamlit_app.py`, or the backup breaks.
+- **New script in `dist/`:** add it to `index.html` and to `modules` in `streamlit_app.py`, or the backup breaks. `test_streamlit.py` checks this.
 - **New or changed `/live/*` data:** update the Worker, `streamlit_app.py` and `ScoutingActivity.java` together.
 - **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
 - **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both.
@@ -76,5 +76,4 @@ Remove each entry once it is fixed.
 1. `refresh_data.py` matches market value and contract on player and club, so a player who moves within the league loses both.
 2. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.
 3. `scouting.py` duplicates the similarity and valuation logic in `app.js`. Only the tests use the Python copy.
-4. No tests run on pull requests, and Android has none.
-5. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
+4. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
