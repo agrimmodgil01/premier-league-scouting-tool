@@ -29,6 +29,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `commentary.js`, `match-centre.js`: live and finished match dialog
 - `preview.js`: upcoming match dialog, weather, head-to-head, predicted lineups
 - `clubs.js`: squads page, league table, club feed and result polling
+- `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`
 - `app.js`: routing (`render`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend
@@ -53,7 +54,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 
 ## Rules when changing things
 
-- **New script in `dist/`:** add it to `index.html` and to `modules` in `streamlit_app.py`, or the backup breaks. `test_streamlit.py` checks this.
+- **New script in `dist/`:** add it to `index.html` with `defer`. Streamlit inlines the same list.
 - **New or changed `/live/*` data:** update the Worker, `streamlit_app.py` and `ScoutingActivity.java` together.
 - **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
 - **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both.
@@ -74,5 +75,4 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 Remove each entry once it is fixed.
 
 1. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.
-2. `scouting.py` duplicates the similarity and valuation logic in `app.js`. Only the tests use the Python copy.
-3. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
+2. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.

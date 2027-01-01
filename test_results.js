@@ -466,6 +466,53 @@ test('commentary poll runs independently, with one request per five seconds',asy
   assert.deepEqual(notifications,['Penalty awarded · Hull City']);
 });
 
+const scouting=vm.createContext({});
+vm.runInContext(fs.readFileSync(__dirname+'/dist/scouting.js','utf8'),scouting);
+const roster=JSON.parse(fs.readFileSync(__dirname+'/dist/season-v1.json','utf8')).players;
+const rice=roster.find(p=>p.name==='Declan Rice');
+
+test('similar players are ranked by score within the position and every filter',()=>{
+  const ids=rows=>Array.from(rows,r=>r.p.id);
+  const all=scouting.findReplacements(roster,rice,{onlyCheaper:false});
+  assert.ok(all.length>20);
+  assert.ok(all.every((r,i)=>!i || all[i-1].score>=r.score));
+  assert.ok(all.every(({p,score})=>p.pos==='MF' && p.id!==rice.id && p.status!=='u' &&
+    p.weightedMinutes>=900 && score>0 && score<=1));
+  const brief=scouting.findReplacements(roster,rice,{budget:30,ageLimit:'25'});
+  assert.ok(brief.length);
+  assert.ok(brief.every(({p})=>p.age<25 && p.value<30));
+  assert.ok(ids(brief).every(id=>ids(all).includes(id)));
+  for (const p of roster.filter(p=>!p.percentiles)) assert.equal(scouting.findReplacements(roster,p).length,0);
+});
+
+test('filters are exact at their limits and never pass an unknown age, value or contract',()=>{
+  const base={...rice,id:'candidate',age:24.99,weightedMinutes:1800,value:30,contract:'2027-06-30'};
+  const limits={ageLimit:'25',minuteFloor:1800,budget:30,strictBudget:false,contractLimit:'2027-06-30',sameStyle:true};
+  const found=(changes={},filters=limits)=>scouting.findReplacements([{...base,...changes}],rice,filters).length;
+  assert.equal(found(),1);
+  assert.equal(found({},{...limits,strictBudget:true}),0);
+  for (const change of [{age:25},{age:null},{weightedMinutes:1799},{contract:null},{contract:'2027-07-01'},
+      {style:'different'},{pos:'GK'},{id:rice.id},{value:30.1},{value:null},{status:'u'},{percentiles:null}])
+    assert.equal(found(change),0,JSON.stringify(change));
+  const cheaper={onlyCheaper:true};
+  assert.equal(found({value:rice.value-1},cheaper),1);
+  assert.equal(found({value:rice.value},cheaper),0);
+  assert.equal(found({value:null},cheaper),0);
+  assert.equal(found({value:null,age:null,contract:null},{onlyCheaper:false}),1);
+});
+
+test('valuation flags start at exactly 20% and need both values',()=>{
+  for (const [estimate,flag] of [[80,'Overvalued'],[81,'Within range'],[100,'Within range'],[119,'Within range'],[120,'Undervalued']])
+    assert.equal(scouting.valuation({value:100,estimate}).flag,flag);
+  for (const player of [{value:null,estimate:null},{value:10,estimate:null},{value:null,estimate:10}])
+    assert.deepEqual({...scouting.valuation(player)},{gap:null,flag:'Unrated'});
+});
+
+test('ideal fit loses one point per percentile point of average difference',()=>{
+  assert.equal(scouting.idealFit([.5,.5],[50,50]),100);
+  assert.equal(scouting.idealFit([.4,.7],[50,50]),85);
+});
+
 test('player picker pages through the full squad and searches beyond the visible slice',()=>{
   const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const players=Array.from({length:71},(_,i)=>({id:String(i),name:i===70?'Zúñiga':'Player '+i,club:'Home',pos:'MF'}));

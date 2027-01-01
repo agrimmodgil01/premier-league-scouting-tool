@@ -131,21 +131,9 @@ let modelMatches = players.reduce((n,p)=>n+p.starts,0)/22;
 let latestMatches = modelMatches;
 let livePlayers = new Map();
 function setFlags() {
-  for (const player of players) {
-    if (player.value == null || player.estimate == null) {
-      player.gap = null;
-      player.flag = 'Unrated';
-      continue;
-    }
-    player.gap = player.estimate - player.value;
-    player.flag = player.gap/player.value >= .2 ? 'Undervalued' : player.gap/player.value <= -.2 ? 'Overvalued' : 'Within range';
-  }
+  for (const player of players) Object.assign(player,valuation(player));
 }
 setFlags();
-function similarity(a,b) {
-  const dot = a.reduce((acc,x,i) => acc+x*b[i],0);
-  return Math.min(1,dot/(Math.hypot(...a)*Math.hypot(...b)));
-}
 let reference = players.find(p => p.name === 'Declan Rice' && p.percentiles) || players.find(p => p.percentiles) || players[0];
 let snapshotDate = players[0].asof;
 function updateCoverage() {
@@ -219,15 +207,7 @@ function bindMinutes(refresh) {
   $('stabilityPick').onclick=()=>setFloor(stability.default,'stabilityPick');
 }
 function matches() {
-  if (!reference.percentiles) return [];
-  return players.filter(p => p !== reference && p.percentiles && p.pos === reference.pos && p.status !== 'u'
-    && (!Number.isFinite(budget) || (p.value != null && (strictBudget?p.value<budget:p.value<=budget)))
-    && (!onlyCheaper || (p.value != null && reference.value != null && p.value < reference.value))
-    && (!ageLimit || (p.age != null && p.age < Number(ageLimit)))
-    && p.weightedMinutes >= minuteFloor && (!contractLimit || (p.contract && p.contract <= contractLimit))
-    && (!sameStyle || p.style===reference.style))
-    .map(p => ({p,score:similarity(p.percentiles,reference.percentiles)}))
-    .sort((a,b) => b.score-a.score || a.p.value-b.p.value);
+  return findReplacements(players,reference,{budget,strictBudget,onlyCheaper,ageLimit,minuteFloor,contractLimit,sameStyle});
 }
 function kitUrl(p) {
   return 'https://resources.premierleague.com/premierleague25/photos/players/110x140/'+encodeURIComponent(p.kit)+'.png';
@@ -528,11 +508,6 @@ function renderRegister() {
 let idealPosition = 'MF', idealPage = 0;
 let idealAgeLimit = null, idealBudget = null;
 const idealTargets = Object.fromEntries(Object.entries(metrics).map(([pos, names]) => [pos, names.map(() => 50)]));
-
-function idealFit(percentiles, targets) {
-  const totalGap = targets.reduce((sum, target, i) => sum + Math.abs(target - 100 * percentiles[i]), 0);
-  return 100 - totalGap / targets.length;
-}
 
 function renderIdealResults() {
   const targets = idealTargets[idealPosition];
