@@ -1,6 +1,6 @@
 // Match clocks use the league's half-start timestamps. Only published records change a score.
 const scoreFeeds=new Map(), subscriptions=new Map(), pulsePending=new Map();
-const alertKey='touchline-match-alerts-2026-27';
+const alertKey='touchline-match-alerts-'+seasonConfig.key;
 const followedClubs=new Set(), mutedGames=new Set();
 let pendingFixture='', pendingUntil=0, pendingTab='';
 const leagueRoot='https://sdp-prem-prod.premier-league-prod.pulselive.com/api/';
@@ -589,7 +589,7 @@ async function checkPulse(f,details,manual=false) {
 function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{},manual=false) {
   const id=String(f.code);
   const home=clubFeed.fplTeams[f.team_h],away=clubFeed.fplTeams[f.team_a];
-  if (!summary || String(summary.matchId)!==id || summary.seasonId!=='2026' || summary.competitionId!=='8' ||
+  if (!summary || String(summary.matchId)!==id || summary.seasonId!==seasonConfig.id || summary.competitionId!=='8' ||
       Number(summary.homeTeam?.id)!==home || Number(summary.awayTeam?.id)!==away) {
     feed.retry=Math.max(feed.retry||0,Date.now()+10000);
     scoreFeeds.set(id,feed);

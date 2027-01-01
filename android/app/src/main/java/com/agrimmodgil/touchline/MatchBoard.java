@@ -37,7 +37,7 @@ final class MatchBoard {
     MatchBoard(String id,JSONObject data) throws Exception {
         this.id=id;
         if (!id.equals(data.getString("matchId")) || !"8".equals(data.getString("competitionId")) ||
-            !"2026".equals(data.getString("seasonId"))) throw new IllegalArgumentException("Wrong fixture");
+            !BuildConfig.SEASON_ID.equals(data.getString("seasonId"))) throw new IllegalArgumentException("Wrong fixture");
         home=data.getJSONObject("homeTeam");
         away=data.getJSONObject("awayTeam");
         int minute=data.optInt("clock",0);

@@ -20,8 +20,8 @@ function schedule(rows) {
     return item;
   });
 }
-function roster(data) {
-  if (!data.events?.[0]?.deadline_time?.startsWith('2026-08')) throw Error('Unexpected season');
+function roster(data,season) {
+  if (!data.events?.[0]?.deadline_time?.startsWith(season.firstMonth)) throw Error('Unexpected season');
   return {elements:data.elements.map(p=>pick(p,playerFields))};
 }
 function report(html,id) {
@@ -40,12 +40,12 @@ function report(html,id) {
     matchFacts:{events:content.matchFacts?.events}}};
 }
 
-export function createWorker(sources) {
+export function createWorker(sources,season) {
   const reports=new Set(Object.values(sources).map(String));
   function route(path) {
     if (path==='/live/fixtures') return [fantasy+'/fixtures/',25,async r=>schedule(await r.json())];
-    if (path==='/live/table') return [league+'/v5/competitions/8/seasons/2026/standings?live=false',25];
-    if (path==='/live/players') return [fantasy+'/bootstrap-static/',25,async r=>roster(await r.json())];
+    if (path==='/live/table') return [league+'/v5/competitions/8/seasons/'+season.id+'/standings?live=false',25];
+    if (path==='/live/players') return [fantasy+'/bootstrap-static/',25,async r=>roster(await r.json(),season)];
     const [,kind,id]=path.match(/^\/live\/(week|lineups|match)\/([1-9]\d{0,8})$/) || [];
     if (kind==='week' && Number(id)<=38)
       return [fantasy+'/event/'+id+'/live/',25,async r=>({elements:(await r.json()).elements.filter(p=>p.stats.minutes)})];

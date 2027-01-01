@@ -1,0 +1,54 @@
+name: Tests
+# Data commits from the refresh jobs use GITHUB_TOKEN, which never starts this workflow.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the Pages site
+        run: node cloudflare/build.mjs
+      - run: node --test test_results.js cloudflare/worker.test.mjs
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+      # Install the full list so a broken Streamlit backup requirement is caught here.
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest -v test_scouting test_clubs test_refresh test_season
+      - name: Render the Streamlit backup
+        run: python -m unittest -v test_streamlit
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - name: Install the SDK platform
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1" >/dev/null
+      - name: Build and test
+        working-directory: android
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest

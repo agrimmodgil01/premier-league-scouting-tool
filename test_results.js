@@ -3,7 +3,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const context = vm.createContext({});
+// Every dashboard script expects the season settings, which load first in index.html.
+// Sample matches are from 2026 or from today, so their season stays fixed when the real one changes.
+const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').trim().slice('const seasonConfig = '.length,-1)),
+  id:'2026',firstMonth:'2026-08',endMonth:'2099-01',matchPrefix:'26-27-prem-'};
+const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
+function createContext(values) {
+  const scope=vm.createContext(values);
+  vm.runInContext(seasonSource,scope);
+  return scope;
+}
+const context = createContext({});
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fulltime.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),context);
 vm.runInContext(fs.readFileSync(__dirname+'/dist/fixtures.js','utf8'),context);
@@ -14,7 +24,7 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
 
 test('theme search covers the full league and supports common club abbreviations',()=>{
-  const scope = vm.createContext({});
+  const scope = createContext({});
   const clubs = vm.runInContext(fs.readFileSync(__dirname+'/dist/themes.js','utf8')+'\nteamThemes',scope);
   const source = fs.readFileSync(__dirname+'/dist/app.js','utf8');
   vm.runInContext(source.slice(source.indexOf('function clubThemeMatches'),source.indexOf('function setupThemePicker')),scope);
@@ -32,7 +42,7 @@ test('theme search covers the full league and supports common club abbreviations
 });
 
 test('all 20 home venues resolve, including league aliases and venue changes',()=>{
-  const app=vm.createContext({});
+  const app=createContext({});
   for (const name of ['themes','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+name+'.js','utf8'),app);
   const clubs=vm.runInContext('teamThemes',app);
@@ -68,7 +78,7 @@ test('weather is for the kickoff quarter-hour, including nighttime, zero degrees
 test('forecast requests use venue and UTC match day, deduplicate, and ignore superseded responses',async()=>{
   const now=Date.parse('2026-12-14T12:00:00Z'),kickoff=now+8*3600000;
   const calls=[];
-  const app=vm.createContext({document:{hidden:false},navigator:{onLine:true},AbortController,
+  const app=createContext({document:{hidden:false},navigator:{onLine:true},AbortController,
     setTimeout,clearTimeout,fetch:(url,opts)=>new Promise(resolve=>calls.push({url,opts,resolve}))});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
   app.now=now;
@@ -126,7 +136,7 @@ test('countdown uses absolute kickoff time, including days, reschedules and TBC'
   assert.equal(context.kickoffCountdown(now-1,now),'Kickoff due');
   assert.equal(context.kickoffCountdown(NaN,now),'');
   const clock={},p={game:{time:now+5000}};
-  const app=vm.createContext({document:{hidden:false},$:()=>clock,now,p,checkResults(){},clearTimeout(){},
+  const app=createContext({document:{hidden:false},$:()=>clock,now,p,checkResults(){},clearTimeout(){},
     setTimeout(fn){app.next=fn;return 1;}});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
   vm.runInContext('openPreview=p;Date.now=()=>now;tickKickoff(p)',app);
@@ -161,7 +171,7 @@ test('verified XIs replace predictions independently and survive delayed or unre
   const feed=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
   p.names=new Map(feed.clubs.map(c=>[c.code,c.name]));
   let html='',delay;
-  const app=vm.createContext({p,clubFeed:feed,$:()=>({open:true}),escapeText:String,clearTimeout(){},
+  const app=createContext({p,clubFeed:feed,$:()=>({open:true}),escapeText:String,clearTimeout(){},
     setTimeout(fn,ms){delay=ms;return 1;},lineupPitch:s=>s.rows.flat().map(x=>x.name).join(','),benchList:()=>''});
   for(const file of ['live-alerts','match-centre','preview']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   vm.runInContext('openPreview=p',app);
@@ -195,7 +205,7 @@ test('official lineup alerts require both teams, honor mutes and send once per f
   const fixture={code:2645340,team_h:1,team_a:2,kickoff_time:new Date(Date.now()+600000).toISOString()};
   const game={id:'2645340',time:Date.parse(fixture.kickoff_time),home:54,away:94};
   const messages=[],desktop=[],toasts=[];
-  const app=vm.createContext({game,fixture,clubFeed:{...feed,clubs:[{code:54,name:'Home'},{code:94,name:'Away'}]},
+  const app=createContext({game,fixture,clubFeed:{...feed,clubs:[{code:54,name:'Home'},{code:94,name:'Away'}]},
     embedded:true,document:{hidden:false},window:{parent:{postMessage:m=>messages.push(m)}}});
   for (const f of ['fulltime','live-alerts','match-centre','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+f+'.js','utf8'),app);
@@ -229,7 +239,7 @@ test('official lineup alerts require both teams, honor mutes and send once per f
 });
 
 function notificationApp(values={}) {
-  const app=vm.createContext({window:{},currentView:()=>'',...values});
+  const app=createContext({window:{},currentView:()=>'',...values});
   for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   return app;
@@ -466,6 +476,53 @@ test('commentary poll runs independently, with one request per five seconds',asy
   assert.deepEqual(notifications,['Penalty awarded · Hull City']);
 });
 
+const scouting=createContext({});
+vm.runInContext(fs.readFileSync(__dirname+'/dist/scouting.js','utf8'),scouting);
+const roster=JSON.parse(fs.readFileSync(__dirname+'/dist/season-v1.json','utf8')).players;
+const rice=roster.find(p=>p.name==='Declan Rice');
+
+test('similar players are ranked by score within the position and every filter',()=>{
+  const ids=rows=>Array.from(rows,r=>r.p.id);
+  const all=scouting.findReplacements(roster,rice,{onlyCheaper:false});
+  assert.ok(all.length>20);
+  assert.ok(all.every((r,i)=>!i || all[i-1].score>=r.score));
+  assert.ok(all.every(({p,score})=>p.pos==='MF' && p.id!==rice.id && p.status!=='u' &&
+    p.weightedMinutes>=900 && score>0 && score<=1));
+  const brief=scouting.findReplacements(roster,rice,{budget:30,ageLimit:'25'});
+  assert.ok(brief.length);
+  assert.ok(brief.every(({p})=>p.age<25 && p.value<30));
+  assert.ok(ids(brief).every(id=>ids(all).includes(id)));
+  for (const p of roster.filter(p=>!p.percentiles)) assert.equal(scouting.findReplacements(roster,p).length,0);
+});
+
+test('filters are exact at their limits and never pass an unknown age, value or contract',()=>{
+  const base={...rice,id:'candidate',age:24.99,weightedMinutes:1800,value:30,contract:'2027-06-30'};
+  const limits={ageLimit:'25',minuteFloor:1800,budget:30,strictBudget:false,contractLimit:'2027-06-30',sameStyle:true};
+  const found=(changes={},filters=limits)=>scouting.findReplacements([{...base,...changes}],rice,filters).length;
+  assert.equal(found(),1);
+  assert.equal(found({},{...limits,strictBudget:true}),0);
+  for (const change of [{age:25},{age:null},{weightedMinutes:1799},{contract:null},{contract:'2027-07-01'},
+      {style:'different'},{pos:'GK'},{id:rice.id},{value:30.1},{value:null},{status:'u'},{percentiles:null}])
+    assert.equal(found(change),0,JSON.stringify(change));
+  const cheaper={onlyCheaper:true};
+  assert.equal(found({value:rice.value-1},cheaper),1);
+  assert.equal(found({value:rice.value},cheaper),0);
+  assert.equal(found({value:null},cheaper),0);
+  assert.equal(found({value:null,age:null,contract:null},{onlyCheaper:false}),1);
+});
+
+test('valuation flags start at exactly 20% and need both values',()=>{
+  for (const [estimate,flag] of [[80,'Overvalued'],[81,'Within range'],[100,'Within range'],[119,'Within range'],[120,'Undervalued']])
+    assert.equal(scouting.valuation({value:100,estimate}).flag,flag);
+  for (const player of [{value:null,estimate:null},{value:10,estimate:null},{value:null,estimate:10}])
+    assert.deepEqual({...scouting.valuation(player)},{gap:null,flag:'Unrated'});
+});
+
+test('ideal fit loses one point per percentile point of average difference',()=>{
+  assert.equal(scouting.idealFit([.5,.5],[50,50]),100);
+  assert.equal(scouting.idealFit([.4,.7],[50,50]),85);
+});
+
 test('player picker pages through the full squad and searches beyond the visible slice',()=>{
   const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const players=Array.from({length:71},(_,i)=>({id:String(i),name:i===70?'Zúñiga':'Player '+i,club:'Home',pos:'MF'}));
@@ -476,7 +533,7 @@ test('player picker pages through the full squad and searches beyond the visible
     clientHeight:420,scrollHeight:900,scrollTop:0
   };
   const input={value:'',focus(){}};
-  const app=vm.createContext({players,role:{MF:'Midfielder'},openDialog(){},$:id=>id==='pickList'?list:input,
+  const app=createContext({players,role:{MF:'Midfielder'},openDialog(){},$:id=>id==='pickList'?list:input,
     money:()=>'',clubLabel:String,sampleSummary:()=>'',escapeText:String});
   vm.runInContext(source.slice(source.indexOf('const normalized ='),source.indexOf('const contains ='))+
     source.slice(source.indexOf('let pickerSource,'),source.indexOf('function renderValueTable')),app);
@@ -824,7 +881,7 @@ test('live rating fallback and substitution markers use player IDs and leave cac
 test('15-minute reminders respect kickoff changes, mutes, late follows and duplicate checks',()=>{
   const id='2645340',now=Date.parse('2026-12-24T23:50:00Z'),kickoff=now+900000;
   const watch={title:'Home vs Away',since:now-10000,seen:['lineups']};
-  const alerts=[],cards=[],taps=[],app=vm.createContext({window:{}});
+  const alerts=[],cards=[],taps=[],app=createContext({window:{}});
   for (const file of ['live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   app.desktopAlert=(...args)=>alerts.push(args);
   app.announce=(...args)=>cards.push(args);
@@ -853,7 +910,7 @@ test('15-minute reminders respect kickoff changes, mutes, late follows and dupli
 test('lineup and reminder taps open distinct tabs and route to the match after kickoff',()=>{
   const fixture={code:2645340,team_h:1,team_a:2,kickoff_time:new Date(Date.now()+600000).toISOString()};
   const opened=[];
-  const app=vm.createContext({embedded:true,clubFeed:{...feed,upcoming:[fixture]},fixture,
+  const app=createContext({embedded:true,clubFeed:{...feed,upcoming:[fixture]},fixture,
     document:{querySelector:()=>null},window:{scrollTo(){}},checkResults(){}});
   for (const file of ['fulltime','live-alerts','fixtures','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
@@ -875,7 +932,7 @@ test('lineup and reminder taps open distinct tabs and route to the match after k
 
 
 test('Android calendar shortcut follows the current kickoff, clubs and confirmed venue',()=>{
-  const app=vm.createContext({URLSearchParams,icon:key=>'['+key+']',escapeText:s=>s.replaceAll('&','&amp;')});
+  const app=createContext({URLSearchParams,icon:key=>'['+key+']',escapeText:s=>s.replaceAll('&','&amp;')});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
   const game={home:36,away:1,time:Date.parse('2035-03-25T23:30:00Z')};
   const p={game,names:new Map([[36,'Brighton & Hove Albion'],[1,'Manchester United']])};
@@ -902,7 +959,7 @@ test('Android calendar shortcut follows the current kickoff, clubs and confirmed
 
 test('fixture preview follows rescheduling and TBC without resetting the tab, then opens live coverage',()=>{
   const elements={dialog:{open:true},previewPanel:{},previewHeader:{},dialogTitle:{}};
-  const app=vm.createContext({$:id=>elements[id],clubFeed:feed,fixtureTime:new Intl.DateTimeFormat('en-GB'),
+  const app=createContext({$:id=>elements[id],clubFeed:feed,fixtureTime:new Intl.DateTimeFormat('en-GB'),
     document:{hidden:true},clubLabel:String,escapeText:String,clearInterval});
   for (const name of ['fulltime','fixtures','match-centre','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+name+'.js','utf8'),app);
@@ -936,7 +993,7 @@ test('Android pull-to-close requires a fresh downward gesture at the top of ever
     },
     close(){this.open=false;listeners.close();}
   };
-  const app=vm.createContext({window:{matchMedia:()=>reduced}});
+  const app=createContext({window:{matchMedia:()=>reduced}});
   vm.runInContext(source.slice(source.indexOf('function enablePullToClose'),source.indexOf('if (android) document.querySelectorAll')),app);
   app.enablePullToClose(dialog);
   function touch(name,x=150,y=190,count=1) {
@@ -993,7 +1050,7 @@ test('pulling the live body refreshes only at the top and keeps Android header d
       getBoundingClientRect:()=>({left:0,right:380,top:0,bottom:740,height:740}),
       querySelectorAll:()=>[],querySelector:()=>button,addEventListener:(name,fn)=>listeners[name]=fn,
       close(){this.open=false;}};
-    const app=vm.createContext({window:{matchMedia:()=>({matches:true})},
+    const app=createContext({window:{matchMedia:()=>({matches:true})},
       scoreRefreshState:(b,phase)=>b.dataset.phase=phase,refreshMatchScore:b=>calls.push(b)});
     vm.runInContext(source.slice(source.indexOf('function enablePullToClose'),source.indexOf('if (android) document.querySelectorAll')),app);
     app.enablePullToClose(dialog,android);
@@ -1026,7 +1083,7 @@ test('panel motion respects user preferences and cancels the previous transition
     return {cancel(){cancelled.push(true);}};
   }};
   let enabled=false;
-  const app=vm.createContext({window:{matchMedia:query=>({matches:enabled && query==='(prefers-reduced-motion: no-preference)'})}});
+  const app=createContext({window:{matchMedia:query=>({matches:enabled && query==='(prefers-reduced-motion: no-preference)'})}});
   vm.runInContext(script.slice(script.indexOf('const panelAnimations'),script.indexOf('const formatMinutes')),app);
   app.revealPanel(panel);
   assert.equal(frames.length,0);
@@ -1045,7 +1102,7 @@ test('horizontal touch changes the selected tab, vertical scrolling and short ta
   const root={querySelectorAll:()=>buttons,addEventListener:(name,fn)=>listeners[name]=fn};
   const elements={dialog:{},preview:root,previewPanel:{setAttribute(){}}};
   const directions=[];
-  const app=vm.createContext({$:id=>elements[id],revealPanel:(_,d)=>directions.push(d),openDialog(){},setInterval(){},fixtureChecked:Date.now(),
+  const app=createContext({$:id=>elements[id],revealPanel:(_,d)=>directions.push(d),openDialog(){},setInterval(){},fixtureChecked:Date.now(),
     document:{hidden:true},scheduleResults(){}});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/preview.js','utf8'),app);
   app.paintPreview=()=>{};
@@ -1067,7 +1124,7 @@ test('horizontal touch changes the selected tab, vertical scrolling and short ta
 
 test('the preview table highlights exactly the fixture clubs and leaves the main table alone',()=>{
   const clubFeed=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
-  const app=vm.createContext({table:(_,rows)=>rows,clubLabel:String});
+  const app=createContext({table:(_,rows)=>rows,clubLabel:String});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
   app.feed=clubFeed;
   vm.runInContext('clubFeed=feed',app);
@@ -1086,7 +1143,7 @@ test('Fixtures is home on web and Android and explicit navigation still works',(
   const script=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const routing=script.slice(script.indexOf('let embeddedView ='),script.indexOf('const isValue ='));
   for(const href of ['about:srcdoc','https://appassets.androidplatform.net/assets/index.html']) {
-    const page=vm.createContext({location:{href,hash:''}});
+    const page=createContext({location:{href,hash:''}});
     vm.runInContext(routing,page);
     assert.equal(vm.runInContext('currentView()',page),'#fixtures');
     assert.equal(vm.runInContext("embeddedView=location.hash='#similarity';currentView()",page),'#similarity');
@@ -1095,7 +1152,7 @@ test('Fixtures is home on web and Android and explicit navigation still works',(
 test('a bell persists per fixture, forwards one notification and stops on disable',()=>{
   const saved=new Map(),out=[];
   const fixture={code:2645337,team_h:1,team_a:2,kickoff_time:new Date().toISOString()};
-  const app=vm.createContext({
+  const app=createContext({
     clubFeed:{...feed,clubs:[{code:54,name:'Fulham'},{code:94,name:'Brentford'}]},
     fixtureList:[fixture],openGame:null,players:[],onFixturePage:()=>false,onTablePage:()=>false,isFinal:context.isFinal,
     window:{TouchlineAlerts:{postMessage:s=>out.push(JSON.parse(s))}},
@@ -1119,7 +1176,7 @@ test('team alerts cover home and away, persist mutes and preserve shared and ind
   const fixtures=[[1,2],[3,1],[3,2],[1,3]].map(([team_h,team_a],i)=>({
     code:2645337+i,team_h,team_a,finished:i===3,kickoff_time:'2026-12-16T15:00:00Z'}));
   function start() {
-    const app=vm.createContext({
+    const app=createContext({
       clubFeed:{fplTeams:{1:54,2:94,3:8},clubs:[{code:54,name:'Fulham'},{code:94,name:'Brentford'},{code:8,name:'Chelsea'}]},
       fixtureList:fixtures,openGame:null,onFixturePage:()=>false,onTablePage:()=>false,isFinal:context.isFinal,
       window:{TouchlineAlerts:{postMessage:s=>out.push(JSON.parse(s))}},
@@ -1160,7 +1217,7 @@ function desktopHarness() {
     close(){this.closed=true;}
   }
   const top={Notification,isSecureContext:true,document:{hasFocus:()=>focused},focus(){focused=true;}};
-  const app=vm.createContext({
+  const app=createContext({
     window:{top,dispatchEvent:e=>messages.push(e.detail)},
     document:{hidden:false},CustomEvent:class {constructor(type,init){this.detail=init.detail;}},
     localStorage:{setItem:(key,value)=>saved.set(key,value)},
@@ -1251,7 +1308,7 @@ test('a minimized dashboard still polls followed matches and skips other live fi
 function soundPreviewHarness(native) {
   const messages=[],tracks=[],events={},status={};
   const bridge={postMessage:data=>messages.push(JSON.parse(data))};
-  const app=vm.createContext({
+  const app=createContext({
     window:{TouchlineAlerts:native?bridge:null,addEventListener(){}},
     document:{addEventListener(name,fn){(events[name]??=[]).push(fn);}},
     setTimeout:()=>1,clearTimeout(){},setInterval(){},
@@ -1317,7 +1374,7 @@ test('goal alerts and match whistles play once without a second notification sou
     static permission='granted';
     constructor(title,options){notices.push(options);}
   }
-  const app=vm.createContext({
+  const app=createContext({
     window:{Notification,document:{hasFocus:()=>false}},document:{hidden:false},players:[],clubFeed:feed,
     $:id=>{
       if (!tracks.has(id)) tracks.set(id,{
@@ -1355,7 +1412,7 @@ test('goal alerts and match whistles play once without a second notification sou
 
 test('scored penalties and own goals use the cheer, VAR and missed penalties do not',async()=>{
   const played=[];
-  const app=vm.createContext({window:{},document:{hidden:false},$:id=>({pause(){},async play(){played.push(id);}})});
+  const app=createContext({window:{},document:{hidden:false},$:id=>({pause(){},async play(){played.push(id);}})});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
   for (const type of ['OWN_GOAL','PENALTY_SCORED','PENALTY_MISSED','PENALTY_SAVED','PENALTY_AWARDED',
                        'VAR_GOAL_AWARDED','VAR_GOAL_DISALLOWED','GOAL_DISALLOWED','RED_CARD'])
@@ -1441,7 +1498,7 @@ test('live reports show actual ratings, stoppage time, substitutions, cards and 
 });
 
 test('starters stay on the pitch and changes, cards and ratings follow substitutes on the bench',()=>{
-  const app=vm.createContext({escapeText:String});
+  const app=createContext({escapeText:String});
   for(const file of ['clubs','match-centre']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   const base={rows:[[{name:'A',opta:'10',rating:6.7}]],bench:[{name:'B',opta:'11',rating:7.2},{name:'C',opta:'12'}]};
   const events=[{home:true,time:'60',kind:'Yellow card',detail:'A'},
@@ -1462,7 +1519,7 @@ test('starters stay on the pitch and changes, cards and ratings follow substitut
 });
 
 test('one ball or boot for each confirmed contribution, including substitutes and late corrections',()=>{
-  const app=vm.createContext({escapeText:String,players:[]});
+  const app=createContext({escapeText:String,players:[]});
   for(const file of ['clubs','match-centre']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   const sheet={rows:[[{name:'A',opta:'10',fotmob:'1'}]],bench:[{name:'B',opta:'11',fotmob:'2',subOn:'5'}]};
   const roster=[...sheet.rows[0],...sheet.bench];
@@ -1487,7 +1544,7 @@ test('one ball or boot for each confirmed contribution, including substitutes an
 });
 
 test('scoreboard sorts scorers, credits own goals to the opponent and hides stale goals',()=>{
-  const app=vm.createContext({escapeText:String,players:[]});
+  const app=createContext({escapeText:String,players:[]});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),app);
   const game={home:3,away:7,scores:[2,1]};
   const report={events:[{time:'90+4',home:true,kind:'Goal',detail:'A · Penalty'},

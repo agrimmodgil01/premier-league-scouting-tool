@@ -1,4 +1,4 @@
-"""Build the frozen 2025/26 history and measure predictive stability on the following season."""
+"""Build the frozen history of last season and measure predictive stability on the following season."""
 import argparse
 import csv
 import json
@@ -8,8 +8,9 @@ from statistics import correlation, covariance, median
 from urllib.request import urlopen
 
 from refresh_data import ACTIONS, BASE
+from season import SEASON
 
-SOURCE = "https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/main/data/2025-2026"
+SOURCE = SEASON["previousMatchesUrl"]
 THRESHOLDS = (300, 600, 900, 1200)
 POSITIONS = {"Goalkeeper": "GK", "Defender": "DF", "Midfielder": "MF", "Forward": "FW"}
 FPL = {"saves", "goals_conceded", "clean_sheets", "goals_scored", "assists", "expected_goals",
@@ -40,8 +41,8 @@ def read_weeks(folder):
         seen = set()
         for r in archive(folder, f"gw{gw}.csv", root + "playermatchstats.csv"):
             pid, match = r["player_id"], r["match_id"]
-            if (pid, match) in seen or not match.startswith("25-26-prem-"):
-                raise ValueError(f"Invalid 2025/26 match row in GW{gw}")
+            if (pid, match) in seen or not match.startswith(SEASON["previousMatchPrefix"]):
+                raise ValueError(f"Invalid {SEASON['previousLabel']} match row in GW{gw}")
             seen.add((pid, match))
             fixtures.add(match)
             if float(r["minutes_played"] or 0) <= 0:
@@ -137,12 +138,16 @@ def build(folder):
             correlations.append(correlation(x, y))
         if len(correlations) == len(THRESHOLDS):
             by_cell[key] = correlations
-    stability = [median(cell[i] for cell in by_cell.values()) for i in range(len(THRESHOLDS))]
-    # Choose the lowest threshold within 0.03 Pearson r of the best tested.
-    default = next(t for t, r in zip(THRESHOLDS, stability) if r >= max(stability)-.03)
-    report = dict(asof=current[0]["asof"], matched=dict(counts), cells=len(by_cell), default=default,
-                  medianR={t:round(r,4) for t,r in zip(THRESHOLDS,stability)},
-                  byMetric={pos+"."+ACTIONS[pos][i]: [round(v,4) for v in values] for (pos,i),values in sorted(by_cell.items())})
+    if by_cell:
+        stability = [median(cell[i] for cell in by_cell.values()) for i in range(len(THRESHOLDS))]
+        # Choose the lowest threshold within 0.03 Pearson r of the best tested.
+        default = next(t for t, r in zip(THRESHOLDS, stability) if r >= max(stability)-.03)
+        report = dict(asof=current[0]["asof"], matched=dict(counts), cells=len(by_cell), default=default,
+                      medianR={t:round(r,4) for t,r in zip(THRESHOLDS,stability)},
+                      byMetric={pos+"."+ACTIONS[pos][i]: [round(v,4) for v in values] for (pos,i),values in sorted(by_cell.items())})
+    else:
+        # Too few minutes this season to compare yet. Keep the last measured thresholds.
+        report = json.loads((BASE / "profile_history.json").read_text(encoding="utf-8"))["validation"]
     output = dict(history=history, priorMinutes=strengths, validation=report)
     (BASE / "profile_history.json").write_text(json.dumps(output, ensure_ascii=False, separators=(",",":"),allow_nan=False),encoding="utf-8")
     print(json.dumps({k:v for k,v in report.items() if k!="byMetric"}))

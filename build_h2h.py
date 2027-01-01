@@ -1,4 +1,4 @@
-"""Build the pre-2026/27 Premier League archive from a local League_Results.csv."""
+"""Build the Premier League archive up to last season from a local League_Results.csv."""
 import csv
 import json
 import sys
@@ -6,11 +6,14 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
+from season import SEASON
+
 DIST = Path(__file__).parent / "dist"
 ALIASES = {"AFC Bournemouth": "Bournemouth", "Brighton & Hove Albion": "Brighton and Hove Albion"}
 
 
 def build(path):
+    this_season = int(SEASON["id"])
     clubs = json.loads((DIST / "clubs-v1.json").read_text(encoding="utf-8"))["clubs"]
     codes = {club["name"]: club["code"] for club in clubs}
     seasons = defaultdict(set)
@@ -21,7 +24,7 @@ def build(path):
             if row["Division"] != "Premier League" or row["Expunged"] != "0":
                 continue
             year = int(row["Season"][:4])
-            if not 1992 <= year < 2026:
+            if not 1992 <= year < this_season:
                 continue
             home, away = (ALIASES.get(row[k], row[k]) for k in ("HomeTeam", "AwayTeam"))
             h, a = int(row["hGoal"]), int(row["aGoal"])
@@ -34,7 +37,7 @@ def build(path):
                 left, right = codes[home], codes[away]
                 key = f"{min(left, right)}-{max(left, right)}"
                 pairs[key].append([day.isoformat(), left, right, h, a])
-    if codes.keys() - seen or any(len(seasons[y]) != (462 if y < 1995 else 380) for y in range(1992, 2026)):
+    if codes.keys() - seen or any(len(seasons[y]) != (462 if y < 1995 else 380) for y in range(1992, this_season)):
         raise ValueError("Check club names and completeness of the Premier League archive")
     entries = [f'  "{key}":' + json.dumps(sorted(rows, reverse=True), separators=(",", ":"))
                for key, rows in sorted(pairs.items())]

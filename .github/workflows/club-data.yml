@@ -11,10 +11,11 @@ on:
       - '.github/workflows/club-data.yml'
       - 'refresh_clubs.py'
       - 'match_reports.py'
+      - 'dist/season.js'
 permissions:
   contents: write
 concurrency:
-  group: publish-2026-27-season
+  group: publish-season
   cancel-in-progress: false
 jobs:
   update:

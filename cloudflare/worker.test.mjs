@@ -4,7 +4,7 @@ import {createWorker} from './worker.mjs';
 import {readFileSync,existsSync} from 'node:fs';
 
 function client(t, upstream) {
-  const worker=createWorker({'2645340':'5795560'});
+  const worker=createWorker({'2645340':'5795560'},{id:'2026',firstMonth:'2026-08'});
   const store=new Map(),urls=[];
   const previous=globalThis.caches;
   globalThis.caches={default:{

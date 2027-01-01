@@ -8,6 +8,7 @@ import streamlit as st
 from refresh_clubs import fetch, FPL, PL
 from refresh_data import full_time
 from match_reports import read as read_match_page
+from season import SEASON
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
@@ -26,32 +27,26 @@ def dashboard():
     appearance = (ASSETS / "theme-appearance.js").read_text(encoding="utf-8")
     page = page.replace('<script src="theme-appearance.js"></script>', f"<script>{appearance}</script>")
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
-    script = (ASSETS / "app.js").read_text(encoding="utf-8")
     for filename, mime in [("display.ttf", "font/ttf"), ("sans.ttf", "font/ttf"),
                            ("stadium.jpg", "image/jpeg"), ("old-trafford-panorama.jpg", "image/jpeg"),
                            ("old-trafford-stands.jpg", "image/jpeg"), ("manchester-united-crest.png", "image/png")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
-    # Both entry points serve the same fitted, validated season snapshot.
-    snapshot = (ASSETS / "players.js").read_text(encoding="utf-8")
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
-    club_script = (ASSETS / "clubs.js").read_text(encoding="utf-8")
-    modules = ("fulltime.js", "live-alerts.js", "fixtures.js", "commentary.js", "match-centre.js", "h2h.js", "preview.js")
-    for name in modules:
-        page = page.replace(f'<script defer src="{name}"></script>', "")
-    club_script = "\n".join([(ASSETS / name).read_text(encoding="utf-8") for name in modules] + [club_script])
+    # Inline the deferred scripts in page order, including the fitted season snapshot.
+    deferred = r'<script defer src="([^"]+)"></script>'
+    scripts = "".join(f"<script>{(ASSETS / name).read_text(encoding='utf-8')}</script>"
+                      for name in re.findall(deferred, page))
+    page = re.sub(deferred, "", page)
     page = page.replace('href="touchline-icon.png"', f'href="{data_url(ASSETS / "touchline-icon.png", "image/png")}"')
     page = page.replace('data-united="touchline-united.svg"', f'data-united="{data_url(ASSETS / "touchline-united.svg", "image/svg+xml")}"')
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
-    page = page.replace('<script defer src="players.js"></script>', "")
-    page = page.replace('<script defer src="clubs.js"></script>', "")
-    page = page.replace('<script defer src="app.js"></script>', "")
     sounds = ASSETS.parent / "android/app/src/main/res/raw"
     audio = ""
     for name in ("whistle_kickoff", "whistle_halftime", "whistle_fulltime", "goal_cheer"):
         src = data_url(sounds / f"{name}.mp3", "audio/mpeg")
         audio += f'<audio id="sound-{name}" preload="none" src="{src}"></audio>'
     return page.replace("</body>", audio + f'<script type="application/json" id="clubSnapshot">{clubs}</script>'
-                        f"<script>{snapshot}</script><script>{club_script}</script><script>{script}</script></body>")
+                        f"{scripts}</body>")
 
 
 st.html("""<style>
@@ -107,10 +102,10 @@ def live_source(source, match_count):
     # Key by completed games so a final whistle invalidates the pre-match response.
     try:
         if source == "table":
-            return fetch(f"{PL}/api/v5/competitions/8/seasons/2026/standings?live=false")
+            return fetch(f"{PL}/api/v5/competitions/8/seasons/{SEASON['id']}/standings?live=false")
         if source == "players":
             data = fetch(f"{FPL}/bootstrap-static/")
-            if not data["events"][0]["deadline_time"].startswith("2026-08"):
+            if not data["events"][0]["deadline_time"].startswith(SEASON["firstMonth"]):
                 return None
             fields = ("id", "code", "team", "minutes", "starts", "goals_scored", "assists", "saves",
                       "goals_conceded", "clean_sheets", "recoveries", "tackles", "expected_assists", "expected_goals")

@@ -63,6 +63,7 @@ public class MatchAlerts extends JobService {
     private volatile Thread worker;
 
     static SharedPreferences store(Context c) {
+        // Not a season setting. Renaming this file would reset everyone's saved alert choices.
         return c.getSharedPreferences("match-alerts-2026", MODE_PRIVATE);
     }
 

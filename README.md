@@ -20,7 +20,7 @@ The similarity finder and value estimator let you search all 679 official FPL ro
 
 The **Squad register** contains all 1,576 entries from the league’s published post-summer registration lists, including 461 senior registrations and 1,115 under-21 players and scholars. Search by registered name or club, or filter by list. These counts overlap with the FPL roster. A Details button links a registration to a scouting profile when club and name identify one player unambiguously. [Official squad lists](https://www.premierleague.com/en/news/4706139)
 
-Market values are available for 539 players and contract expiry dates for 516. Dates and values are independent observations. Missing values display as a dash or “Unknown”. Fantasy prices are never used for transfer valuations. Club, age and availability reflect their respective sources.
+Market values are available for 539 players and contract expiry dates for 516. Dates and values are independent observations. Missing values display as a dash or “Unknown”. A player who moves between league clubs keeps their last dated market value, while the contract stays unknown until the source lists the new one. Fantasy prices are never used for transfer valuations. Club, age and availability reflect their respective sources.
 
 ## Minutes, confidence and stabilization
 

@@ -20,11 +20,13 @@ const page=read('dist/index.html').replace('<html lang="en">','<html lang="en" d
   .replace('</body>',audio+'\n</body>');
 if (!page.includes('data-pages') || !page.includes('sound-goal_cheer')) throw Error('Unexpected dashboard template');
 write('index.html',page);
+const config=JSON.parse(read('dist/season.js').trim().slice('const seasonConfig = '.length,-1));
 const {matchSources,season}=JSON.parse(read('dist/clubs-v1.json'));
-if (season!=='2026/27' || !Object.keys(matchSources).length ||
+if (season!==config.label || !Object.keys(matchSources).length ||
     Object.entries(matchSources).some(([code,source])=>!/^\d{7}$/.test(code) || !/^\d+$/.test(source)))
   throw Error('Invalid fixture index');
 // Only the routes below invoke the Worker. All other assets are served by Pages.
 write('_routes.json',JSON.stringify({version:1,include:['/live/*'],exclude:[]}));
-write('_worker.js',read('cloudflare/worker.mjs')+'\nexport default createWorker('+JSON.stringify(matchSources)+');\n');
+write('_worker.js',read('cloudflare/worker.mjs')+'\nexport default createWorker('+JSON.stringify(matchSources)+','+
+  JSON.stringify({id:config.id,firstMonth:config.firstMonth})+');\n');
 console.log('Built Touchline with '+Object.keys(matchSources).length+' fixture mappings.');

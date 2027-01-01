@@ -1,0 +1,48 @@
+# Starting a new season
+
+Do everything on one branch and merge it once the tests pass. Start after the first matchweek has finished: the
+season refresh needs completed matches and their published reports. Until you merge, the site keeps showing the old season.
+
+## 1. Settings
+
+Edit `dist/season.js`. It is strict JSON after `const seasonConfig = `, because Python and Gradle read it too.
+
+- [ ] `label`, `previousLabel`, `id`, `key`, `firstMonth`, `endMonth`, `matchPrefix` and `previousMatchPrefix`.
+      `endMonth` is the first month after the season. `test_season.py` checks that they agree.
+- [ ] `teamCodes`: league club codes in FPL team order, 1 to 20. They come from `teams[].code` in the
+      [FPL feed](https://fantasy.premierleague.com/api/bootstrap-static/).
+- [ ] `matchesUrl`, `previousMatchesUrl`, `catalogueUrl`, `personnelUrl` and `registerUrl`. Open each one to check that it exists.
+- [ ] `valuesUrl` and `valuesDate`: set both to `null` unless there is a new one-off Transfermarkt export.
+
+## 2. Promoted and relegated clubs
+
+- [ ] `dist/themes.js`: colours, ground, photo and credit for each club.
+- [ ] `static/team-assets/<code>.png`, `.svg` and `.webp`: crest and stadium images.
+- [ ] `venueData` in `dist/preview.js`: capacity and coordinates. Update the guide link in `README.md` and recheck every ground.
+- [ ] `CLUB_NAMES` in `refresh_data.py`: only for clubs whose FPL name is shortened.
+
+## 3. Data
+
+Run these in order from the repository root.
+
+```sh
+python refresh_data.py                     # season.csv and registrations.json
+python calibrate_profiles.py .calibration  # profile_history.json, from last season's 38 gameweeks
+python build_data.py                       # dist/season-v1.json and dist/players.js
+python refresh_clubs.py                    # dist/clubs-v1.json
+python build_h2h.py League_Results.csv     # dist/h2h.js
+```
+
+- `.calibration` is only a download cache. Do not commit it.
+- `League_Results.csv` comes from [English Football League Data](https://github.com/seanelvidge/England-football-results)
+  and must include last season. `build_h2h.py` stops if a club has never played in the Premier League; handle that club there.
+- [ ] Run the calibration and `build_data.py` again once regular starters have about 900 minutes. Before players reach 300
+      minutes, the script keeps the previous sample-size thresholds. Then update the figures in `README.md`.
+
+## 4. Release
+
+- [ ] Update the season in `README.md` and `CLAUDE.md`, and run every test listed in `CLAUDE.md`.
+- [ ] Check the site with `wrangler pages dev`: every page, one match preview and one finished match.
+- [ ] Bump `versionCode` and `versionName`, and release the Android app on the same day. Older versions reject the new
+      season's data and keep showing the old season.
+- [ ] Merge, then confirm that the next scheduled data run succeeds.
