@@ -268,6 +268,15 @@ def quick_scores(number):
         return None
 
 
+@st.cache_data(ttl=120, max_entries=16, show_spinner=False)
+def transfer_news(path):
+    """Transfer stories and deals, which the website has already read and sorted."""
+    try:
+        return fetch(f"https://touchline-pl.pages.dev/live/{path}")
+    except (OSError, ValueError):
+        return None
+
+
 def live_page(path):
     kind, _, number = str(path).partition("/")
     others = [league["fotmob"] for league in SEASON["leagues"][1:]]
@@ -275,6 +284,9 @@ def live_page(path):
         return league_page(int(number))
     if kind == "scores" and number.isdigit() and int(number) in others:
         return quick_scores(int(number))
+    if (kind == "transfers" and number in [str(league["fotmob"]) for league in SEASON["leagues"]]
+            or kind == "rumours" and re.fullmatch(r"[a-z]{2,12}", number)):
+        return transfer_news(f"{kind}/{number}")
     if kind == "match" and re.fullmatch(r"[0-9]{7}", number):
         page = match_payload(number)
         return page if page and page["general"].get("leagueId") in others else None
@@ -288,7 +300,7 @@ export default function({data, setStateValue}) {
     const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source !== dashboard() || event.data?.type !== 'touchline-check-page' ||
-            !/^(league|match|scores)\\/\\d{1,7}$/.test(event.data.path)) return;
+            !/^((league|match|scores|transfers)\\/\\d{1,7}|rumours\\/[a-z]{2,12})$/.test(event.data.path)) return;
         // Requests in the same moment travel together, because a later value replaces an earlier one.
         waiting.add(event.data.path);
         ask();
@@ -296,7 +308,7 @@ export default function({data, setStateValue}) {
     let timer;
     const ask = () => {
         clearTimeout(timer);
-        timer = setTimeout(() => setStateValue('pages', {paths:[...waiting].slice(-8), request:Date.now()}), 60);
+        timer = setTimeout(() => setStateValue('pages', {paths:[...waiting].slice(-12), request:Date.now()}), 60);
     };
     window.addEventListener('message', receive);
     for (const [path, page] of Object.entries(data.pages)) {
@@ -312,7 +324,7 @@ export default function({data, setStateValue}) {
 @st.fragment
 def page_updates():
     wanted = st.session_state.get("page_listener", {}).get("pages") or {}
-    pages = {path: live_page(path) for path in (wanted.get("paths") or [])[:8] if isinstance(path, str)}
+    pages = {path: live_page(path) for path in (wanted.get("paths") or [])[:12] if isinstance(path, str)}
     # The request time makes an unchanged page count as a new answer, so the browser still receives it.
     page_listener(key="page_listener", data={"pages": pages, "request": wanted.get("request")},
                   default={"pages": None}, on_pages_change=lambda: None)

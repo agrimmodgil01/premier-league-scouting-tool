@@ -14,10 +14,13 @@ Edit `dist/season.js`. It is strict JSON after `const seasonConfig = `, because 
 - [ ] `matchesUrl`, `previousMatchesUrl`, `catalogueUrl`, `personnelUrl` and `registerUrl`. Open each one to check that it exists.
 - [ ] `valuesUrl` and `valuesDate`: set both to `null` unless there is a new one-off Transfermarkt export.
 
+- [ ] `windows` for each league: when each transfer window opens and closes. Add the summer window too. Give a closing time in UTC only when it is certain.
+
 ## 2. Promoted and relegated clubs
 
 - [ ] `dist/themes.js`: colours, ground, photo and credit for each club. `kit` and `kitDeep` colour player cards and match backgrounds.
       Do this for every league: `test_season.py` compares the themes with each league's clubs. `accent` must be light enough to read on black.
+      `press` lists the names that headlines use, and Premier League clubs need their `fotmob` number.
       Photos come from Wikimedia Commons under a licence that allows reuse. Shrink them to 1280 pixels wide and about 150 KB, because the Android app carries all of them. Outside England `photo` is optional: without one, the theme keeps the default stadium.
 - [ ] `static/team-assets/<code>.png`, `.svg` and `.webp`: crest, icon and stadium images. Then run `python shrink_crests.py` for the small crests in lists. Crests are 320×320 with a white outline. Render them from `resources.premierleague.com/premierleague/badges/rb/t<code>.svg`.
 - [ ] `venueData` in `dist/preview.js`: capacity and coordinates. Update the guide link in `README.md` and recheck every ground.
@@ -72,7 +75,7 @@ python build_schedule.py                     # static/leagues/schedule-v1.json, 
 ### Adding a league
 
 Add it to `leagues` in `dist/season.js`: `fotmob` is the number in its FotMob address, `history` its openfootball file
-and `since` the first season that file covers. `scores` is optional and names a source in `quickScores` in
+and `since` the first season that file covers. `windows` holds its transfer windows. `scores` is optional and names a source in `quickScores` in
 `cloudflare/worker.mjs` with the league's ID there. Without it, scores come from FotMob's pages.
 
 Run `calibrate_similarity.py` again too: a league without a strength in `similarity/model.json` stops the similarity feed.

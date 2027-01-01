@@ -9,7 +9,7 @@
   <link id="appIcon" rel="icon" href="touchline-icon.png" data-united="touchline-united.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="season.js"></script><script defer src="motion.js"></script><script defer src="leagues.js"></script><script defer src="players.js"></script><script defer src="fulltime.js"></script><script defer src="live-alerts.js"></script><script defer src="fixtures.js"></script><script defer src="all-leagues.js"></script><script defer src="commentary.js"></script><script defer src="match-centre.js"></script>
-  <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="player.js"></script><script defer src="touch.js"></script><script defer src="menus.js"></script><script defer src="app.js"></script>
+  <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="transfers.js"></script><script defer src="player.js"></script><script defer src="touch.js"></script><script defer src="menus.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <div id="launch-screen" aria-hidden="true">
@@ -46,9 +46,10 @@
     <a href="#fixtures" id="fixturesNav"><span data-icon="calendar"></span>Fixtures<span id="liveCount" hidden></span></a>
     <a href="#clubs" id="clubsNav" aria-label="Current squads"><span data-icon="pitch"></span><span><span class="nav-extra">Current </span>squads</span></a>
     <a href="#table" id="tableNav" aria-label="League table"><span data-icon="table"></span><span><span class="nav-extra">League </span>table</span></a>
-    <a href="#similarity" id="simNav"><span data-icon="radar"></span><span><span class="nav-long">Similarity finder</span><span class="nav-short">Scout</span></span></a>
+    <a href="#transfers" id="transfersNav"><span data-icon="switch"></span>Transfers</a>
+    <a href="#similarity" id="simNav"><span data-icon="radar"></span><span><span class="nav-long">Similarity<span class="nav-wide"> finder</span></span><span class="nav-short">Scout</span></span></a>
     <a href="#ideal" id="idealNav"><span data-icon="profile"></span>Ideal player</a>
-    <a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a>
+    <a href="#valuation" id="valNav"><span data-icon="trend"></span><span>Value<span class="nav-wide"> estimator</span></span></a>
     <a href="#register" id="registerNav"><span data-icon="person"></span><span>Register</span></a>
   </nav>
   <button type="button" class="theme-picker" id="themeSelect" title="Theme" aria-haspopup="dialog" aria-controls="themeDialog" aria-expanded="false"><i aria-hidden="true"></i></button>
@@ -61,7 +62,7 @@
     <div id="nextMatch"></div>
   </section>
   <nav class="scout-switch match-switch" id="scoutSwitch" aria-label="Scouting tools">
-    <a href="#similarity">Similar</a><a href="#ideal">Ideal player</a><a href="#valuation">Value</a>
+    <a href="#similarity">Similar</a><a href="#ideal">Ideal player</a><a href="#valuation">Value</a><a href="#register">Register</a>
   </nav>
   <div id="content"></div>
   <footer><span>Touchline <b>/</b> <span id="footLeague"></span> <b>/</b> <span id="seasonLabel"></span><span id="scoreCredit"></span></span><span id="coverage"></span></footer>

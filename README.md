@@ -10,7 +10,7 @@ Search the 2026/27 Premier League roster for replacement players, compare positi
 
 Use the league button beside the logo to switch between the Premier League, LaLiga, the Bundesliga, Serie A and Ligue 1. Every tab then shows that league, and the app reopens on your last choice. Match alerts keep working for every league you follow.
 
-Choose **All leagues** to see every league's fixtures, live scores and results on one page, a day at a time. Select a match to open it, or a league's name to go to that league. Squads, Table, Scout and Register keep showing the league you chose last.
+Choose **All leagues** to see every league's fixtures, live scores and results on one page, a day at a time. Select a match to open it, or a league's name to go to that league. Squads, Table, Transfers and Scout keep showing the league you chose last.
 
 The leagues outside England work the same way with different sources. Squads, injuries, results, match statistics and live scores come from public [FotMob](https://www.fotmob.com/) pages, which can update later than the Premier League's own feed. Squad lists replace the official register, which only the Premier League publishes. Commentary is written from the recorded events and shots. Player totals update with the next data refresh after full time. Head-to-head results start in 2012/13 (2013/14 for Serie A and 2014/15 for Ligue 1) and come from [openfootball](https://github.com/openfootball/football.json), which is in the public domain. The [league refresh](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/league-data.yml) runs hourly, and every ten minutes from 12:00 to 23:59 UTC.
 
@@ -45,6 +45,25 @@ Market values are available for 539 players and contract expiry dates for 516. D
 ## Player leaders
 
 Open **Table** and choose **Players** to rank players by goals, assists, expected goals, expected assists, clean sheets, saves, tackles or ball recoveries. Filter by club or position, and select a player for their details. Equal totals share a rank. Every total uses the official FPL count, so assists can differ from other sources, and a clean sheet needs at least 60 minutes. Totals update after full time.
+
+## Transfers
+
+Open **Transfers** for the league on screen. A card above the tabs counts down to the day the window closes.
+
+- **Rumours** lists transfer stories from the last three weeks. Each one names its outlet and its writer where the source gives one, keeps the original headline and opens the full story on the outlet's own page. Stories about the whole market follow under **Across Europe**.
+- **Confirmed** and **Loans** list the latest 100 deals with the fee, or the end of the loan.
+- **By club** counts each club's signings, departures and stories since the month before the window opened. Select a club for the details.
+
+| Source | Used for |
+| --- | --- |
+| [ESPN](https://www.espn.com/espn/news/story?page=rssinfo) | Its public news feed |
+| The Athletic, with David Ornstein | Verified Bluesky accounts |
+| The Guardian | Verified Bluesky account |
+| kicker (German) | Verified Bluesky account, for the Bundesliga |
+| Diario AS (Spanish) | Verified Bluesky account, for LaLiga |
+| [FotMob](https://www.fotmob.com/) | Confirmed deals and loans |
+
+The website checks each source about every five minutes, and the Android app and Streamlit read the result from it. A word filter picks out transfer stories, so one can be missed or misplaced. Headlines belong to their outlets.
 
 ## Player screen
 

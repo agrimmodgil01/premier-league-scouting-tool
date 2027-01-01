@@ -776,7 +776,7 @@ function renderIdeal() {
 }
 
 let renderedView=null, linkTapped=false;
-const pageOrder=['#fixtures','#clubs','#table','#similarity','#ideal','#valuation','#register'];
+const pageOrder=['#fixtures','#clubs','#table','#transfers','#similarity','#ideal','#valuation','#register'];
 function render(){
   const view=currentView(), tapped=linkTapped;
   linkTapped=false;
@@ -810,17 +810,24 @@ function drawPage(view){
     $('heading').textContent = 'Find your ideal player';
     $('subtitle').textContent = 'Choose a position and shape a profile to find the closest '+league.name+' players.';
   }
-  // The phone layout groups the three scouting tools and styles each page's stage.
+  const transfers = view === '#transfers';
+  if (transfers) {
+    $('heading').textContent='Transfers';
+    $('subtitle').textContent='Rumours with sources, and done deals.';
+  }
+  // The phone layout groups the scouting tools and styles each page's stage.
   document.documentElement.dataset.view=view.slice(1);
   for (const link of $('scoutSwitch').children) link.setAttribute('aria-current',link.getAttribute('href')===view?'page':'false');
   $('tableNav').setAttribute('aria-current',standings?'page':'false');
   $('fixturesNav').setAttribute('aria-current',fixtures?'page':'false');
   $('idealNav').setAttribute('aria-current',ideal?'page':'false');
-  $('simNav').setAttribute('aria-current',!register && !value && !clubs && !standings && !ideal && !fixtures?'page':'false');
+  $('simNav').setAttribute('aria-current',!register && !value && !clubs && !standings && !ideal && !fixtures && !transfers?'page':'false');
+  $('transfersNav').setAttribute('aria-current',transfers?'page':'false');
   $('clubsNav').setAttribute('aria-current',clubs?'page':'false');
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
   if(fixtures) renderFixtures();
+  else if(transfers) renderTransfers();
   else if(!players.length && !clubs && !standings)content.innerHTML=skeleton(view==='#similarity'?'finder':'people','Loading '+escapeText(league.name)+' players…');
   else if(ideal)renderIdeal();else if(standings)renderTablePage();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
   if (everyLeague && renderedView!==view) {
@@ -921,7 +928,7 @@ function displayPlayers() {
   setFlags();
   updateCoverage();
   const view = currentView();
-  if (!['#clubs','#table','#fixtures'].includes(view)) {
+  if (!['#clubs','#table','#fixtures','#transfers'].includes(view)) {
     const focused = document.activeElement;
     const cursor = focused?.selectionStart;
     render();
@@ -932,6 +939,7 @@ function displayPlayers() {
     }
   }
   if (view==='#table') drawLeaders();
+  if (view==='#transfers') drawTransfers();
   paintPlayer();
 }
 
@@ -1057,6 +1065,7 @@ function swapLeague(next) {
   players=modelPlayers=[]; registry=[]; published=undefined; snapshotDate=''; detailKeys=[];
   modelMatches=latestMatches=0; livePlayers=new Map(); reference=undefined; selectedId=null;
   simPage=valPage=idealPage=registerPage=0; query=registerQuery='';
+  transferLimit=transferStep; transferClub=0;
   leaderClub='All clubs'; registerClub='All clubs'; registerGroup=atHome()?'All registrations':'All positions';
   clubCodes=new Map(); clubLabels.clear();
 

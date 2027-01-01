@@ -15,6 +15,10 @@ Connect the GitHub repository to Pages with these settings.
 | Output directory | `site` |
 | Node.js | 22 or newer |
 
+### Transfers
+
+`/live/transfers/<league>` returns a league's latest deals from FotMob. `/live/rumours/<outlet>` returns transfer headlines from one of the `outlets` in `worker.mjs`, which needs no key. Each outlet has its own address, so a failure never affects the others.
+
 ### Quicker scores for LaLiga, Serie A and Ligue 1
 
 `/live/scores/<league>` reads [Highlightly](https://highlightly.net/football-api/documentation/matches/) for these leagues and [OpenLigaDB](https://www.openligadb.de/) for the Bundesliga, which needs no key. Without a Highlightly key, scores come from FotMob's pages.

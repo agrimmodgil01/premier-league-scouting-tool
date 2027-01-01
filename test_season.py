@@ -28,6 +28,12 @@ class SeasonTests(unittest.TestCase):
         self.assertEqual(len(set(SEASON["teamCodes"])), 20)
         self.assertEqual(SEASON["leagues"][0]["id"], "premier-league")  # Older saved choices and alerts belong to it.
         self.assertEqual(len({league["fotmob"] for league in SEASON["leagues"]}), len(SEASON["leagues"]))
+        for league in SEASON["leagues"]:
+            for window in league["windows"]:
+                self.assertLess(window["opens"], window["closes"])
+                self.assertRegex(window["opens"], r"^\d{4}-\d\d-\d\d$")
+                self.assertRegex(window["closes"], r"^\d{4}-\d\d-\d\d(T\d\d:\d\dZ)?$")
+                self.assertTrue(f"{year}-06" < window["opens"] and window["closes"] < f"{year + 1}-03")
         self.assertEqual(bool(SEASON["valuesUrl"]), bool(SEASON["valuesDate"]))
 
     def test_published_feeds_match_the_settings(self):

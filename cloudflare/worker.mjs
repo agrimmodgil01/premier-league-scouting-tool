@@ -53,6 +53,69 @@ function leaguePage(html,id) {
     table:[{data:{table:{all:table?.[0]?.data?.table?.all}}}]};
 }
 
+// Every signing, sale and loan of a league, newest first.
+function transferPage(html,id) {
+  const {details,transfers}=pageData(html);
+  if (Number(details?.id)!==id || !Array.isArray(transfers?.data)) throw Error('Wrong league');
+  return {deals:transfers.data.filter(d=>!d.contractExtension && d.name && Date.parse(d.transferDate)).map(d=>({
+    id:d.playerId,name:d.name,date:d.transferDate,from:{id:d.fromClubId,name:d.fromClub},to:{id:d.toClubId,name:d.toClub},
+    loan:!!d.onLoan,free:d.fee?.feeText==='free transfer',fee:d.fee?.value || null,until:d.toDate || null}))};
+}
+
+// Transfer stories from outlets that let an app show their headlines. ESPN publishes a feed for it, on the terms that the
+// headline stays as written, links to ESPN's page and names ESPN. The others post theirs from verified accounts on Bluesky,
+// whose public posts any app may show. Only the headline is shown, always with its outlet and a link to the story.
+const bluesky='https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?filter=posts_no_replies&limit=100&actor=';
+export const outlets={
+  ornstein:{account:'david-ornstein.bsky.social',by:'David Ornstein'},
+  athletic:{account:'theathleticfc.bsky.social'},
+  espn:{feed:'https://www.espn.com/espn/rss/soccer/news'},
+  guardian:{account:'sport.theguardian.com'},
+  kicker:{account:'kicker.de',lang:'de'},
+  as:{account:'as.com',lang:'es'}
+};
+// What a transfer headline says, and what else uses the same words: managers, contracts, injuries and other sports.
+const transferWords={
+  en:/\btransfers?\b|\bloan(s|ed|ee)?\b|\b(in|en)quir(y|ies)\b|\bbids?\b|\bmedical\b|\bdealsheet\b|\bfree agents?\b|\bbuy-?(back|out)\b|\bsell-on\b|\bwants? (out|to (leave|join|stay))\b|\b(targets?|talks|approach|offers?|interest(ed)?|race) (for|to|from|in|with)\b|\b(move|deal|agreement|exit|switch|fee)\b(?=.*\b(for|from|to|with|off|as)\b)|\b(re-?)?sign(s|ed)?\b|\bjoin(s|ed)?\b|\b(to|could|may|might|will|would) (still |now )?leave\b|\bleaving\b|\bsells?\b(?!-)|(?<!the )\bey(es?|eing)\b|\bmonitor(ing)?\b|\bchas(e|ing)\b|\bpursuit\b|\bhijack/i,
+  de:/wechsel|transfer|leih|verpflicht|ablöse|abgang|zugang|verl[aä]sst|schlie(ß|ss)t sich|vertrag auf\b|interess|angebot für|auf dem sprung (nach|zu)|\bdeal mit\b/i,
+  es:/fichaj|\bficha\b|fichar|traspas|cesi[oó]n|cedid|\bcede\b|mercado|\boferta|cl[aá]usula|\bsalida\b|refuerzo|pretende|negocia|inter[eé]s (por|en|del)/i
+};
+const otherWords={
+  en:/\b(manager|head coach|coach|appoint\w*|director|owners?|shares|takeover|sponsor\w*|squads?|camp|captain|World Cup|Nations League|cricket|rugby|darts|F1|tennis|golf|NBA|NFL|(year|new|improved) (and improved |\S+-year |\S+ )?(deal|contract)|contract (until|to|extension)|extend(s|ed)?|highest-paid|replacement|under-fire|injur\w*|predict\w*)\b/i,
+  de:/gwinn|trainer|coach|darts|tennis|handball|basketball|eishockey|nfl|nba|formel|verlänger|regionalliga|einwechsl|eingewechsel|ausgewechsel|auswechs/i,
+  es:/entrenador|baloncesto|\bacb\b|\bnba\b|tenis|motogp|\bf1\b|horario|dónde ver|entradas/i
+};
+const womensGame=/\bwom[ae]n|\bWSL|\bNWSL|\bUSWNT|frauen|spielerin|femenin/i;
+export function isTransfer(title,text='',lang='en') {
+  if (womensGame.test(title+' '+text)) return false;
+  return /\btransfer(s| window| rumou?rs)?\b/i.test(title) || transferWords[lang].test(title) && !otherWords[lang].test(title);
+}
+const entities={amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' '};
+const plainText=text=>String(text || '').replace(/<[^>]+>/g,' ').replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi,(all,ten,hex,name)=>
+  ten || hex?String.fromCodePoint(ten?Number(ten):parseInt(hex,16)):entities[name] ?? all).replace(/\s+/g,' ').trim();
+function feedStories(xml) {
+  const items=xml.match(/<item>[\s\S]*?<\/item>/g);
+  if (!items) throw Error('Missing stories');
+  return items.map(item=>{
+    const field=name=>plainText(item.match(new RegExp('<'+name+'[^>]*>([\\s\\S]*?)</'+name+'>'))?.[1].replace(/<!\[CDATA\[|\]\]>/g,''));
+    return {title:field('title'),text:field('description'),url:field('link'),at:field('pubDate'),by:field('dc:creator').replace(/^ESPN$/,'')};
+  });
+}
+function postStories({feed}) {
+  if (!Array.isArray(feed)) throw Error('Missing posts');
+  return feed.filter(({reason,post})=>!reason && !post.author.labels?.some(label=>label.val==='!no-unauthenticated')).map(({post})=>{
+    const card=post.embed?.external || post.embed?.media?.external;
+    return {title:plainText(card?.title),text:plainText(card?.description),url:card?.uri,at:post.record.createdAt};
+  });
+}
+// The newest of each headline from the last three weeks. An outlet often posts a story twice.
+function transferStories(rows,{lang,by},now=Date.now()) {
+  const seen=new Set();
+  return {at:now,items:rows.map(row=>({...row,at:Date.parse(row.at)})).filter(row=>/^https?:\/\//.test(row.url) && row.at>now-21*24*hour && row.at<now+hour)
+    .sort((a,b)=>b.at-a.at).filter(({title,text})=>title && isTransfer(title,text,lang) && !seen.has(title) && seen.add(title))
+    .map(({title,text,url,at,by:author})=>({title,text:text.slice(0,300),url,at,...((by || author) && {by:by || author})}))};
+}
+
 // How much longer FotMob's own cache keeps serving this copy of a page.
 function pageLife(headers) {
   const life=Number(headers.get('Cache-Control')?.match(/max-age=(\d+)/)?.[1])-Number(headers.get('Age') || 0);
@@ -154,6 +217,13 @@ export function createWorker(sources,season) {
     if (kind==='lineups' && Object.hasOwn(sources,id)) return [league+'/v3/matches/'+id+'/lineups',8];
     if (kind==='league' && others.includes(Number(id)))
       return ['https://www.fotmob.com/leagues/'+id+'/overview',22,async r=>leaguePage(await r.text(),Number(id))];
+    const [,part,name]=path.match(/^\/live\/(transfers|rumours)\/(\w{2,12})$/) || [];
+    if (part==='transfers' && (name==='47' || others.includes(Number(name))))
+      return ['https://www.fotmob.com/leagues/'+name+'/transfers',300,async r=>transferPage(await r.text(),Number(name))];
+    if (part==='rumours' && Object.hasOwn(outlets,name)) {
+      const outlet=outlets[name];
+      return [outlet.feed || bluesky+outlet.account,300,async r=>transferStories(outlet.feed?feedStories(await r.text()):postStories(await r.json()),outlet)];
+    }
     // New matches appear between deployments, so other leagues are checked by the league named on the page.
     if (kind==='match' && (reports.has(id) || (others.length && /^\d{7}$/.test(id))))
       return ['https://www.fotmob.com/match/'+id,reports.has(id)?22:15,async r=>report(await r.text(),id,reports.has(id)?[47]:others)];
@@ -189,7 +259,7 @@ export function createWorker(sources,season) {
         if (!response.ok) throw Error('Upstream '+response.status);
         const data=await parse(response);
         // Other leagues' pages stay the same until FotMob renews them, so keep each copy until then.
-        const paged=others.length && (url.pathname.startsWith('/live/league/') ||
+        const paged=others.length && (/^\/live\/(league|transfers)\//.test(url.pathname) ||
           others.includes(Number(data.general?.leagueId)));
         const life=paged?pageLife(response.headers):0;
         const result=Response.json(data,{headers:{'Cache-Control':'public, max-age='+Math.max(ttl,life),

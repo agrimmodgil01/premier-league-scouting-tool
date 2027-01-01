@@ -16,7 +16,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:London_Emirates_Stadium_arsenal.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 9825
   },
   {
     "id": "aston-villa",
@@ -35,7 +36,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Birmingham_aston_villa_park_stadium.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 10252
   },
   {
     "id": "bournemouth",
@@ -54,7 +56,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
       "source": "https://commons.wikimedia.org/wiki/File:Deancourt_14092013_vblackpool.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8678
   },
   {
     "id": "brentford",
@@ -73,7 +76,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Brentford_Community_Stadium_2020.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 9937
   },
   {
     "id": "brighton",
@@ -92,7 +96,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Amex_Community_Stadium.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 10204,
+    "press": [
+      "Brighton"
+    ]
   },
   {
     "id": "chelsea",
@@ -111,7 +119,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:London_Stamford_Bridge.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8455
   },
   {
     "id": "coventry-city",
@@ -130,7 +139,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Coventry_Derby_October_2021_-_2.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8669,
+    "press": [
+      "Coventry"
+    ]
   },
   {
     "id": "crystal-palace",
@@ -149,7 +162,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:2023_09_09_arne_mueseler_17_18_07_00743-Verbessert-RR_(53283239217).jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 9826,
+    "press": [
+      "Palace"
+    ]
   },
   {
     "id": "everton",
@@ -168,7 +185,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Hill_Dickinson_Stadium,_Liverpool_Waterfront_-_geograph.org.uk_-_8170881.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8668
   },
   {
     "id": "fulham",
@@ -187,7 +205,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Craven_Cottage_(Fulham).jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 9879
   },
   {
     "id": "hull-city",
@@ -206,7 +225,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Match_day_at_the_KC_Stadium_-_geograph.org.uk_-_1497910.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8667,
+    "press": [
+      "Hull"
+    ]
   },
   {
     "id": "ipswich-town",
@@ -225,7 +248,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Portman_Road_aerial_(cropped).jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 9902,
+    "press": [
+      "Ipswich"
+    ]
   },
   {
     "id": "leeds-united",
@@ -244,7 +271,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Leeds_United_-_31559864360.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8463,
+    "press": [
+      "Leeds"
+    ]
   },
   {
     "id": "liverpool",
@@ -263,7 +294,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Liverpool_anfield_road_stadium.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8650
   },
   {
     "id": "manchester-city",
@@ -282,7 +314,12 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:City_of_Manchester_Stadium_2023_cropped.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8456,
+    "press": [
+      "Man City",
+      "ManCity"
+    ]
   },
   {
     "id": "manchester-united",
@@ -296,7 +333,13 @@ const teamThemes = [
     "crest": "team-assets/1.png",
     "photo": "old-trafford-panorama.jpg",
     "splash": "old-trafford-stands.jpg",
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 10260,
+    "press": [
+      "Man United",
+      "Man Utd",
+      "ManUnited"
+    ]
   },
   {
     "id": "newcastle-united",
@@ -315,7 +358,11 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Newcastle_st-james-park_stadium.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 10261,
+    "press": [
+      "Newcastle"
+    ]
   },
   {
     "id": "nottingham-forest",
@@ -334,7 +381,12 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:CityGroundFromAboveTrentBridgeCricketGround.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 10203,
+    "press": [
+      "Nottm Forest",
+      "Forest"
+    ]
   },
   {
     "id": "sunderland",
@@ -353,7 +405,8 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Sunderland_stadium_of_light.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8472
   },
   {
     "id": "tottenham-hotspur",
@@ -372,7 +425,12 @@ const teamThemes = [
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:London_Tottenham_Hotspur_Stadium.jpg"
     },
-    "league": "premier-league"
+    "league": "premier-league",
+    "fotmob": 8586,
+    "press": [
+      "Tottenham",
+      "Spurs"
+    ]
   },
   {
     "id": "athletic-club",
@@ -392,7 +450,10 @@ const teamThemes = [
       "license": "CC0",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Panorama_im_San_Mam%C3%A9s_Stadion.jpg"
-    }
+    },
+    "press": [
+      "Athletic Bilbao"
+    ]
   },
   {
     "id": "atletico-madrid",
@@ -411,7 +472,11 @@ const teamThemes = [
       "license": "CC0",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:View_from_the_north_stand.jpg"
-    }
+    },
+    "press": [
+      "Atlético",
+      "Atleti"
+    ]
   },
   {
     "id": "barcelona",
@@ -430,7 +495,10 @@ const teamThemes = [
       "license": "CC BY-SA 3.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
       "source": "https://commons.wikimedia.org/wiki/File:Barcelona_-_panoramio_(432).jpg"
-    }
+    },
+    "press": [
+      "Barça"
+    ]
   },
   {
     "id": "celta-vigo",
@@ -449,7 +517,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Estadio_Abanca_Bala%C3%ADdos.jpg"
-    }
+    },
+    "press": [
+      "Celta"
+    ]
   },
   {
     "id": "deportivo-a-coruna",
@@ -469,7 +540,12 @@ const teamThemes = [
       "license": "CC BY 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Estadio_de_Riazor_-_2.jpg"
-    }
+    },
+    "press": [
+      "Deportivo La Coruña",
+      "Deportivo de La Coruña",
+      "Dépor"
+    ]
   },
   {
     "id": "deportivo-alaves",
@@ -488,7 +564,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Mendizorrotza.jpg"
-    }
+    },
+    "press": [
+      "Alavés"
+    ]
   },
   {
     "id": "elche",
@@ -621,7 +700,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Fotograf%C3%ADa_Eduardo_Berm%C3%BAdez_para_los_Campos_de_Sport_de_El_Sardinero.jpg"
-    }
+    },
+    "press": [
+      "Racing de Santander"
+    ]
   },
   {
     "id": "rayo-vallecano",
@@ -640,7 +722,10 @@ const teamThemes = [
       "license": "CC0",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Estadio_de_Vallecas_18_de_febrero_de_2025.jpg"
-    }
+    },
+    "press": [
+      "Rayo"
+    ]
   },
   {
     "id": "real-betis",
@@ -660,7 +745,10 @@ const teamThemes = [
       "license": "CC BY-SA 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:2022_04_23_Final_Copa_del_Rey_-_52029693108.jpg"
-    }
+    },
+    "press": [
+      "Betis"
+    ]
   },
   {
     "id": "real-madrid",
@@ -776,7 +864,12 @@ const teamThemes = [
       "license": "CC BY-SA 3.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
       "source": "https://commons.wikimedia.org/wiki/File:Cologne-Germany_RheinEnergieStadion-02.jpg"
-    }
+    },
+    "press": [
+      "FC Köln",
+      "Köln",
+      "Cologne"
+    ]
   },
   {
     "id": "augsburg",
@@ -814,7 +907,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:BayArena_from_Grass_Level.jpg"
-    }
+    },
+    "press": [
+      "Leverkusen"
+    ]
   },
   {
     "id": "bayern-munchen",
@@ -834,7 +930,11 @@ const teamThemes = [
       "license": "CC BY-SA 3.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
       "source": "https://commons.wikimedia.org/wiki/File:Allianz_Arena_inside,_2008.jpg"
-    }
+    },
+    "press": [
+      "Bayern Munich",
+      "Bayern"
+    ]
   },
   {
     "id": "borussia-dortmund",
@@ -853,7 +953,11 @@ const teamThemes = [
       "license": "CC0",
       "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Signal_Iduna_Park,_Dortmund,_Germany_(Unsplash).jpg"
-    }
+    },
+    "press": [
+      "Dortmund",
+      "BVB"
+    ]
   },
   {
     "id": "borussia-monchengladbach",
@@ -873,7 +977,11 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Stadion_im_Borussiapark_01.JPG"
-    }
+    },
+    "press": [
+      "Mönchengladbach",
+      "Gladbach"
+    ]
   },
   {
     "id": "eintracht-frankfurt",
@@ -892,7 +1000,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Commerzbank-Arena.jpg"
-    }
+    },
+    "press": [
+      "Frankfurt"
+    ]
   },
   {
     "id": "elversberg",
@@ -950,7 +1061,11 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Germany_hamburg_volksparkstadion.jpg"
-    }
+    },
+    "press": [
+      "Hamburg",
+      "HSV"
+    ]
   },
   {
     "id": "hoffenheim",
@@ -988,7 +1103,10 @@ const teamThemes = [
       "license": "CC BY 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Coface-Arena_(8208664309).jpg"
-    }
+    },
+    "press": [
+      "Mainz"
+    ]
   },
   {
     "id": "paderborn",
@@ -1026,7 +1144,10 @@ const teamThemes = [
       "license": "CC BY 2.5",
       "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
       "source": "https://commons.wikimedia.org/wiki/File:Red_Bull_Arena_Panorama_cropped.jpg"
-    }
+    },
+    "press": [
+      "Leipzig"
+    ]
   },
   {
     "id": "schalke-04",
@@ -1045,7 +1166,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Veltins-arena-2016.jpg"
-    }
+    },
+    "press": [
+      "Schalke"
+    ]
   },
   {
     "id": "union-berlin",
@@ -1064,7 +1188,10 @@ const teamThemes = [
       "license": "CC BY 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Stadion_An_der_Alten_F%C3%B6rsterei_stadium_in_Berlin,_Germany,_1_-_May_2025.jpg"
-    }
+    },
+    "press": [
+      "Union"
+    ]
   },
   {
     "id": "vfb-stuttgart",
@@ -1083,7 +1210,10 @@ const teamThemes = [
       "license": "CC BY 3.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
       "source": "https://commons.wikimedia.org/wiki/File:VfB_Stuttgart_-_Hannover_96_-_panoramio_(12).jpg"
-    }
+    },
+    "press": [
+      "Stuttgart"
+    ]
   },
   {
     "id": "werder-bremen",
@@ -1102,7 +1232,11 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:The_Weser_Stadium_during_a_Bundesliga_match_between_Werder_Bremen_and_VfB_Stuttgart_(2022).jpg"
-    }
+    },
+    "press": [
+      "Werder",
+      "Bremen"
+    ]
   },
   {
     "id": "atalanta",
@@ -1255,7 +1389,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:San_Siro_Stadium_01.jpg"
-    }
+    },
+    "press": [
+      "Inter Milan"
+    ]
   },
   {
     "id": "juventus",
@@ -1274,7 +1411,10 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 it",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/it/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Inside_Juventus_Stadium_(3).jpg"
-    }
+    },
+    "press": [
+      "Juve"
+    ]
   },
   {
     "id": "lazio",
@@ -1331,7 +1471,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:San_Siro_Stadium_10.jpg"
-    }
+    },
+    "press": [
+      "AC Milan"
+    ]
   },
   {
     "id": "monza",
@@ -1655,7 +1798,10 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Int%C3%A9rieur_POL.JPG"
-    }
+    },
+    "press": [
+      "Olympique Lyonnais"
+    ]
   },
   {
     "id": "marseille",
@@ -1675,7 +1821,11 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Stade_V%C3%A9lodrome_(20150405).jpg"
-    }
+    },
+    "press": [
+      "Olympique de Marseille",
+      "Olympique Marseille"
+    ]
   },
   {
     "id": "monaco",
@@ -1752,7 +1902,12 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Parc_des_Princes_depuis_le_parcage_visiteurs_06.jpg"
-    }
+    },
+    "press": [
+      "PSG",
+      "Paris St-Germain",
+      "Paris SG"
+    ]
   },
   {
     "id": "rennes",

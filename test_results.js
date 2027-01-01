@@ -1285,7 +1285,7 @@ test('Fixtures is home on web and Android and explicit navigation still works',(
   const html=fs.readFileSync(__dirname+'/dist/index.html','utf8');
   const nav=html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual(Array.from(nav.matchAll(/href="#(\w+)"/g),m=>m[1]),
-    ['fixtures','clubs','table','similarity','ideal','valuation','register']);
+    ['fixtures','clubs','table','transfers','similarity','ideal','valuation','register']);
   const script=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const routing=script.slice(script.indexOf('let embeddedView ='),script.indexOf('const isValue ='));
   for(const href of ['about:srcdoc','https://appassets.androidplatform.net/assets/index.html']) {
@@ -2362,4 +2362,66 @@ test('a lineup gives every mark its own place and shows the name on the shirt',(
   assert.match(html,/class="pitch-note">10<b [^>]*aria-label="Captain">C<\/b><em [^>]*aria-label="Subbed off at 69 minutes">↓69′/);
   assert.equal(html.match(/match-rating/g).length,3);
   assert.doesNotMatch(html,/player-badges|sub-marker/);
+});
+
+function transferScope() {
+  const scope=createContext({leagues:season.leagues,$:()=>null,content:{querySelectorAll:()=>[]},players:[],currentView:()=>'#fixtures',
+    escapeText:text=>String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),clubLabel:name=>name,crestUrl:(code,size='')=>size+code,leagueLogo:l=>l.id,
+    playerAvatar:p=>'[photo '+p.name+']',money:n=>'€'+n+'m',setInterval(){},document:{addEventListener(){}},livePage:async()=>null});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/transfers.js','utf8'),scope);
+  return scope;
+}
+test('headlines are matched to clubs by the names the press uses',()=>{
+  const scope=transferScope(), clubs=text=>Array.from(scope.storyClubs(text),c=>c.name).sort();
+  assert.deepEqual(clubs('Man Utd and Spurs want Atletico star'),['Atlético Madrid','Manchester United','Tottenham Hotspur']);
+  assert.deepEqual(clubs('Real Sociedad, Real Madrid: BVB'),['Borussia Dortmund','Real Madrid','Real Sociedad']);
+  assert.deepEqual(clubs('Messi stays at Inter Miami as Bayern II sell'),[]);
+  assert.deepEqual(clubs('International Milanese bid for Comolli'),[]);
+});
+test('stories reach the right league and general ones come last',()=>{
+  const scope=transferScope(), at=Date.now();
+  scope.rows={espn:[{title:'January transfer window preview',text:'',url:'https://e/1',at},{title:'Lazio <want> Smith',text:'',url:'https://e/2',at:at-9e6},
+    {title:'Arsenal sign Jones',text:'',url:'https://e/3',at}],kicker:[{title:'Lazio und der Transfer',text:'',url:'https://e/4',at}]};
+  vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='serie-a');for(const id in rows)stories.set(id,rows[id])",scope);
+  const list=Array.from(scope.leagueStories());
+  // kicker is read for the Bundesliga only.
+  assert.deepEqual(list.map(s=>[s.title,s.scope]),[['Lazio <want> Smith','league'],['January transfer window preview','europe']]);
+  const html=scope.storyRow(list[0]);
+  assert.match(html,/href="https:\/\/e\/2" target="_blank" rel="noopener noreferrer"/);
+  assert.match(html,/<b>ESPN<\/b>/);
+  assert.match(html,/Read on ESPN/);
+  assert.match(html,/Lazio &lt;want&gt; Smith/);
+});
+test('a headline shows a photo only when one player fits',()=>{
+  const scope=transferScope();
+  scope.players=[{name:'Federico Chiesa',clubCode:14},{name:'Luis Henrique',clubCode:3},{name:'Carlos Henrique',clubCode:3},{name:'João Pedro',clubCode:8}];
+  const who=title=>scope.storyPlayer(title,Array.from(scope.storyClubs(title)))?.name;
+  assert.equal(who('Chiesa could still leave Liverpool'),'Federico Chiesa');
+  assert.equal(who('Chiesa could still leave Arsenal'),undefined);
+  assert.equal(who('Arsenal want to sell Henrique'),undefined);
+  assert.equal(who('Bayern want Joao Pedro'),'João Pedro');
+});
+test('the window card follows the dates in the season settings',()=>{
+  const scope=transferScope(), source={id:'x',windows:[{opens:'2027-01-01',closes:'2027-02-01T23:00Z'}]};
+  const left=now=>scope.transferWindow(source,Date.parse(now)).left;
+  assert.equal(left('2027-01-01T15:00Z'),31);
+  assert.equal(left('2027-02-01T22:00Z'),0);
+  vm.runInContext("league={id:'x',windows:[{opens:'2027-01-02',closes:'2027-02-01'}]}",scope);
+  const card=now=>scope.windowCard(Date.parse(now));
+  assert.match(card('2027-01-01T12:00Z'),/Opens on 2 Jan/);
+  assert.match(card('2027-01-10T12:00Z'),/January window is open.*Closes 1 Feb.*<b>22<\/b>/);
+  assert.match(card('2027-02-01T20:00Z'),/last day/);
+  assert.match(card('2027-02-02T01:00Z'),/is closed.*Closed on 1 Feb/);
+});
+test('the club board counts deals from this window and stories that name the club',()=>{
+  const scope=transferScope(), old='2026-09-01T12:00:00Z', date=new Date().toISOString();
+  const deal=(name,from,to,when)=>({id:1,name,date:when,from:{id:from,name:'A'},to:{id:to,name:'B'},loan:false,free:false,fee:null});
+  scope.now=[deal('In',1,9825,date),deal('Out',9825,2,date),deal('Old',9825,2,old)];
+  scope.rows=[{title:'Arsenal sign Jones',text:'',url:'https://e/3',at:Date.now()}];
+  vm.runInContext("deals.set('premier-league',now);stories.set('espn',rows)",scope);
+  vm.runInContext("league={...league,windows:[{opens:new Date().toISOString().slice(0,10),closes:'2999-01-01'}]}",scope);
+  const first=scope.clubBusiness()[0];
+  assert.equal(first.club.name,'Arsenal');
+  assert.deepEqual([first.joined.length,first.left.length,first.talk.length],[1,1,1]);
+  assert.deepEqual(['loan','fee','free','none'].map(k=>vm.runInContext('dealFee',scope)({loan:k==='loan',fee:k==='fee'?12e6:null,free:k==='free'})),['Loan','€12m','Free','Undisclosed']);
 });

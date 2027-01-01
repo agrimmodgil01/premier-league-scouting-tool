@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createWorker} from './worker.mjs';
+import {createWorker,isTransfer} from './worker.mjs';
 import {readFileSync,existsSync} from 'node:fs';
 
 function client(t, upstream, env={}) {
@@ -149,6 +149,48 @@ test('the Bundesliga reads OpenLigaDB and keeps the time of its last edit',async
   const changed=Date.parse('2027-01-09T14:48:10.5Z');
   assert.deepEqual(data.matches,[{home:10189,away:9788,period:null,minute:0,scores:[1,1],changed},
     {home:9905,away:10189,period:'FullTime',minute:0,scores:[1,0],changed}]);
+});
+
+test('transfer deals are slimmed and checked against the league',async t=>{
+  const page=id=>'<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:{details:{id},transfers:{data:[
+    {name:'Ann Other',playerId:5,transferDate:'2027-01-01T12:00:00Z',fromClub:'Arsenal',fromClubId:9825,toClub:'Brest',toClubId:8521,
+      fee:{feeText:'on loan'},onLoan:true,toDate:'2027-06-30T00:00:00Z',marketValue:1},
+    {name:'Sam Sold',playerId:6,transferDate:'2026-12-30T12:00:00Z',fromClub:'Arsenal',fromClubId:9825,toClub:'Lens',toClubId:8588,
+      fee:{feeText:'fee',value:12e6},onLoan:false},
+    {name:'New Deal',playerId:7,transferDate:'2026-12-30T12:00:00Z',contractExtension:true}]}}}})+'</script>';
+  const {get,urls}=client(t,url=>new Response(page(47)));
+  const {deals}=await (await get('/live/transfers/47')).json();
+  assert.deepEqual(deals.map(d=>[d.name,d.loan,d.fee,d.to.name]),[['Ann Other',true,null,'Brest'],['Sam Sold',false,12e6,'Lens']]);
+  assert.equal((await get('/live/transfers/87')).status,502);
+  for (const path of ['/live/transfers/88','/live/rumours/other','/live/rumours/toString','/live/rumours/constructor'])
+    assert.equal((await get(path)).status,404,path);
+  assert.equal(urls.length,2);
+});
+
+test('rumours keep each headline, its link and its author, and drop what is not about transfers',async t=>{
+  const now=Date.now(), at=hours=>new Date(now-hours*3600000).toISOString();
+  const post=(title,uri,hours=1,extra={})=>({post:{author:{},record:{createdAt:at(hours)},embed:{external:{title,uri,description:'x'.repeat(400)}}},...extra});
+  const {get}=client(t,url=>url.includes('espn.com')?
+    new Response('<rss><item><title><![CDATA[Arsenal & Spurs eye £30m move for Smith]]></title><description><![CDATA[One &amp; two]]></description>'+
+      '<link>https://www.espn.com/a?b=1&amp;c=2</link><dc:creator>Jo Writer</dc:creator><pubDate>'+new Date(now-7200000).toUTCString()+'</pubDate></item>'+
+      '<item><title>Arsenal beat Spurs</title><link>https://www.espn.com/b</link><pubDate>'+new Date(now).toUTCString()+'</pubDate></item></rss>'):
+    Response.json({feed:[post('Milan agree deal for Jones','https://example.com/1',3),post('Milan agree deal for Jones','https://example.com/2',2),
+      post('Lazio sign Brown','javascript:alert(1)'),post('Roma sign Brown','https://example.com/3',600),post('Roma sign Green','https://example.com/4',1,{reason:{}})]}));
+  const espn=(await (await get('/live/rumours/espn')).json()).items;
+  assert.deepEqual(espn.map(i=>[i.title,i.text,i.url,i.by]),[['Arsenal & Spurs eye £30m move for Smith','One & two','https://www.espn.com/a?b=1&c=2','Jo Writer']]);
+  const posts=(await (await get('/live/rumours/ornstein')).json()).items;
+  assert.deepEqual(posts.map(i=>[i.url,i.by,i.text.length]),[['https://example.com/2','David Ornstein',300]]);
+});
+
+test('the filter knows transfer headlines in three languages',()=>{
+  for (const [title,lang] of [['Palace working to hijack Sunderland’s Fofana deal'],['Chiesa could still leave Liverpool despite key goal'],
+    ['Real Madrid and Man United agree deal for JJ Gabriel'],['Brighton set to intensify pursuit of Azeez'],['Bolognas Vitik auf dem Sprung nach Gladbach','de'],
+    ['Traum vom Ballon d\'Or: Hochbegabter Gabriel schließt sich Real Madrid an','de'],['Así convencieron a Mourinho del fichaje de JJ Gabriel','es']])
+    assert.ok(isTransfer(title,'',lang),title);
+  for (const [title,lang] of [['Mauricio Pochettino to sign new contract as head coach'],['Arsenal beat Chelsea to go top'],
+    ['Cheltenham left to count cost after sell-out meeting abandoned'],['South Africa learn lessons and leave England looking for answers'],
+    ['Fulham eye up Vítor Pereira as replacement for under-fire Arbeloa'],['Chelsea women sign striker on loan'],['Bayern verlängert mit Trainer','de'],['Horario y dónde ver el Betis','es']])
+    assert.ok(!isTransfer(title,'',lang),title);
 });
 
 test('upstream failure is not cached and full-time feeds preserve the season check',async t=>{
