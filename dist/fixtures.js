@@ -94,8 +94,8 @@ function buildFixtureScreen() {
     '<div class="alert-tools">'+teamAlertPanel()+'<button id="notificationSettings" class="panel">'+
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'+
     '<path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>Notification settings</button></div>'+
-    '<div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
-    '<div id="fixtureBoard"></div>';
+    '<div class="fixture-layout"><div><div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
+    '<div id="fixtureBoard"></div></div><aside id="sideTable" aria-label="League table"></aside></div>';
   $('notificationSettings').onclick=openAlertSettings;
   function selectList(history) {
     if (history===fixtureHistory) return;
@@ -115,6 +115,63 @@ function buildFixtureScreen() {
   fixtureMarkup=null;
 }
 
+// The stage above the schedule: the first live match, or the next kickoff.
+let stageMarkup='';
+function drawStage(game,names,fresh) {
+  const host=$('nextMatch');
+  if (!host) return;
+  let html='';
+  if (game) {
+    const ground=teamThemes.find(t=>t.code===game.home), when=new Date(game.time), now=new Date();
+    const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).toDateString();
+    const day=!Number.isFinite(game.time)?'Date to be confirmed':when.toDateString()===now.toDateString()?when.getHours()<17?'Today':'Tonight':
+      when.toDateString()===tomorrow?'Tomorrow':fixtureDay.format(when);
+    const team=code=>'<div class="stage-team">'+crestImage(code)+'<strong>'+escapeText(names.get(code))+'</strong></div>';
+    const centre=game.live?'<b>'+(game.scores?game.scores.join(' – '):'–')+'</b><small class="live-text" data-clock="'+game.id+'">'+
+      (fresh?liveLabel(game):'Last score')+'</small>':'<b>'+(Number.isFinite(game.time)?fixtureTime.format(game.time):'TBC')+'</b><small>'+day+'</small>';
+    html='<p class="stage-title">'+(game.live?'Live at ':'Next up at ')+escapeText(ground?.ground || names.get(game.home))+'</p>'+
+      '<div class="stage-match">'+team(game.home)+'<div class="stage-centre">'+centre+'</div>'+team(game.away)+'</div>'+
+      '<div class="stage-actions"><button type="button" class="primary" data-open-stage>'+(game.live?'Match centre':'Match preview')+
+      '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>'+
+      bellButton(game,names)+'</div>';
+    const root=document.documentElement.style, away=teamThemes.find(t=>t.code===game.away);
+    root.setProperty('--glow-home',ground?.kit || 'transparent');
+    root.setProperty('--glow-away',away?.kit || 'transparent');
+    root.setProperty('--ground-image',groundImage(ground));
+  }
+  document.documentElement.toggleAttribute('data-stage',!!game);
+  if (stageMarkup!==html || !host.firstChild) host.innerHTML=html;
+  stageMarkup=html;
+  host.onclick=event=>{
+    if (!event.target.closest('[data-open-stage]')) return;
+    if (game.live) showMatch(game,names);
+    else showFixturePreview(game,names);
+  };
+}
+
+// Wide screens show the league table beside the schedule.
+const sideTable=globalThis.matchMedia?.('(min-width:1021px)');
+let sideMarkup='';
+function drawSideTable() {
+  const host=$('sideTable');
+  if (!host || !sideTable?.matches) return;
+  const html=leagueTableMarkup([],displayStandings())+'<div class="side-links"><a class="small-btn" href="#table" data-table="clubs">Full table</a>'+
+    '<a class="small-btn" href="#table" data-table="players">Player leaders</a></div>';
+  if (sideMarkup!==html || !host.firstChild) host.innerHTML=html;
+  sideMarkup=html;
+  host.onclick=event=>{
+    const link=event.target.closest('[data-table]');
+    if (!link) return;
+    tableView=link.dataset.table;
+    if (!embedded) return;
+    event.preventDefault();
+    embeddedView='#table';
+    render();
+    window.scrollTo(0,0);
+  };
+}
+sideTable?.addEventListener?.('change',()=>{if (onFixturePage()) drawSideTable();});
+
 function scoredSchedule() {
   return applyLatestScores(fixtureList || [...(clubFeed.upcoming || []),...(clubFeed.completed || [])]);
 }
@@ -126,10 +183,12 @@ function drawSchedule(filterChanged=false) {
   const {live,upcoming,finished}=splitFixtures(scoredSchedule(),clubFeed.fplTeams,now,fixtureClub,fixtureRound);
   if (filterChanged && fixtureRound && (!upcoming.length || !finished.length)) fixtureHistory=!!finished.length;
   for (const [id,label,count,active] of [['upcomingList','Upcoming',upcoming.length,!fixtureHistory],['resultsList','Results',finished.length,fixtureHistory]]) {
-    const button=$(id),text=label+' · '+count;
+    const button=$(id),text=label+' '+count;
     if (button.textContent!==text) button.textContent=text;
     if (button.getAttribute('aria-pressed')!==String(active)) button.setAttribute('aria-pressed',String(active));
   }
+  drawStage(live[0] || upcoming[0],names,fresh);
+  drawSideTable();
   const status=$('liveState');
   status.classList.toggle('is-live',fresh && !!live.length);
   const state=!fresh?(fixtureChecked?'Updates delayed':fixtureWaiting && navigator.onLine!==false?'Checking live scores…':'Live scores unavailable'):
@@ -154,10 +213,10 @@ function drawSchedule(filterChanged=false) {
   }
   function block(title,games,kind) {
     const weeks=[...new Set(games.map(m=>m.round).filter(Number.isInteger))];
-    return '<section class="panel fixture-day '+kind+'"><div class="panel-head"><h2 class="section-name">'+
+    return '<section class="fixture-day '+kind+'"><div class="day-head"><h2 class="section-name">'+
       icon(kind==='scheduled'?'calendar':'pitch')+escapeText(title)+'</h2><small>'+
       (weeks.length===1?'Matchweek '+weeks[0]:games.length+(games.length===1?' match':' matches'))+
-      '</small></div>'+games.map(g=>row(g,kind)).join('')+'</section>';
+      '</small></div><div class="panel">'+games.map(g=>row(g,kind)).join('')+'</div></section>';
   }
   const sections=[];
   if (live.length) sections.push(block(fresh?'Live now':'Last known scores',live,'in-play'));

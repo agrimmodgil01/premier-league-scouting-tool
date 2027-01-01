@@ -403,6 +403,7 @@ function toggleBell(id) {
   const f=(fixtureList || clubFeed.upcoming).find(f=>String(f.code)===id);
   if (!f || isFinal(f)) return;
   const watch=makeWatch(f,!followsMatch(f)),title=watch.title;
+  const staged=document.activeElement?.closest?.('#nextMatch');
   if (subscriptions.has(id)) {
     subscriptions.delete(id);
     if (followsMatch(f)) mutedGames.add(id);
@@ -419,7 +420,9 @@ function toggleBell(id) {
   saveWatches();
   if (onFixturePage()) drawSchedule();
   if (openGame) paintMatch();
-  document.querySelectorAll('[data-watch="'+id+'"]').forEach(b=>{if (!b.closest('dialog') || $('dialog').open) b.focus({preventScroll:true});});
+  // The next match shows its bell twice: above the schedule and in its row.
+  const bells=[...document.querySelectorAll('[data-watch="'+id+'"]')].filter(b=>!b.closest('dialog') || $('dialog').open);
+  (staged && bells[0] || bells.at(-1))?.focus({preventScroll:true});
 }
 
 function newIncidents(watch,events,now) {

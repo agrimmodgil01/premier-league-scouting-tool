@@ -229,14 +229,45 @@ function clubLabel(name) {
   clubLabels.set(name,label);
   return label;
 }
-function playerPanel() {
-  const p = reference;
-  const headshot = portraitUrl(p);
-  const picture = kitUrl(p);
-  const fallback = p.fotmob ? ' data-fallback="'+escapeText(headshot)+'"' : '';
-  return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('person')+'Reference player</h2><button class="small-btn" id="change">'+icon('switch')+'Change</button></div>'+
-    '<div class="player"><span class="player-portrait"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"></span><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+clubLabel(p.club)+'<span class="playing-style">'+escapeText(p.style || (p.status==='u' ? 'Unavailable in FPL' : 'Season squad'))+'</span></span></div>'+
-    '<div class="facts"><div><small>Age</small><strong>'+ageText(p)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Sample</small>'+sampleSummary(p)+'</div></div></section>';
+// A large crest, falling back to the bundled copy without a connection.
+function crestImage(code) {
+  const saved=themeAssetBase+'team-assets/'+code+'.png', small=android?code===1?'manchester-united-crest.png':saved:
+    'https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png';
+  return '<img class="crest" alt="" decoding="async" src="https://resources.premierleague.com/premierleague/badges/100/t'+code+
+    '@x2.png" onerror="this.onerror=null;this.src=\''+small+'\'">';
+}
+// Lineups show small headshots. Season data covers players whose lineup lists no FotMob ID.
+function lineupPhoto(p) {
+  const kit=String(p.opta || p.id || ''), known=players.find(x=>x.kit===kit);
+  const fotmob=p.fotmob || known?.fotmob;
+  return fotmob?portraitUrl({fotmob}):kit?kitUrl({kit}):'';
+}
+// Club colours as custom properties. Pale kits need dark lettering.
+function kitStyle(code) {
+  const club=teamThemes.find(t=>t.code===code);
+  if (!club) return '';
+  const [r,g,b]=[1,3,5].map(i=>parseInt(club.kit.slice(i,i+2),16)/255);
+  return '--kit:'+club.kit+';--kit-deep:'+club.kitDeep+';--on-kit:'+(.3*r+.59*g+.11*b>.55?'#0d1512':'#fff');
+}
+// The foil behind every player card: club colours, squad number and photo.
+function cardArt(p,number) {
+  const fallback=p.fotmob?' data-fallback="'+escapeText(portraitUrl(p))+'"':'';
+  return '<span class="card-foil" aria-hidden="true">'+(number==null?'':'<b>'+escapeText(number)+'</b>')+'</span>'+
+    '<img class="card-photo" alt="" src="'+kitUrl(p)+'"'+fallback+' onerror="if(this.dataset.fallback){this.classList.add(\'head-only\');this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}">'+
+    '<span class="card-sheen" aria-hidden="true"></span>';
+}
+const squadNumber=p=>clubFeed?.clubs.find(c=>c.code===p.clubCode)?.squad.players.find(x=>String(x.id)===p.kit)?.number;
+function scoutCard(p,tag) {
+  return '<div class="foil-card" style="'+kitStyle(p.clubCode)+'">'+cardArt(p,squadNumber(p))+'<span class="card-tag">'+tag+'</span>'+
+    '<div class="card-plate"><h3>'+escapeText(p.name)+'</h3><p>'+clubLabel(p.club)+'<b>'+money(p.value)+'</b></p></div></div>';
+}
+function playerPanel(other,score) {
+  const style=p=>escapeText(p.style || (p.status==='u'?'Unavailable in FPL':'Season squad'));
+  const facts=[['Position',p=>role[p.pos]],['Age',ageText],['Style',style],['Sample',sampleSummary]].map(([label,value])=>
+    '<tr><th scope="row">'+label+'</th><td>'+value(reference)+'</td>'+(other?'<td>'+value(other)+'</td>':'')+'</tr>').join('');
+  return '<section class="panel versus"><div class="panel-head"><h2 class="section-name">'+icon('person')+'Reference player</h2><button class="small-btn" id="change">'+icon('switch')+'Change</button></div>'+
+    '<div class="card-pair">'+scoutCard(reference,'Reference')+(other?scoutCard(other,(score*100).toFixed(1)+'% match'):'')+'</div>'+
+    '<table class="versus-facts"><tbody>'+facts+'</tbody></table></section>';
 }
 function playerAvatar(player,photo=portraitUrl(player)) {
   const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
@@ -276,10 +307,10 @@ function percentileRadar(names, series, description) {
   const n = names.length, cx=151, cy=92, radius=65;
   const point = (i,r) => [cx+Math.sin(i*2*Math.PI/n)*radius*r,cy-Math.cos(i*2*Math.PI/n)*radius*r];
   const polygon = values => values.map((v,i) => point(i,v).join(',')).join(' ');
-  let drawing = [.25,.5,.75,1].map(r => '<polygon points="'+polygon(names.map(()=>r))+'" fill="none" stroke="#40494b"/>').join('');
+  let drawing = [.25,.5,.75,1].map(r => '<polygon points="'+polygon(names.map(()=>r))+'" fill="none" stroke="#ffffff30"/>').join('');
   names.forEach((name,i) => {
     const [x,y] = point(i,1), [lx,ly]=point(i,1.14), align = Math.abs(lx-cx)<1?'middle':lx>cx?'start':'end';
-    drawing += '<path d="M'+cx+' '+cy+'L'+x+' '+y+'" stroke="#373e41"/><text x="'+lx+'" y="'+(ly+(ly>cy?8:-1))+'" text-anchor="'+align+'">'+name+'</text>';
+    drawing += '<path d="M'+cx+' '+cy+'L'+x+' '+y+'" stroke="#ffffff24"/><text x="'+lx+'" y="'+(ly+(ly>cy?8:-1))+'" text-anchor="'+align+'">'+name+'</text>';
   });
   for (const {name, percentiles, color, profileRates, dashed} of series) {
     drawing += '<polygon points="'+polygon(percentiles)+'" fill="'+color+'" fill-opacity=".14" stroke="'+color+'" stroke-width="2"'+(dashed?' stroke-dasharray="4 3"':'')+'/>';
@@ -302,20 +333,25 @@ function setPagination(valueMode) {
   const change = amount => {if (valueMode){valPage+=amount;renderValueTable();} else {simPage+=amount;renderSimilarity();}};
   $('prev').onclick=()=>change(-1);$('next').onclick=()=>change(1);
 }
-function table(headers,rows) {
-  return '<div class="scroll"><table><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+// Wide tables become one labelled card per row on phones.
+function table(headers,rows,stacked=false) {
+  if (stacked) rows=rows.replace(/<tr[\s\S]*?<\/tr>/g,row=>{
+    let i=0;
+    return row.replace(/<td/g,()=>'<td data-label="'+headers[i++]+'"');
+  });
+  return '<div class="scroll"><table'+(stacked?' class="stacked"':'')+'><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 function renderSimilarity() {
   const results = matches();
-  const selected = results.find(r=>r.p.id===selectedId)?.p || results[0]?.p;
+  const best = results.find(r=>r.p.id===selectedId) || results[0], selected=best?.p;
   selectedId=selected?.id;
   const rows=results.slice(simPage*shortlistSize,(simPage+1)*shortlistSize).map(({p,score},i)=>{
     const active=p===selected, percentage=(score*100).toFixed(1)+'%';
-    return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+' · '+escapeText(p.style)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value==null||reference.value==null?'—':(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value)))+'</td><td><button class="row-btn" data-compare="'+p.id+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
+    return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><div class="leader">'+playerAvatar(p,kitUrl(p))+'<div><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+' · '+escapeText(p.style)+'</span></div></div></td><td><span class="role">'+p.pos+'</span></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value==null||reference.value==null?'—':(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value)))+'</td><td><button class="row-btn" data-compare="'+p.id+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
   }).join('');
-  content.innerHTML='<div class="cards">'+playerPanel()+radar(selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
+  content.innerHTML='<div class="cards">'+playerPanel(selected,best?.score)+radar(selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
     '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page<select id="shortlistSize" class="filter">'+selectOptions([5,10,20,50],shortlistSize)+'</select></label></div>'+
-    table(['Rank','Player','Position','Age','Minutes / sample','Contract expiry','Similarity','Market value','Savings','Compare'],rows)+(results.length?'':'<p class="empty">'+(!reference.percentiles?'Rankings need a current appearance, 300 weighted minutes and complete current rates.':'No players meet these filters.')+'</p>')+pagination(simPage,results.length)+'</section>';
+    table(['Rank','Player','Position','Age','Minutes / sample','Contract expiry','Similarity','Market value','Savings','Compare'],rows,true)+(results.length?'':'<p class="empty">'+(!reference.percentiles?'Rankings need a current appearance, 300 weighted minutes and complete current rates.':'No players meet these filters.')+'</p>')+pagination(simPage,results.length)+'</section>';
   if ($('chartToggle')) $('chartToggle').onclick=()=>{
     showBars=!showBars;
     renderSimilarity();
@@ -448,8 +484,8 @@ function renderValueTable(){
   const filtered=players.filter(p=>(fullRoster || (p.percentiles && p.weightedMinutes>=minuteFloor))&&(flagFilter==='All flags'||p.flag===flagFilter)&&(positionFilter==='All positions'||role[p.pos]===positionFilter)&&contains(p,query))
     .sort((a,b)=>Number(a.gap==null)-Number(b.gap==null) || (flagFilter==='Overvalued'?a.gap-b.gap:b.gap-a.gap) || a.name.localeCompare(b.name));
   $('valCount').textContent=filtered.length;
-  const rows=filtered.slice(valPage*pageSize(),(valPage+1)*pageSize()).map(p=>'<tr><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+money(p.value)+'</td><td>'+money(p.estimate)+'</td><td>'+gapText(p.gap)+'</td><td class="'+(p.flag==='Undervalued'?'green':p.flag==='Overvalued'?'pink':'')+'">'+p.flag+'</td><td><button class="row-btn" data-detail="'+p.id+'">Details</button></td></tr>').join('');
-  $('valRows').innerHTML=table(['Player','Position','Age','Minutes / sample','Market value','Model value','Difference','Flag','Profile'],rows)+(rows?'':'<p class="empty">No players match this search and filter combination.</p>')+pagination(valPage,filtered.length);
+  const rows=filtered.slice(valPage*pageSize(),(valPage+1)*pageSize()).map(p=>'<tr><td><div class="leader">'+playerAvatar(p,kitUrl(p))+'<div><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+'</span></div></div></td><td><span class="role">'+p.pos+'</span></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+money(p.value)+'</td><td>'+money(p.estimate)+'</td><td>'+gapText(p.gap)+'</td><td class="'+(p.flag==='Undervalued'?'green':p.flag==='Overvalued'?'pink':'')+'">'+p.flag+'</td><td><button class="row-btn" data-detail="'+p.id+'">Details</button></td></tr>').join('');
+  $('valRows').innerHTML=table(['Player','Position','Age','Minutes / sample','Market value','Model value','Difference','Flag','Profile'],rows,true)+(rows?'':'<p class="empty">No players match this search and filter combination.</p>')+pagination(valPage,filtered.length);
   setPagination(true);
   bindDetails($('valRows'),'Value estimator');
 }
@@ -490,7 +526,7 @@ function renderRegister() {
     const size=20, start=registerPage*size;
     $('regCount').textContent=filtered.length;
     const records=filtered.slice(start,start+size).map(r=>'<tr><td><strong>'+escapeText(r.name)+'</strong></td><td>'+clubLabel(r.club)+'</td><td>'+r.group+(r.loan?' · Loan':'')+'</td><td>'+sampleSummary(profiles.get(r.player))+'</td><td>'+(r.player?'<button class="row-btn" data-detail="'+r.player+'">Details</button>':'—')+'</td></tr>').join('');
-    $('regRows').innerHTML=table(['Registered name','Club','Squad list','Minutes / sample','Scouting profile'],records)+'<div class="list-foot"><span>'+(filtered.length?(start+1)+'–'+Math.min(start+size,filtered.length)+' of '+filtered.length:'No registrations found')+'</span><div><button class="more" id="regPrev">Previous</button><button class="more" id="regNext">Next</button></div></div>';
+    $('regRows').innerHTML=table(['Registered name','Club','Squad list','Minutes / sample','Scouting profile'],records,true)+'<div class="list-foot"><span>'+(filtered.length?(start+1)+'–'+Math.min(start+size,filtered.length)+' of '+filtered.length:'No registrations found')+'</span><div><button class="more" id="regPrev">Previous</button><button class="more" id="regNext">Next</button></div></div>';
     $('regPrev').disabled=registerPage===0;
     $('regNext').disabled=start+size>=filtered.length;
     $('regPrev').onclick=()=>{registerPage--;rows();};
@@ -626,7 +662,7 @@ function render(){
   const league = view === '#table';
   const fixtures = view === '#fixtures';
   if (fixtures) {
-    $('heading').textContent='Fixtures & live scores';
+    $('heading').textContent='Fixtures';
     $('subtitle').textContent='Follow live Premier League matches and see who plays next.';
   }
   const ideal = view === '#ideal';
@@ -634,6 +670,9 @@ function render(){
     $('heading').textContent = 'Find your ideal player';
     $('subtitle').textContent = 'Choose a position and shape a profile to find the closest Premier League players.';
   }
+  // The phone layout groups the three scouting tools and styles each page's stage.
+  document.documentElement.dataset.view=view.slice(1);
+  for (const link of $('scoutSwitch').children) link.setAttribute('aria-current',link.getAttribute('href')===view?'page':'false');
   $('tableNav').setAttribute('aria-current',league?'page':'false');
   $('fixturesNav').setAttribute('aria-current',fixtures?'page':'false');
   $('idealNav').setAttribute('aria-current',ideal?'page':'false');

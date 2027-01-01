@@ -16,7 +16,7 @@ Edit `dist/season.js`. It is strict JSON after `const seasonConfig = `, because 
 
 ## 2. Promoted and relegated clubs
 
-- [ ] `dist/themes.js`: colours, ground, photo and credit for each club.
+- [ ] `dist/themes.js`: colours, ground, photo and credit for each club. `kit` and `kitDeep` colour player cards and match backgrounds.
 - [ ] `static/team-assets/<code>.png`, `.svg` and `.webp`: crest and stadium images.
 - [ ] `venueData` in `dist/preview.js`: capacity and coordinates. Update the guide link in `README.md` and recheck every ground.
 - [ ] `CLUB_NAMES` in `refresh_data.py`: only for clubs whose FPL name is shortened.

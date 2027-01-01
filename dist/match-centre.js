@@ -382,6 +382,14 @@ function resultWhistle(f) {
   return NaN;
 }
 
+// The ground and both clubs' colours behind a match dialog.
+function stageDialog(game) {
+  const [home,away]=[game.home,game.away].map(code=>teamThemes.find(t=>t.code===code)), style=$('dialog').style;
+  style.setProperty('--ground-image',groundImage(home));
+  style.setProperty('--glow-home',home?.kit || 'transparent');
+  style.setProperty('--glow-away',away?.kit || 'transparent');
+}
+
 function showMatch(game,names) {
   stopPreview();
   stopCommentary(openGame);
@@ -400,6 +408,8 @@ function showMatch(game,names) {
     '<button data-match-view="commentary">Commentary</button>'+
     '<button data-match-view="table">Table</button></div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
+  stageDialog(game);
+  bindSideSwitch($('matchView'),openGame);
   const refresh=$('scoreRefresh');
   if (refresh) refresh.onclick=()=>refreshMatchScore(refresh);
   const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
@@ -479,7 +489,7 @@ function paintMatch() {
   }
   let html='';
   if (tab==='lineups') {
-    html='<div class="match-sides">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
+    html=sideSwitch(names,g)+'<div class="match-sides" data-show="0">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
   } else if (tab==='table') {
     html=standings?leagueTableMarkup([g.home,g.away],standings):
       '<p class="empty">Standings for this result are unavailable. Reconnect to refresh the season results.</p>';
@@ -504,6 +514,7 @@ function paintMatch() {
   if (openGame.html!==html) {
     swapMatchPanel($('matchView'),openGame,html);
     openGame.html=html;
+    if (openGame.side) $('matchView').querySelector('[data-side="1"]')?.click();
     $('matchView').querySelectorAll('.match-sides>section').forEach((section,i)=>{
       const bench=section.querySelector('details');
       if (!bench) return;

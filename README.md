@@ -90,7 +90,7 @@ Cosine similarity uses within-position percentiles. Three k-means clusters per p
 
 ## Fixtures and live scores
 
-On the website and Android 1.12.0+, open **Fixtures** to see live matches and the remaining schedule. **Results** includes every completed Premier League match this season. Both lists support club and matchweek filters. Kickoffs use the device's local time zone. The FPL fixture feed supplies scores and match minutes. A scheduled kickoff alone does not mark a match as live.
+On the website and Android 1.12.0+, open **Fixtures** to see live matches and the remaining schedule. The top of the page shows the match in play or the next kickoff at its ground, and wide screens add the league table beside the schedule. **Results** includes every completed Premier League match this season. Both lists support club and matchweek filters. Kickoffs use the device's local time zone. The FPL fixture feed supplies scores and match minutes. A scheduled kickoff alone does not mark a match as live.
 
 Open a live match or a result for **Lineups**, **Timeline** and **Stats**. While a match is live, Touchline checks its scoreboard every second on the Fixtures screen and checks live team stats in an open match. The clock uses the league’s half-start timestamps. The league caches its score and timeline for around five seconds and team stats for around 30 seconds. Actual updates can take longer. FotMob ratings and full reports refresh separately every 30 seconds, with confirmed league lineups as a backup.
 

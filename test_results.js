@@ -8,7 +8,11 @@ const vm = require('node:vm');
 const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').trim().slice('const seasonConfig = '.length,-1)),
   id:'2026',firstMonth:'2026-08',endMonth:'2099-01',matchPrefix:'26-27-prem-'};
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
+// Display helpers from scripts a test may not load. A script that is loaded replaces its own.
+const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
+  lineupPhoto:()=>'',crestImage:()=>'',groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){}};
 function createContext(values) {
+  for (const key of Object.keys(pageHelpers)) values[key]??=pageHelpers[key];
   const scope=vm.createContext(values);
   vm.runInContext(seasonSource,scope);
   return scope;
@@ -325,7 +329,7 @@ test('live match Table highlights its clubs and responds to other matches, inclu
   const fixtures=data.upcoming.map(f=>({...f,started:true,team_h_score:0,team_a_score:0}));
   let buttons=[];
   const header={},listeners={},root={addEventListener:(name,fn)=>listeners[name]=fn};
-  const elements={dialogTitle:{},matchCredit:{},liveCount:{},dialog:{open:true,querySelector:()=>header,
+  const elements={dialogTitle:{},matchCredit:{},liveCount:{},dialog:{open:true,style:{setProperty(){}},querySelector:()=>header,
     querySelectorAll:()=>buttons},matchView:{parentElement:root,childNodes:[],addEventListener(){},querySelectorAll:()=>[]}};
   const app=notificationApp({data,fixtures,$:id=>elements[id],navigator:{onLine:true},document:{hidden:false,
     createDocumentFragment:()=>({append(){}})},table:(_,rows)=>rows,clubLabel:String,escapeText:String,
@@ -1603,6 +1607,53 @@ test('starters stay on the pitch and changes, cards and ratings follow substitut
   }
   assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|player-card|match-rating/);
   assert.equal(base.rows[0][0].subOff,undefined);
+});
+
+test('a pitch token keeps its number behind a headshot and survives a missing one',()=>{
+  const app=createContext({escapeText:String,lineupPhoto:p=>p.opta==='10'?'face.png':''});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
+  const html=app.lineupPitch({rows:[[{name:'A',opta:'10',number:7},{name:'B',number:9}]],bench:[]});
+  assert.match(html,/>7<img[^>]+src="face\.png"[^>]+onerror="this\.hidden=true"/);
+  assert.match(html,/>9<\/span>/);
+  assert.equal(html.match(/<img/g).length,1);
+});
+
+test('the stage shows the next kickoff, then the live score, and only its own button opens the match',()=>{
+  const host={},root={style:{setProperty(){}},toggleAttribute(name,on){this[name]=on;}},opened=[];
+  const app=notificationApp({$:id=>id==='nextMatch'?host:null,document:{documentElement:root},escapeText:String});
+  app.showMatch=g=>opened.push(['live',g.id]);
+  app.showFixturePreview=g=>opened.push(['preview',g.id]);
+  const names=new Map([[3,'Arsenal'],[7,'Aston Villa']]),soon=new Date();
+  soon.setHours(20,0,0,0);
+  const game={id:'1',home:3,away:7,time:soon.getTime()};
+  const click=target=>host.onclick({target:{closest:selector=>selector===target?{}:null}});
+  app.drawStage(game,names,true);
+  assert.match(host.innerHTML,/Next up at Emirates Stadium/);
+  assert.match(host.innerHTML,/<small>Tonight<\/small>/);
+  click('[data-watch]');
+  assert.deepEqual(opened,[]);
+  click('[data-open-stage]');
+  app.drawStage({...game,live:true,scores:[2,1],minute:67},names,true);
+  assert.match(host.innerHTML,/Live at Emirates Stadium/);
+  assert.match(host.innerHTML,/2 – 1/);
+  assert.match(host.innerHTML,/data-clock="1">Live · 67′/);
+  click('[data-open-stage]');
+  assert.deepEqual(opened,[['preview','1'],['live','1']]);
+  app.drawStage(undefined,names,true);
+  assert.equal(host.innerHTML,'');
+  assert.equal(root['data-stage'],false);
+});
+
+test('a stacked table labels every cell with its column',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const app=createContext({});
+  const start=source.indexOf('function table(headers'),end=source.indexOf('\n}',start)+2;
+  vm.runInContext(source.slice(start,end),app);
+  const html=app.table(['Player','Age'],'<tr class="x"><td>A</td><td class="num">20</td></tr><tr><td>B</td><td>21</td></tr>',true);
+  assert.match(html,/class="stacked"/);
+  assert.equal(html.match(/<td data-label="Player"/g).length,2);
+  assert.match(html,/<td data-label="Age" class="num">20/);
+  assert.doesNotMatch(app.table(['Player'],'<tr><td>A</td></tr>'),/data-label|stacked/);
 });
 
 test('one ball or boot for each confirmed contribution, including substitutes and late corrections',()=>{

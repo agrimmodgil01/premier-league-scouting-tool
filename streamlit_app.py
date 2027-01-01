@@ -27,7 +27,7 @@ def dashboard():
     appearance = (ASSETS / "theme-appearance.js").read_text(encoding="utf-8")
     page = page.replace('<script src="theme-appearance.js"></script>', f"<script>{appearance}</script>")
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
-    for filename, mime in [("display.ttf", "font/ttf"), ("sans.ttf", "font/ttf"),
+    for filename, mime in [("geist.woff2", "font/woff2"),
                            ("stadium.jpg", "image/jpeg"), ("old-trafford-panorama.jpg", "image/jpeg"),
                            ("old-trafford-stands.jpg", "image/jpeg"), ("manchester-united-crest.png", "image/png")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
@@ -51,7 +51,7 @@ def dashboard():
 
 st.html("""<style>
 [data-testid="stHeader"] { display: none; }
-[data-testid="stAppViewContainer"], [data-testid="stApp"] { background: #0f1214; }
+[data-testid="stAppViewContainer"], [data-testid="stApp"] { background: #06100c; }
 [data-testid="stMainBlockContainer"] { padding: 0; max-width: 100%; }
 .st-key-favicon_sync { display: none; }
 iframe[title="Touchline. scouting dashboard"] { display: block; height: 100dvh; border: 0; }

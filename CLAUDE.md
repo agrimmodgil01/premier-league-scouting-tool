@@ -33,6 +33,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`
 - `leaders.js`: Clubs and Players switch on the table page, player leader rankings
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
+- `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it
 - `app.js`: routing (`render`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend
@@ -65,6 +66,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **Dialog order:** Android's back button closes the first open `dialog` in `index.html`, so keep `#playerDialog` ahead of `#dialog`.
 - **Never add a match to player totals twice.** Live totals always start from the fitted snapshot.
 - **Seasons:** never write a season, year or season ID outside `dist/season.js`; `test_season.py` fails if you do. Follow `NEW_SEASON.md` for the yearly changeover.
+- **Phone navigation:** below 1021px `nav` becomes the bottom dock. Similarity, Ideal player and Value share its Scout tab through `#scoutSwitch`.
 - Escape feed text with `escapeText` before inserting HTML. Check `currentView()`, not `location.hash`, because Streamlit runs in an iframe.
 - Bots commit data to `main` many times a day. Pull before pushing, and leave generated data out of feature commits.
 - **App releases:** any change to `android/`, `static/` or hand-written files in `dist/` needs a higher `versionCode` and a new `versionName` in `android/app/build.gradle`. `check_app_version.py` enforces this on pull requests. Merging it makes `release.yml` publish a GitHub release with an APK signed by the `ANDROID_KEYSTORE_BASE64` secret. Never change that key: phones refuse updates signed with another one.

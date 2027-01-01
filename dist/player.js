@@ -136,7 +136,7 @@ function playerFitness(p) {
   const [tone,label]=report?[report.status==='Out'?'out':'doubt',report.status]:
     ({a:['fit','Available'],d:['doubt','Doubtful'],i:['out','Injured'],s:['out','Suspended']})[p.status] || ['out','Unavailable'];
   const note=report?.note || p.news;
-  return '<span class="player-fitness '+tone+'">'+label+(note?' · '+escapeText(note):'')+'</span>';
+  return '<div class="player-fitness '+tone+'"><b>'+label+'</b>'+(note?'<span>'+escapeText(note)+'</span>':'')+'</div>';
 }
 
 function scoutingDetails(p) {
@@ -157,24 +157,27 @@ function playerSections(view,kit) {
   // A new signing can appear in a lineup before the season data lists them.
   const p=known || {id:null,kit,name:listed?.name || view.names.get(kit) || profile?.name || 'Player',pos:position};
   const club=clubFeed?.clubs.find(c=>c.code===p.clubCode);
-  const number=club?.squad.players.find(x=>String(x.id)===kit)?.number ?? listed?.number;
+  const number=squadNumber(p) ?? listed?.number;
   const facts=[number!=null && '#'+number,role[p.pos],known?.age!=null && Math.floor(known.age),profile?.country?.country].filter(Boolean);
-  const hero='<div class="player-hero"><span class="player-photo"><img alt="" src="'+kitUrl(p)+'" onerror="this.hidden=true"></span><div>'+
-    '<h2 id="playerName">'+escapeText(p.name)+'</h2>'+(known?'<p>'+clubLabel(p.club)+'</p>':'')+
-    '<p>'+escapeText(facts.join(' · '))+'</p>'+(known?playerFitness(p):'')+'</div></div>';
 
   const games=view.games, average=averageRating(games);
-  function rank(key) {
-    const pos=p.pos==='GK'?'GK':null, row=known && rankLeaders(players,key,null,pos).find(r=>r.p.id===p.id);
-    return row?.rank<=10?ordinal(row.rank)+(pos?' of GKs':' in league'):'';
-  }
-  const tile=(value,label,note='')=>'<div><b>'+(value??'–')+'</b><span>'+label+'</span><small>'+note+'</small></div>';
+  const art='<div class="foil-card" style="'+kitStyle(p.clubCode)+'">'+cardArt(p,number)+
+    (average==null?'':'<span class="card-rating"><b>'+average.toFixed(1)+'</b>Avg rating</span>')+(club?crestImage(club.code):'')+'</div>';
   const starts=s?.starts ?? known?.starts;
   const pair=p.pos==='GK'?[['clean_sheets','Clean sheets','cleanSheets'],['saves','Saves','savesMade']]:
     [['goals','Goals','goals'],['assists','Assists','goalAssists']];
-  const tiles='<div class="player-tiles">'+tile(s?.appearances ?? games.length,'Apps',starts==null?'':starts+(starts===1?' start':' starts'))+
-    pair.map(([key,label,leagueKey])=>tile(seasonTotal(p,key,s,leagueKey),label,rank(key))).join('')+
-    tile(average?.toFixed(1),'Avg rating')+'</div>';
+  const totals=pair.map(([key,label,leagueKey])=>({key,label,value:seasonTotal(p,key,s,leagueKey)}));
+  const tile=(value,label)=>'<div><b>'+(value??'–')+'</b><span>'+label+'</span></div>';
+  // The card's text sits apart from the photo, so late stats never reload the picture.
+  const plate='<div class="card-plate"><h2 id="playerName">'+escapeText(p.name)+'</h2><p>'+(known?clubLabel(p.club):'')+
+    '<span>'+escapeText(facts.join(' · '))+'</span></p><div class="player-tiles">'+totals.map(t=>tile(t.value,t.label)).join('')+
+    tile(s?.appearances ?? games.length,'Apps')+tile(starts,'Starts')+'</div></div>';
+
+  function rank({key,label}) {
+    const pos=p.pos==='GK'?'GK':null, row=known && rankLeaders(players,key,null,pos).find(r=>r.p.id===p.id);
+    return row?.rank<=10?'<div class="player-rank"><b>'+ordinal(row.rank)+'</b><span>for '+label.toLowerCase()+(pos?' among goalkeepers':' in the league')+'</span></div>':'';
+  }
+  const highlights=known?'<div class="player-highlights">'+totals.map(rank).join('')+playerFitness(p)+'</div>':'';
 
   const starter=listed && sheets.some(x=>x?.rows.flat().includes(listed));
   const match=listed?'<div class="player-match"><div><b>In this match</b><span>'+escapeText(matchSummary(listed,starter,openGame.game.live))+'</span></div>'+
@@ -184,8 +187,9 @@ function playerSections(view,kit) {
   const form=games.length?'<h3>Last '+(games.length>1?Math.min(5,games.length)+' appearances':'appearance')+' <small>Latest first</small></h3><ol class="player-form">'+
     games.slice(0,5).map(g=>{
       const [own,other]=g.scores, result=own>other?'W':own<other?'L':'D', opponent=names.get(g.opponent) || '';
-      return '<li title="'+escapeText(opponent+' · '+clubDate(g.date))+'"><span class="form-club">'+clubLabel(opponent)+'</span>'+
-        '<span>'+result+' '+own+'–'+other+'</span>'+ratingBadge(g.player.rating)+'<span class="form-marks">'+contributionMarks(g.player)+'</span></li>';
+      const rating=g.player.rating, tone=!Number.isFinite(rating)?'waiting':rating>=7?'high':rating<6?'low':'mid';
+      return '<li class="'+tone+'" title="'+escapeText(opponent+' · '+clubDate(g.date))+'">'+ratingBadge(rating)+'<span class="form-club">'+clubLabel(opponent)+'</span>'+
+        '<span>'+result+' '+own+'–'+other+'</span><span class="form-marks">'+contributionMarks(g.player)+'</span></li>';
     }).join('')+'</ol>':'';
 
   const groups=statGroups(p.pos), tab=groups[view.tab]?view.tab:p.pos==='DF'?'Defence':Object.keys(groups)[0];
@@ -212,7 +216,7 @@ function playerSections(view,kit) {
     '<button type="button" class="small-btn" data-player-similar>Find similar players</button>':'';
   const source=known?'<p class="source-line">'+formatMinutes(p.minutes)+' minutes · Totals through '+clubDate(p.liveDate || snapshotDate)+
     (p.pos==='GK'?'':' · FPL assists')+'</p>':'';
-  return [hero,tiles,match,form,stats,scouting,source];
+  return [art,plate,highlights,match,form,stats,scouting,source];
 }
 
 // Replace only the sections that changed, so photos, focus and scrolling stay put.

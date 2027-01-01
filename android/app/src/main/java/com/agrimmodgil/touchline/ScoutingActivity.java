@@ -67,14 +67,14 @@ public class ScoutingActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.rgb(15, 18, 20));
+        frame.setBackgroundColor(Color.rgb(6, 16, 12));
         frame.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
         dashboard = new WebView(this);
-        dashboard.setBackgroundColor(Color.rgb(15, 18, 20));
+        dashboard.setBackgroundColor(Color.rgb(6, 16, 12));
         frame.addView(dashboard);
         setContentView(frame);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()

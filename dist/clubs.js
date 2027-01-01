@@ -58,6 +58,7 @@ function acceptClubs(data) {
 let tableExpiry;
 function refreshVisibleTable() {
   if (onTablePage()) renderLeagueTable();
+  if (onFixturePage()) drawSideTable();
   if (openPreview?.tab===2) paintPreview();
   if (openGame?.tab==='table') paintMatch();
 }
@@ -181,14 +182,32 @@ function lineupPitch(match, showChanges=false) {
     const arrow=showChanges?subMarker(p.subOff,false):'';
     const id=p.opta || p.id;
     const [open,close]=id?['button type="button" data-player="'+escapeText(id)+'" data-name="'+escapeText(p.name)+'"','button']:['div','div'];
-    return '<'+open+' class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+arrow+escapeText(p.number ?? '–')+
-      (p.captain?'<small aria-label="Captain">C</small>':'')+'</span>'+(showChanges?contributionMarks(p):'')+
-      '<span class="pitch-name">'+escapeText(p.label || p.name)+'</span>'+(showChanges?matchBadges(p,true):'')+'</'+close+'>';
+    const number=escapeText(p.number ?? '–'), photo=lineupPhoto(p);
+    // The number shows through if a photo fails to load.
+    return '<'+open+' class="pitch-player" title="'+escapeText(p.name)+'"><span class="shirt-num">'+arrow+'<span class="token" aria-hidden="true">'+number+
+      (photo?'<img alt="" loading="lazy" decoding="async" src="'+photo+'" onerror="this.hidden=true">':'')+'</span>'+
+      (p.captain?'<small aria-label="Captain">C</small>':'')+(showChanges?contributionMarks(p):'')+'</span>'+
+      '<span class="pitch-name"><i>'+number+'</i> <span>'+escapeText(p.label || p.name)+'</span></span>'+(showChanges?matchBadges(p,true):'')+'</'+close+'>';
   }
   const rows = match.rows.slice().reverse().map((row, index) =>
     '<div class="pitch-row'+(index === match.rows.length-1?' keeper-row':'')+'">'+row.map(position).join('')+'</div>').join('');
   return '<div class="squad-pitch" role="group" aria-label="'+(showChanges?'Lineup':'Starting eleven')+' in a '+escapeText(match.formation)+' formation">'+
     '<div class="pitch-lines" aria-hidden="true"><i></i><i></i></div>'+rows+'</div>';
+}
+
+// Phones show one team at a time. Wider screens show both, so the switch hides.
+function sideSwitch(names,game,side=0) {
+  return '<div class="side-switch" role="group" aria-label="Team">'+[game.home,game.away].map((code,i)=>
+    '<button type="button" data-side="'+i+'" aria-pressed="'+(i===side)+'">'+clubLabel(names.get(code))+'</button>').join('')+'</div>';
+}
+function bindSideSwitch(host,view) {
+  host.addEventListener('click',event=>{
+    const button=event.target.closest('[data-side]');
+    if (!button) return;
+    view.side=Number(button.dataset.side);
+    host.querySelector('.match-sides').dataset.show=view.side;
+    for (const b of host.querySelectorAll('[data-side]')) b.setAttribute('aria-pressed',String(b===button));
+  });
 }
 
 function managerPortrait(manager) {
@@ -266,6 +285,7 @@ function receiveResults(request, fixtures, extra={}) {
   if (tableUpdate && (!liveStandings || tableUpdate.rows.every(r=>r.played>=liveStandings.rows.find(s=>s.code===r.code).played))) {
     liveStandings = tableUpdate;
     if ((embedded ? embeddedView : location.hash)==='#table') renderLeagueTable();
+    if (onFixturePage()) drawSideTable();
     if (openGame?.tab==='table') paintMatch();
   }
   refreshTotals(finals, extra.roster, extra.week);

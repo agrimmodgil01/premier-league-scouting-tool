@@ -6,6 +6,8 @@ const teamThemes = [
     "ground": "Emirates Stadium",
     "accent": "#ff5869",
     "secondary": "#efe5c9",
+    "kit": "#db0007",
+    "kitDeep": "#8c0005",
     "crest": "team-assets/3.png",
     "photo": "team-assets/3.webp",
     "credit": {
@@ -22,6 +24,8 @@ const teamThemes = [
     "ground": "Villa Park",
     "accent": "#9bd7ef",
     "secondary": "#922e56",
+    "kit": "#7a1f45",
+    "kitDeep": "#4d0f2a",
     "crest": "team-assets/7.png",
     "photo": "team-assets/7.webp",
     "credit": {
@@ -38,6 +42,8 @@ const teamThemes = [
     "ground": "Vitality Stadium",
     "accent": "#fa6a70",
     "secondary": "#16181b",
+    "kit": "#c8161d",
+    "kitDeep": "#1a0506",
     "crest": "team-assets/91.png",
     "photo": "team-assets/91.webp",
     "credit": {
@@ -54,6 +60,8 @@ const teamThemes = [
     "ground": "Gtech Community Stadium",
     "accent": "#ff6574",
     "secondary": "#f1edf0",
+    "kit": "#d20000",
+    "kitDeep": "#860000",
     "crest": "team-assets/94.png",
     "photo": "team-assets/94.webp",
     "credit": {
@@ -70,6 +78,8 @@ const teamThemes = [
     "ground": "American Express Stadium",
     "accent": "#69baff",
     "secondary": "#f8faff",
+    "kit": "#0057b8",
+    "kitDeep": "#003674",
     "crest": "team-assets/36.png",
     "photo": "team-assets/36.webp",
     "credit": {
@@ -86,6 +96,8 @@ const teamThemes = [
     "ground": "Stamford Bridge",
     "accent": "#759bff",
     "secondary": "#2345ac",
+    "kit": "#0a3ea6",
+    "kitDeep": "#06246a",
     "crest": "team-assets/8.png",
     "photo": "team-assets/8.webp",
     "credit": {
@@ -102,6 +114,8 @@ const teamThemes = [
     "ground": "Coventry Building Society Arena",
     "accent": "#8dd2f1",
     "secondary": "#153c64",
+    "kit": "#4aa8e0",
+    "kitDeep": "#1c6ea3",
     "crest": "team-assets/9.png",
     "photo": "team-assets/9.webp",
     "credit": {
@@ -118,6 +132,8 @@ const teamThemes = [
     "ground": "Selhurst Park",
     "accent": "#709aff",
     "secondary": "#ef445a",
+    "kit": "#1b458f",
+    "kitDeep": "#c4122e",
     "crest": "team-assets/31.png",
     "photo": "team-assets/31.webp",
     "credit": {
@@ -134,6 +150,8 @@ const teamThemes = [
     "ground": "Hill Dickinson Stadium",
     "accent": "#7099ff",
     "secondary": "#e6edf9",
+    "kit": "#1c3fa8",
+    "kitDeep": "#0e2470",
     "crest": "team-assets/11.png",
     "photo": "team-assets/11.webp",
     "credit": {
@@ -150,6 +168,8 @@ const teamThemes = [
     "ground": "Craven Cottage",
     "accent": "#f2f1ec",
     "secondary": "#252628",
+    "kit": "#3a3d43",
+    "kitDeep": "#0d0e10",
     "crest": "team-assets/54.png",
     "photo": "team-assets/54.webp",
     "credit": {
@@ -166,6 +186,8 @@ const teamThemes = [
     "ground": "MKM Stadium",
     "accent": "#ffb845",
     "secondary": "#212023",
+    "kit": "#f18a01",
+    "kitDeep": "#a85c00",
     "crest": "team-assets/88.png",
     "photo": "team-assets/88.webp",
     "credit": {
@@ -182,6 +204,8 @@ const teamThemes = [
     "ground": "Portman Road",
     "accent": "#77aaff",
     "secondary": "#cf4249",
+    "kit": "#2450a4",
+    "kitDeep": "#132e66",
     "crest": "team-assets/40.png",
     "photo": "team-assets/40.webp",
     "credit": {
@@ -198,6 +222,8 @@ const teamThemes = [
     "ground": "Elland Road",
     "accent": "#fff9e8",
     "secondary": "#f1c92c",
+    "kit": "#ffcd00",
+    "kitDeep": "#1d428a",
     "crest": "team-assets/2.png",
     "photo": "team-assets/2.webp",
     "credit": {
@@ -214,6 +240,8 @@ const teamThemes = [
     "ground": "Anfield",
     "accent": "#ff596e",
     "secondary": "#aa172d",
+    "kit": "#c8102e",
+    "kitDeep": "#7d0a1d",
     "crest": "team-assets/14.png",
     "photo": "team-assets/14.webp",
     "credit": {
@@ -230,6 +258,8 @@ const teamThemes = [
     "ground": "Etihad Stadium",
     "accent": "#90d1ef",
     "secondary": "#183b64",
+    "kit": "#6cabdd",
+    "kitDeep": "#1c2c5b",
     "crest": "team-assets/43.png",
     "photo": "team-assets/43.webp",
     "credit": {
@@ -246,6 +276,8 @@ const teamThemes = [
     "ground": "Old Trafford",
     "accent": "#ff737c",
     "secondary": "#9e283e",
+    "kit": "#c8102e",
+    "kitDeep": "#7a0a1c",
     "crest": "manchester-united-crest.png",
     "photo": "old-trafford-panorama.jpg",
     "splash": "old-trafford-stands.jpg"
@@ -257,6 +289,8 @@ const teamThemes = [
     "ground": "St James’ Park",
     "accent": "#e8eaed",
     "secondary": "#25282d",
+    "kit": "#3a4049",
+    "kitDeep": "#0f1114",
     "crest": "team-assets/4.png",
     "photo": "team-assets/4.webp",
     "credit": {
@@ -273,6 +307,8 @@ const teamThemes = [
     "ground": "City Ground",
     "accent": "#ff6970",
     "secondary": "#faf5ee",
+    "kit": "#d3122a",
+    "kitDeep": "#85091a",
     "crest": "team-assets/17.png",
     "photo": "team-assets/17.webp",
     "credit": {
@@ -289,6 +325,8 @@ const teamThemes = [
     "ground": "Stadium of Light",
     "accent": "#ff7581",
     "secondary": "#f3f0ee",
+    "kit": "#dc1f2e",
+    "kitDeep": "#8f101b",
     "crest": "team-assets/56.png",
     "photo": "team-assets/56.webp",
     "credit": {
@@ -305,6 +343,8 @@ const teamThemes = [
     "ground": "Tottenham Hotspur Stadium",
     "accent": "#edf3ff",
     "secondary": "#27385e",
+    "kit": "#1b2c60",
+    "kitDeep": "#0b1430",
     "crest": "team-assets/6.png",
     "photo": "team-assets/6.webp",
     "credit": {

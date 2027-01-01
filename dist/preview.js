@@ -318,7 +318,7 @@ function previewLineups(p) {
   const note=both?'Official starting lineups from the Premier League.':
     'Predicted XIs are estimates based on the last five league lineups and current injury reports.';
   return '<p class="xi-note" role="status">'+note+(p.lineupDelayed?' Update delayed. Retrying automatically.':'')+
-    '</p><div class="match-sides preview-sides">'+side('home')+side('away')+'</div>';
+    '</p>'+sideSwitch(names,game)+'<div class="match-sides preview-sides" data-show="0">'+side('home')+side('away')+'</div>';
 }
 
 // Only the current preview polls. Match and request IDs guard against late responses.
@@ -485,6 +485,7 @@ function paintPreview() {
   if (p.html===html) return;
   swapMatchPanel($('previewPanel'),p,html);
   p.html=html;
+  if (p.side) $('previewPanel').querySelector('[data-side="1"]')?.click();
   if ($('allMeetings')) $('allMeetings').onclick=()=>{
     p.expanded=!p.expanded;
     paintPreview();
@@ -576,6 +577,8 @@ function showFixturePreview(game,names,initialTab=0) {
   openDialog('Premier League','<div class="match-detail" id="preview"><div id="previewHeader"></div>'+
     '<div class="match-switch" role="tablist" aria-label="Fixture details">'+tabs+'</div>'+
     '<div id="previewPanel" role="tabpanel" tabindex="0"></div></div>');
+  stageDialog(game);
+  bindSideSwitch($('previewPanel'),p);
   const buttons=$('preview').querySelectorAll('[role=tab]');
   function select(i,focus=false) {
     if (i<0 || i>=buttons.length || openPreview!==p) return;
