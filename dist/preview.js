@@ -61,7 +61,7 @@ function previewHeader(game,names,standings) {
     '</div>'+team(game.away)+'</div>';
 }
 
-// 2026/27 match capacities from https://www.premierleague.com/en/news/4725666
+// This season's match capacities from https://www.premierleague.com/en/news/4725666
 // Club code -> seats and approximate centre of the stadium, in decimal degrees.
 const venueData={
   3: [60704,51.555,-0.108],  // Emirates Stadium
@@ -224,7 +224,7 @@ function previewForm(p) {
 function previewHistory(game,names,expanded) {
   const {finished}=splitFixtures(fixtureList || clubFeed.completed || [],clubFeed.fplTeams,Date.now());
   const {meetings,counts}=headToHead(game.home,game.away,finished);
-  const credit='<p class="source-line">1992/93–2025/26 · <a href="https://github.com/seanelvidge/England-football-results" target="_blank" rel="noopener">English Football League Data by Sean Elvidge</a> · '+
+  const credit='<p class="source-line">1992/93–'+seasonConfig.previousLabel+' · <a href="https://github.com/seanelvidge/England-football-results" target="_blank" rel="noopener">English Football League Data by Sean Elvidge</a> · '+
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · filtered and reformatted</p>';
   if (!meetings.length) return '<p class="empty">No previous Premier League meetings.</p>'+credit;
   const labels=[names.get(game.home),'Draws',names.get(game.away)];
@@ -326,7 +326,7 @@ const publishedSheets=new Map();
 function sheetKey(game) {
   return [game.id,game.home,game.away,game.time].join(':');
 }
-const sheetStore='touchline-official-xi-2026-27';
+const sheetStore='touchline-official-xi-'+seasonConfig.key;
 function validOfficial(side) {
   if (!Array.isArray(side?.rows) || !Array.isArray(side.bench) || side.rows[0]?.length!==1 ||
       !side.rows.every(row=>Array.isArray(row) && row.length) ||
@@ -502,7 +502,7 @@ async function checkVenue(p) {
     const response=await fetch(leagueRoot+'v2/matches/'+game.id,{cache:'no-store',credentials:'omit',signal:controller.signal});
     if (!response.ok) return;
     const data=await response.json();
-    if (openPreview!==p || String(data.matchId)!==game.id || data.competitionId!=='8' || data.seasonId!=='2026' ||
+    if (openPreview!==p || String(data.matchId)!==game.id || data.competitionId!=='8' || data.seasonId!==seasonConfig.id ||
         Number(data.homeTeam?.id)!==game.home || Number(data.awayTeam?.id)!==game.away) return;
     p.ground=typeof data.ground==='string'?data.ground.trim():'';
     paintPreview();

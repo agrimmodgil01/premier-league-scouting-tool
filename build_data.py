@@ -10,6 +10,8 @@ from itertools import permutations
 from sklearn.cluster import KMeans
 from threadpoolctl import threadpool_limits
 
+from season import SEASON
+
 BASE = Path(__file__).resolve().parent
 RIDGE = 8
 METRICS = {
@@ -143,7 +145,7 @@ def main():
     assets = BASE / "dist"
     assets.mkdir(exist_ok=True)
     path = assets / "season-v1.json"
-    snapshot = dict(schema=1, season="2026/27", players=load_players(),
+    snapshot = dict(schema=1, season=SEASON["label"], players=load_players(),
                     registry=json.loads((BASE / "registrations.json").read_text(encoding="utf-8")))
     snapshot["stability"] = json.loads((BASE / "profile_history.json").read_text(encoding="utf-8"))["validation"]
     previous = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}

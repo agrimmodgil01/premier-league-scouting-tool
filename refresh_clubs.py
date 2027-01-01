@@ -12,15 +12,14 @@ from urllib.request import Request, urlopen
 
 from refresh_data import FPL, club_name, full_time
 from match_reports import fixture_index, match_report
+from season import SEASON
 
 BASE = Path(__file__).resolve().parent
 OUTPUT = BASE / "dist" / "clubs-v1.json"
 PL = "https://sdp-prem-prod.premier-league-prod.pulselive.com"
-PERSONNEL = "https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League"
-SEASON = "2026/27"
+PERSONNEL = SEASON["personnelUrl"]
 MATCH_COUNT = 5
-TEAM_CODES = dict(enumerate(
-    (3, 7, 91, 94, 36, 8, 9, 31, 11, 54, 88, 40, 2, 14, 43, 1, 4, 17, 6, 56), start=1))
+TEAM_CODES = dict(enumerate(SEASON["teamCodes"], start=1))
 
 
 def fetch(url, *, markup=False):
@@ -79,7 +78,7 @@ def manager_portraits(current):
 
 
 def reports(roster, expected):
-    if not roster["events"][0]["deadline_time"].startswith("2026-08"):
+    if not roster["events"][0]["deadline_time"].startswith(SEASON["firstMonth"]):
         raise ValueError("Wrong FPL season")
     mapped = {team["id"]: team["code"] for team in roster["teams"]}
     if set(mapped.values()) != set(expected) or {p["team"] for p in roster["elements"]} != set(mapped):
@@ -98,8 +97,8 @@ def reports(roster, expected):
 
 
 def squad(code):
-    data = fetch(f"{PL}/api/v2/competitions/8/seasons/2026/teams/{code}/squad")
-    if str(data["team"]["id"]) != str(code) or str(data["id"]["seasonId"]) != "2026":
+    data = fetch(f"{PL}/api/v2/competitions/8/seasons/{SEASON['id']}/teams/{code}/squad")
+    if str(data["team"]["id"]) != str(code) or str(data["id"]["seasonId"]) != SEASON["id"]:
         raise ValueError("Unexpected squad identity")
     players = [{"id": str(p["id"]), "name": p["name"]["display"], "number": p.get("shirtNum"),
                 "position": p["position"]} for p in data["players"]]
@@ -109,8 +108,8 @@ def squad(code):
 
 
 def standings(clubs):
-    data = fetch(f"{PL}/api/v5/competitions/8/seasons/2026/standings?live=false")
-    if data["season"]["id"] != "2026" or data["competition"]["id"] != "8" or data["live"] is not False:
+    data = fetch(f"{PL}/api/v5/competitions/8/seasons/{SEASON['id']}/standings?live=false")
+    if data["season"]["id"] != SEASON["id"] or data["competition"]["id"] != "8" or data["live"] is not False:
         raise ValueError("Unexpected standings season, competition or live status")
     rows = []
     for entry in data["tables"][0]["entries"]:
@@ -157,7 +156,7 @@ def recent_fixtures(fixtures, team_codes, previous):
     for f in fixtures:
         if not full_time(f):
             continue
-        if not "2026-08" <= f["kickoff_time"][:7] <= "2027-06":
+        if not SEASON["firstMonth"] <= f["kickoff_time"][:7] < SEASON["endMonth"]:
             raise ValueError("Wrong fixture season")
         if not all(type(f[k]) is int and f[k] >= 0 for k in ("team_h_score", "team_a_score")):
             raise ValueError("Invalid full-time scores")
@@ -203,7 +202,7 @@ def refresh(results_only=False, archive=False):
     season = json.loads((BASE / "dist/season-v1.json").read_text(encoding="utf8"))
     for player in season["players"]:
         clubs.setdefault(player["clubCode"], {"code": player["clubCode"], "name": player["club"], "matches": []})
-    if season["season"] != SEASON or len(clubs) != 20:
+    if season["season"] != SEASON["label"] or len(clubs) != 20:
         raise ValueError("Invalid club directory")
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     verified = now[:10]
@@ -319,7 +318,7 @@ def refresh(results_only=False, archive=False):
     ready = sorted(clubs.values(), key=lambda c: c["name"])
     if any(not all(c.get(k) for k in ("manager", "medical", "squad", "matches")) for c in ready):
         raise ValueError("Initial feed needs a verified squad, lineup, manager and medical report for every club")
-    result = dict(schema=1, season=SEASON, clubs=ready, fplTeams={str(k): v for k, v in team_codes.items()})
+    result = dict(schema=1, season=SEASON["label"], clubs=ready, fplTeams={str(k): v for k, v in team_codes.items()})
     # Bundle the schedule for offline use. In-play status and scores require a fresh check.
     if schedule and len(fixtures) == 380 and len({f["code"] for f in fixtures}) == 380:
         fields = ("code", "event", "team_h", "team_a", "kickoff_time", "provisional_start_time")

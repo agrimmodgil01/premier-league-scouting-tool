@@ -3,6 +3,8 @@ plugins {
 }
 
 def generatedThemes = layout.buildDirectory.dir('generated/touchlineThemes')
+def season = new groovy.json.JsonSlurper().parseText(
+    file('../../dist/season.js').getText('UTF-8').trim().substring('const seasonConfig = '.length()).dropRight(1))
 def launcherTemplate = file('src/main/AndroidManifest.xml')
 def teamCatalog = file('../../dist/themes.js')
 def generateClubLaunchers = tasks.register('generateClubLaunchers') {
@@ -46,7 +48,9 @@ android {
         targetSdk 36
         versionCode 57
         versionName '1.32.0'
+        buildConfigField 'String', 'SEASON_ID', "\"${season.id}\""
     }
+    buildFeatures { buildConfig = true }
     sourceSets.main.assets.srcDirs = ['../../dist', '../../static']
     sourceSets.main.res.srcDir(generatedThemes.get().dir('res').asFile)
     sourceSets.main.manifest.srcFile(generatedThemes.get().file('AndroidManifest.xml').asFile)

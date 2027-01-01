@@ -22,6 +22,7 @@ Despite the name, edit it by hand. There is no bundler, framework or npm install
 
 Scripts are classic scripts sharing one global scope, loaded in the order in `index.html`:
 
+- `season.js`: every season-specific date, ID and source link. Python (`season.py`), the Worker build and Gradle also parse it, so keep it as strict JSON
 - `themes.js`, `theme-appearance.js`: club themes. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
 - `fulltime.js`: final results, projected and historical tables, player totals after full time
 - `live-alerts.js`: one-second live polling, clocks, follows, notifications and sounds
@@ -44,7 +45,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest -v test_scouting test_clubs test_refresh test_streamlit
+python -m unittest -v test_scouting test_clubs test_refresh test_season test_streamlit
 node cloudflare/build.mjs                    # required before the worker tests
 node --test test_results.js cloudflare/worker.test.mjs
 python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404
@@ -60,6 +61,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both.
 - **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.
 - **Never add a match to player totals twice.** Live totals always start from the fitted snapshot.
+- **Seasons:** never write a season, year or season ID outside `dist/season.js`; `test_season.py` fails if you do. Follow `NEW_SEASON.md` for the yearly changeover.
 - Escape feed text with `escapeText` before inserting HTML. Check `currentView()`, not `location.hash`, because Streamlit runs in an iframe.
 - Bots commit data to `main` many times a day. Pull before pushing, and leave generated data out of feature commits.
 - Bump `versionCode` and `versionName` in `android/app/build.gradle` for an Android release.
@@ -69,9 +71,3 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - FPL player `id` joins the season data. `kit` is the Opta player code used by the league API. `fotmob` is for photos and ratings.
 - `clubCode` is the league club code. FPL team IDs (1–20) map to it through `fplTeams`.
 - A fixture's `code` is the seven-digit league match ID. `matchSources` maps it to a FotMob match.
-
-## Known issues
-
-Remove each entry once it is fixed.
-
-1. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.

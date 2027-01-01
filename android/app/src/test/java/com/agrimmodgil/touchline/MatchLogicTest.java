@@ -25,7 +25,7 @@ public class MatchLogicTest {
     }
 
     private static JSONObject match(String period,int clock,int home,int away) throws Exception {
-        return new JSONObject().put("matchId","2645380").put("competitionId","8").put("seasonId","2026")
+        return new JSONObject().put("matchId","2645380").put("competitionId","8").put("seasonId",BuildConfig.SEASON_ID)
             .put("period",period).put("clock",clock)
             .put("homeTeam",team("2","Leeds",home,"[]")).put("awayTeam",team("11","Everton",away,"[]"));
     }
@@ -50,7 +50,7 @@ public class MatchLogicTest {
 
     @Test(expected=IllegalArgumentException.class)
     public void scoreboardRejectsAnotherSeason() throws Exception {
-        new MatchBoard("2645380",match("FirstHalf",10,0,0).put("seasonId","2025"));
+        new MatchBoard("2645380",match("FirstHalf",10,0,0).put("seasonId","1999"));
     }
 
     @Test public void goalsMatchByPlayerHalfAndMinute() throws Exception {

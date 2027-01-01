@@ -8,6 +8,7 @@ import streamlit as st
 from refresh_clubs import fetch, FPL, PL
 from refresh_data import full_time
 from match_reports import read as read_match_page
+from season import SEASON
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
@@ -101,10 +102,10 @@ def live_source(source, match_count):
     # Key by completed games so a final whistle invalidates the pre-match response.
     try:
         if source == "table":
-            return fetch(f"{PL}/api/v5/competitions/8/seasons/2026/standings?live=false")
+            return fetch(f"{PL}/api/v5/competitions/8/seasons/{SEASON['id']}/standings?live=false")
         if source == "players":
             data = fetch(f"{FPL}/bootstrap-static/")
-            if not data["events"][0]["deadline_time"].startswith("2026-08"):
+            if not data["events"][0]["deadline_time"].startswith(SEASON["firstMonth"]):
                 return None
             fields = ("id", "code", "team", "minutes", "starts", "goals_scored", "assists", "saves",
                       "goals_conceded", "clean_sheets", "recoveries", "tackles", "expected_assists", "expected_goals")

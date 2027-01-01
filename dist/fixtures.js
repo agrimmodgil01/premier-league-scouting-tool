@@ -38,7 +38,7 @@ function updateFixtures(fixtures) {
       !fixtures.every(f=>f && Number.isInteger(f.code) && clubFeed.fplTeams[f.team_h] &&
         clubFeed.fplTeams[f.team_a] && f.team_h!==f.team_a && (f.event==null ||
         (Number.isInteger(f.event) && f.event>=1 && f.event<=38)) && (f.kickoff_time==null ||
-        (Number.isFinite(Date.parse(f.kickoff_time)) && f.kickoff_time>='2026-08' && f.kickoff_time<'2027-07')))) return;
+        (Number.isFinite(Date.parse(f.kickoff_time)) && f.kickoff_time>=seasonConfig.firstMonth && f.kickoff_time<seasonConfig.endMonth)))) return;
   fixtureList = applyLatestScores(fixtures);
   syncTeamWatches();
   fixtureChecked = Date.now();

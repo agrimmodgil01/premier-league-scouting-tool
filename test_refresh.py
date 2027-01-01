@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 import refresh_data as rd
 
+# Sample data is from 2026, whatever season the site is on.
+SAMPLE_SEASON = dict(id="2026", firstMonth="2026-08", endMonth="2027-07", matchPrefix="26-27-prem-")
 BORN = "2000-01-01"
 MATCH_FIELDS = ("match_id", "player_id", "minutes_played", "accurate_passes", "chances_created", "interceptions",
                 "clearances", "blocks", "shots_on_target", "successful_dribbles", "gk_accurate_passes",
@@ -52,11 +54,11 @@ class League:
         sources = {
             "fpl.json": json.dumps(dict(events=[dict(deadline_time="2026-08-21")], teams=self.teams, elements=self.players)),
             "fixtures.json": json.dumps(self.fixtures), "gw1.csv": table(reports), "players.csv": table(profiles),
-            "market.csv": table(self.market), "november.csv": table(self.november), "registrations.html": register}
+            "market.csv": table(self.market), "values.csv": table(self.november), "registrations.html": register}
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             for name, text in sources.items():
-                (folder / f"touchline-2627-{name}").write_text(text, encoding="utf-8")
+                (folder / (rd.FILE_PREFIX + name)).write_text(text, encoding="utf-8")
             with patch.object(rd, "BASE", folder), patch("builtins.print"):
                 rd.refresh(folder)
             with (folder / "season.csv").open(encoding="utf-8", newline="") as rows:
@@ -65,6 +67,8 @@ class League:
 
 class RefreshTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(patch.dict(rd.SEASON, SAMPLE_SEASON))
+        self.enterContext(patch.multiple(rd, VALUES="export", VALUES_DATE="2026-11-19"))
         self.league = League()
 
     def move(self, club=2):
@@ -110,6 +114,11 @@ class RefreshTests(unittest.TestCase):
         self.check(self.league.refresh()[1], "", "", "")
         self.league.players[0]["birth_date"] = None
         self.check(self.league.refresh()[1], "", "", "")
+
+    def test_season_without_a_later_value_export(self):
+        self.export()
+        with patch.multiple(rd, VALUES=None, VALUES_DATE=None):
+            self.check(self.league.refresh()[1], "20.0", "2028-06-30", "2026-10-05")
 
     def test_refresh_waits_for_unfinished_matches(self):
         self.league.fixtures.append(dict(self.league.fixtures[0], finished=False))

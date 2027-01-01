@@ -23,7 +23,7 @@ function finalTable(finals, feed, official) {
   }
   const matches = r=>r && ['played','won','drawn','lost','goalsFor','goalsAgainst'].every(k=>byCode.get(r.code)?.[k]===r[k]);
   const entries = official?.tables?.[0]?.entries;
-  if (official?.season?.id==='2026' && official.competition?.id==='8' && official.live===false &&
+  if (official?.season?.id===seasonConfig.id && official.competition?.id==='8' && official.live===false &&
       Number.isInteger(official.matchweek) && Array.isArray(entries) && entries.length===byCode.size) {
     const rows = entries.map(e=>({...e?.overall,code:Number(e?.team?.id)}));
     if (new Set(rows.map(r=>r.code)).size===byCode.size && rows.every(r=>byCode.has(r.code) && matches(r) &&
@@ -137,7 +137,7 @@ function indexReports(games,codes,fixturesText,statsText) {
       Number(r.home_team)===codes[f.team_h] && Number(r.away_team)===codes[f.team_a] &&
       r.kickoff_time.slice(0,10)===f.kickoff_time.slice(0,10) && r.home_score && r.away_score &&
       Number(r.home_score)===f.team_h_score && Number(r.away_score)===f.team_a_score);
-    if (!match?.match_id?.startsWith('26-27-prem-')) continue;
+    if (!match?.match_id?.startsWith(seasonConfig.matchPrefix)) continue;
     const records = rows.filter(r=>r.match_id===match.match_id);
     const minutes = records.reduce((total,r)=>total+Number(r.minutes_played),0);
     if (!(minutes>=1600 && minutes<=1980) || new Set(records.map(r=>r.player_id)).size!==records.length) continue;
@@ -161,7 +161,7 @@ async function loadReports(finals,codes,base) {
     const key = games.map(f=>f.code).join();
     if (Date.now()-(lastReportCheck.get(key)||0)<60000) return;
     lastReportCheck.set(key,Date.now());
-    const root = 'https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/main/data/2026-2027/By%20Tournament/Premier%20League/GW'+week+'/';
+    const root = seasonConfig.matchesUrl+'/By%20Tournament/Premier%20League/GW'+week+'/';
     async function csv(name) {
       const response = await fetch(root+name+'.csv',{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(15000)});
       if (!response.ok) throw new Error('Report not ready');

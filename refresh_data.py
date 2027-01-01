@@ -1,4 +1,4 @@
-"""Build the 2026/27 squad database from the official roster and published match and market records."""
+"""Build the season squad database from the official roster and published match and market records."""
 import argparse
 import csv
 import io
@@ -15,10 +15,13 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from time import sleep
 
+from season import SEASON
+
 BASE = Path(__file__).resolve().parent
 FPL = "https://fantasy.premierleague.com/api"
-CATALOGUE = "https://raw.githubusercontent.com/oladeeayo/pl-catalogue/main/data/2026-27"
-MATCHES = "https://raw.githubusercontent.com/olbauday/FPL-Core-Insights/main/data/2026-2027/By%20Tournament/Premier%20League"
+CATALOGUE = SEASON["catalogueUrl"]
+MATCHES = SEASON["matchesUrl"] + "/By%20Tournament/Premier%20League"
+FILE_PREFIX = "touchline-" + SEASON["key"][2:].replace("-", "") + "-"
 POSITIONS = {1: "GK", 2: "DF", 3: "MF", 4: "FW"}
 CLUB_NAMES = {"Leeds": "Leeds United", "Man City": "Manchester City", "Man Utd": "Manchester United",
               "Spurs": "Tottenham Hotspur", "Brighton": "Brighton and Hove Albion",
@@ -32,7 +35,7 @@ ACTIONS = {"GK": ("saves", "goals_conceded", "clean_sheets", "gk_accurate_passes
 
 def read_source(folder, name, url):
     if folder:
-        return (folder / f"touchline-2627-{name}").read_text(encoding="utf-8-sig")
+        return (folder / (FILE_PREFIX + name)).read_text(encoding="utf-8-sig")
     for attempt in range(3):
         try:
             with urlopen(Request(url, headers={"User-Agent": "Touchline-Scouting/1.1"}), timeout=40) as response:
@@ -66,9 +69,9 @@ def csv_rows(text):
     return csv.DictReader(io.StringIO(text))
 
 
-REGISTER = "https://www.premierleague.com/en/news/4706139"
-NOVEMBER = ("https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11/"
-            "resolve/main/transfermarkt_player_market_values_2026_11.csv")
+REGISTER = SEASON["registerUrl"]
+# A later one-off export of market values. Set valuesUrl to null while a season has none.
+VALUES, VALUES_DATE = SEASON["valuesUrl"], SEASON["valuesDate"]
 
 
 def normalized(name):
@@ -148,7 +151,7 @@ def refresh(folder=None):
 
     roster = json.loads(read("fpl.json", f"{FPL}/bootstrap-static/"))
     fixtures = json.loads(read("fixtures.json", f"{FPL}/fixtures/"))
-    if not roster["events"][0]["deadline_time"].startswith("2026-08"):
+    if not roster["events"][0]["deadline_time"].startswith(SEASON["firstMonth"]):
         raise ValueError("The FPL roster is for a different season.")
     clubs = {t["id"]: t for t in roster["teams"]}
     players = roster["elements"]
@@ -175,7 +178,7 @@ def refresh(folder=None):
             raise
         for row in csv_rows(reports):
             mid, pid = row["match_id"], int(row["player_id"])
-            if not mid.startswith("26-27-prem-") or (mid, pid) in seen:
+            if not mid.startswith(SEASON["matchPrefix"]) or (mid, pid) in seen:
                 raise ValueError(f"Invalid match record in GW{gw}")
             seen.add((mid, pid))
             matches.add(mid)
@@ -196,10 +199,10 @@ def refresh(folder=None):
         if r["fetch_date"] <= asof and (key not in market or market[key]["fetch_date"] < r["fetch_date"]):
             market[key] = r
 
-    nov_rows = list(csv_rows(read("november.csv", NOVEMBER)))
-    november = {r["player_id"]: r for r in nov_rows if r["league"] == "Premier League"}
+    value_rows = csv_rows(read("values.csv", VALUES)) if VALUES else []
+    exported = {r["player_id"]: r for r in value_rows if r["league"] == "Premier League"}
     named = defaultdict(list)
-    for r in november.values():
+    for r in exported.values():
         named[club_name(r["club"]), normalized(r["name"])].append(r)
 
     results = []
@@ -218,7 +221,7 @@ def refresh(folder=None):
         name = tm.get("tm_name") or p["known_name"] or (p["first_name"] + " " + p["second_name"]).strip()
         team = club_name(club["name"])
         lookup_id = tm.get("tm_id") or profile.get("key_transfermarkt")
-        newer = november.get(lookup_id)
+        newer = exported.get(lookup_id)
         # A Transfermarkt ID and date of birth identify a player who has changed clubs since the export.
         same_person = bool(newer and p["birth_date"] and newer["date_of_birth"] == p["birth_date"])
         if not newer:
@@ -228,13 +231,13 @@ def refresh(folder=None):
         value_date = tm.get("fetch_date")
         tm_id = tm.get("tm_id")
         if (newer and (club_name(newer["club"]) == team or same_person) and newer["market_value_eur"]
-                and (not value_date or value_date <= "2026-11-19") and asof >= "2026-11-19"):
+                and (not value_date or value_date <= VALUES_DATE) and asof >= VALUES_DATE):
             value = float(newer["market_value_eur"]) / 1_000_000
-            value_date = newer["market_value_date"] or "2026-11-19"
+            value_date = newer["market_value_date"] or VALUES_DATE
             tm_id = newer["player_id"]
             if not tm:
                 name = newer["name"]
-        rec = dict(id=f"{pid}-2026-PL", player=name, alias=p["web_name"], team=CLUB_NAMES.get(club["name"],club["name"]),
+        rec = dict(id=f"{pid}-{SEASON['id']}-PL", player=name, alias=p["web_name"], team=CLUB_NAMES.get(club["name"],club["name"]),
                    pos=pos, age=age, minutes=minutes, market_m=value or None, contract_end=tm.get("contract_until"),
                    market_asof=value_date, transfermarkt_id=tm_id, club_code=club["code"],
                    kit_code=p["code"], fotmob_id=profile.get("key_fotmob"), status=p["status"], news=p["news"],
@@ -268,7 +271,7 @@ def refresh(folder=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-dir", type=Path, help="Read previously downloaded touchline-2627-* source files")
+    parser.add_argument("--source-dir", type=Path, help=f"Read previously downloaded {FILE_PREFIX}* source files")
     parser.add_argument("--scheduled", action="store_true", help="Wait for the next run when a match or report is pending")
     args = parser.parse_args()
     try:

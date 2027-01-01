@@ -7,8 +7,14 @@ from unittest.mock import patch
 
 import refresh_clubs as rc
 
+# Sample data is from 2026, whatever season the site is on.
+SAMPLE_SEASON = dict(id="2026", firstMonth="2026-08", endMonth="2027-07", matchPrefix="26-27-prem-")
+
 
 class ClubTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(rc.SEASON, SAMPLE_SEASON))
+
     def test_final_whistles_cache_finished_games_and_retry_missing_times(self):
         games = [dict(code=i, kickoff_time="2026-12-12T15:00:00Z") for i in range(4)]
         first, second = "2026-12-12T16:58:00Z", "2026-12-12T16:55:00Z"

@@ -139,7 +139,8 @@ let snapshotDate = players[0].asof;
 function updateCoverage() {
   const newest = [...livePlayers.values()].map(p=>p.liveDate).sort().pop();
   const pending = latestMatches>modelMatches;
-  $('coverage').textContent = '2026/27 · '+players.length+' roster entries · '+
+  $('seasonLabel').textContent = seasonConfig.label+' season';
+  $('coverage').textContent = seasonConfig.label+' · '+players.length+' roster entries · '+
     (pending ? (newest?'Latest player totals · '+newest:'Player totals pending')+' · Models updating' :
       'Match data through '+snapshotDate)+' · '+modelMatches+' matches in model';
 }
@@ -450,7 +451,7 @@ function renderValueTable(){
 }
 function showPlayerDetails(id){
     const p=players.find(x=>x.id===id);
-    const cells=[['FPL status',({a:'Available',u:'Unavailable',i:'Injured',s:'Suspended',d:'Doubtful'})[p.status]||'Unknown'],['Style profile',p.style||'Unrated'],['Starts',p.starts],['Goals',p.goals],['FPL assists',p.assists],['Value date / snapshot',p.marketDate||'Unknown'],['Contract expiry',p.contract||'Unknown'],['Market value',money(p.value)],['Model estimate',money(p.estimate)],['Model flag',p.flag],['Minutes this season',formatMinutes(p.minutes)],['Comparable 2025/26 minutes',formatMinutes(p.previousMinutes)],['Weighted minutes',formatMinutes(p.weightedMinutes)],['Sample',p.confidence],...metrics[p.pos].map((k,i)=>[k+' · current / adjusted',rateText(p.stats[i])+' / '+rateText(p.profileRates?.[i])])];
+    const cells=[['FPL status',({a:'Available',u:'Unavailable',i:'Injured',s:'Suspended',d:'Doubtful'})[p.status]||'Unknown'],['Style profile',p.style||'Unrated'],['Starts',p.starts],['Goals',p.goals],['FPL assists',p.assists],['Value date / snapshot',p.marketDate||'Unknown'],['Contract expiry',p.contract||'Unknown'],['Market value',money(p.value)],['Model estimate',money(p.estimate)],['Model flag',p.flag],['Minutes this season',formatMinutes(p.minutes)],['Comparable '+seasonConfig.previousLabel+' minutes',formatMinutes(p.previousMinutes)],['Weighted minutes',formatMinutes(p.weightedMinutes)],['Sample',p.confidence],...metrics[p.pos].map((k,i)=>[k+' · current / adjusted',rateText(p.stats[i])+' / '+rateText(p.profileRates?.[i])])];
     const timing = p.liveDate ? '<p class="source-line">Full-time totals · '+clubDate(p.liveDate)+' · '+
       (p.advanced?'Adjusted rates':'Advanced actions and adjusted rates')+' through '+clubDate(snapshotDate)+'</p>' : '';
     openDialog(p.name,'<p>'+clubLabel(p.club)+' · '+role[p.pos]+' · Age '+ageText(p)+'</p>'+timing+(p.news?'<p>'+escapeText(p.news)+'</p>':'')+'<div class="metric-grid">'+cells.map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>');
@@ -469,12 +470,12 @@ function renderValuation(){
 $('methods').onclick=()=>{
   const errors=players.filter(p=>p.gap!=null).map(p=>Math.abs(p.gap)/p.value).sort((a,b)=>a-b);
   const median=errors[Math.floor(errors.length/2)];
-  openDialog('Scouting methodology','<h3>Season and coverage</h3><p>'+players.length+' FPL roster entries from all 20 clubs in 2026/27, including players with zero minutes and unavailable players. Match data through '+snapshotDate+'. Rankings use current minutes plus half of last season’s same-position Premier League minutes. A current appearance and complete current rates are required. FPL supplies league totals and fantasy assists. <a href="https://github.com/olbauday/FPL-Core-Insights">FPL Core Insights</a> supplies match events. Rates use minutes from the same provider as the action. A dash indicates an unavailable figure.</p>'+
-  '<h3>Sample size and stability</h3><p>Current minutes count twice as much as 2025/26 minutes. A 600-minute player with 1,500 comparable minutes last year has 1,350 weighted minutes. Low sample means fewer than 600 weighted minutes, moderate means 600–1,199, and larger means 1,200 or more. These badges describe exposure. The 900-minute slider default can be lowered to 300.</p>'+
-  '<p>Each pooled action rate is shrunk toward the current position’s minutes-weighted mean. Prior strength was fitted per action from odd and even 2025/26 gameweeks. Passing uses less shrinkage than goals and assists. The radar and value model use adjusted rates. Details show both observed and adjusted rates.</p>'+
+  openDialog('Scouting methodology','<h3>Season and coverage</h3><p>'+players.length+' FPL roster entries from all 20 clubs in '+seasonConfig.label+', including players with zero minutes and unavailable players. Match data through '+snapshotDate+'. Rankings use current minutes plus half of last season’s same-position Premier League minutes. A current appearance and complete current rates are required. FPL supplies league totals and fantasy assists. <a href="https://github.com/olbauday/FPL-Core-Insights">FPL Core Insights</a> supplies match events. Rates use minutes from the same provider as the action. A dash indicates an unavailable figure.</p>'+
+  '<h3>Sample size and stability</h3><p>Current minutes count twice as much as '+seasonConfig.previousLabel+' minutes. A 600-minute player with 1,500 comparable minutes last year has 1,350 weighted minutes. Low sample means fewer than 600 weighted minutes, moderate means 600–1,199, and larger means 1,200 or more. These badges describe exposure. The 900-minute slider default can be lowered to 300.</p>'+
+  '<p>Each pooled action rate is shrunk toward the current position’s minutes-weighted mean. Prior strength was fitted per action from odd and even '+seasonConfig.previousLabel+' gameweeks. Passing uses less shrinkage than goals and assists. The radar and value model use adjusted rates. Details show both observed and adjusted rates.</p>'+
   '<p>Across '+Object.values(stability.matched).reduce((a,b)=>a+b,0)+' returning players, median next-season correlations at 300, 600, 900 and 1,200 minutes were '+Object.values(stability.medianR).map(v=>v.toFixed(2)).join(', ')+'. The stability pick is the lowest tested threshold within 0.03 of the best result.</p>'+
   '<h3>Playing-style similarity</h3><p>Each per-90 metric becomes a percentile among players in the same position. Cosine similarity compares the shape of those profiles. A score of 100% means their vectors point in the same direction. The radar shows how often a player records each action. For keepers, a higher goals-conceded percentile means more goals conceded.</p>'+
-  '<h3>Roles and contracts</h3><p>Three k-means clusters per position are named from their characteristic actions. Market values and contracts come from dated Transfermarkt records linked by player and club in <a href="https://github.com/oladeeayo/pl-catalogue">pl-catalogue</a>. Values also use the <a href="https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11">November Transfermarkt export</a>. Details show the value date or observation date. The <a href="https://www.premierleague.com/en/news/4706139">official squad register</a> includes senior, under-21 and scholar registrations. Unavailable values and dates are excluded from filters that require them.</p>'+
+  '<h3>Roles and contracts</h3><p>Three k-means clusters per position are named from their characteristic actions. Market values and contracts come from dated Transfermarkt records linked by player and club in <a href="https://github.com/oladeeayo/pl-catalogue">pl-catalogue</a>. '+(seasonConfig.valuesUrl?'Values also use a <a href="'+escapeText(seasonConfig.valuesUrl.split('/resolve/')[0])+'">Transfermarkt export</a> from '+clubDate(seasonConfig.valuesDate)+'. ':'')+'Details show the value date or observation date. The <a href="'+escapeText(seasonConfig.registerUrl)+'">official squad register</a> includes senior, under-21 and scholar registrations. Unavailable values and dates are excluded from filters that require them.</p>'+
   '<h3>Market value estimates</h3><p>Each position has a ridge regression on log market value using age, age squared, log minutes and per-90 performance. Each estimate is fitted with the player held out. The median absolute percentage error across the season is '+(median==null?'unavailable':Math.round(median*100)+'%')+'.</p>'+
   '<h3>Reading the flags</h3><p>A model estimate at least 20% above the market value flags a player as undervalued. An estimate at least 20% below flags them as overvalued. Contracts, injuries and negotiating conditions can affect an actual transfer fee.</p>'+
   '<details><summary>Stadium photography credits</summary><p>Photos are resized, cropped and shaded for display. Each image retains its linked license.</p><ul>' +
@@ -655,7 +656,7 @@ function render(){
 window.addEventListener('hashchange',render);render();
 
 const feedUrl = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/season-v1.json';
-const cacheKey = 'touchline-season-2026-27-v1';
+const cacheKey = 'touchline-season-'+seasonConfig.key+'-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
 function enablePullToClose(dialog,allowDismiss=true) {
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -783,7 +784,7 @@ function refreshTotals(finals, roster, week, fetchReports=true) {
 }
 
 function applySnapshot(data) {
-  if (data?.schema !== 1 || data.season !== '2026/27' ||
+  if (data?.schema !== 1 || data.season !== seasonConfig.label ||
       !(Date.parse(data.published) > Date.parse(published)) ||
       !Array.isArray(data.players) || !data.players.length || !Array.isArray(data.registry) || !data.registry.length) return false;
   const validPlayer = p => p && /^\d+$/.test(p.id) && typeof p.name === 'string' && typeof p.club === 'string' &&

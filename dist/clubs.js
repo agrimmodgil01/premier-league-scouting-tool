@@ -1,7 +1,7 @@
 let clubFeed = null;
 let selectedClub = 3;
 let selectedMatch = '';
-const clubCache = 'touchline-current-squads-2026-27-v1';
+const clubCache = 'touchline-current-squads-'+seasonConfig.key+'-v1';
 const resultsCache = clubCache + '-results';
 let resultsRequest = 0, resultsTimer = null, resultsChecked = 0;
 let liveForm = new Map();
@@ -13,7 +13,7 @@ const clubDate=date=>clubDateFormat.format(new Date(date));
 function validClubs(data) {
   const dated = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d));
   const named = p => p && typeof p.name === 'string' && p.name.trim().length > 0;
-  return data?.schema === 1 && data.season === '2026/27' && Number.isFinite(Date.parse(data.published)) &&
+  return data?.schema === 1 && data.season === seasonConfig.label && Number.isFinite(Date.parse(data.published)) &&
     Array.isArray(data.clubs) && data.clubs.length === 20 && new Set(data.clubs.map(c=>c?.code)).size === 20 &&
     data.clubs.every(c => named(c) && Number.isInteger(c.code) && named(c.manager) && dated(c.manager.verified) &&
       dated(c.squad?.verified) && Array.isArray(c.squad.players) && c.squad.players.length >= 11 &&
@@ -84,7 +84,7 @@ function displayStandings() {
 function renderLeagueTable() {
   const standings=displayStandings();
   $('subtitle').textContent=standings?.liveCount?'Positions if every match ended now.':
-    'Standings from completed matches in the 2026/27 season.';
+    'Standings from completed matches in the '+seasonConfig.label+' season.';
   const offset=content.querySelector('.league-table .scroll')?.scrollLeft;
   content.innerHTML=leagueTableMarkup([],standings);
   if (offset && standings) content.querySelector('.league-table .scroll').scrollLeft=offset;
@@ -213,7 +213,7 @@ function fixtureResults(fixtures, feed) {
     if (!teams.has(home) || !teams.has(away) || home === away || !Number.isSafeInteger(f.code) || games.has(id) ||
         !scores.every(n=>Number.isSafeInteger(n) && n>=0) || typeof f.kickoff_time !== 'string' ||
         !Number.isFinite(Date.parse(f.kickoff_time)) ||
-        f.kickoff_time < '2026-08' || f.kickoff_time >= '2027-07') return null;
+        f.kickoff_time < seasonConfig.firstMonth || f.kickoff_time >= seasonConfig.endMonth) return null;
     const game = {id, date:f.kickoff_time.slice(0,10), home, away, scores};
     games.set(id,game);
     teams.get(home).push(game);
