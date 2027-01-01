@@ -2,7 +2,7 @@
 const scoreFeeds=new Map(), subscriptions=new Map(), pulsePending=new Map();
 const alertKey='touchline-match-alerts-'+seasonConfig.key;
 const followedClubs=new Set(), mutedGames=new Set();
-let pendingFixture='', pendingUntil=0, pendingTab='';
+let pendingFixture='', pendingUntil=0, pendingTab='', pendingKnown=false;
 const leagueRoot='https://sdp-prem-prod.premier-league-prod.pulselive.com/api/';
 const alertNames={
   FIRST_HALF_START:'Kickoff',FIRST_HALF_END:'Half time',SECOND_HALF_START:'Second half',
@@ -95,24 +95,28 @@ function statsForGame(rows,home,away) {
 
 function liveLabel(g, now=Date.now()) {
   const feed=scoreFeeds.get(g.id);
-  if (feed?.checked && now-feed.checked<30000) {
+  if (feed?.checked && now-feed.checked<pulseLife(g.id)) {
     if (feed.period==='HalfTime') return 'Half time';
     if (feed.period==='FullTime') return 'FT';
     const second=feed.period==='SecondHalf';
     const start=feed.timeline?.find(e=>e.eventType===(second?'SECOND_HALF_START':'FIRST_HALF_START'));
     const seconds=Math.floor((now-Date.parse(start?.isoTimestampUtc))/1000);
+    // Wait at the end of a half until the page confirms the whistle.
+    if (pagedMatches.has(g.id) && seconds>=2700) return 'Live · '+(second?'90+':'45+');
     if (seconds>=0 && seconds<4500 && (second || feed.period==='FirstHalf')) {
       return 'Live · '+(Math.floor(seconds/60)+(second?45:0))+':'+String(seconds%60).padStart(2,'0');
     }
   }
+  if (g.period==='HalfTime') return 'Half time';
   return 'Live'+(g.minute?' · '+g.minute+'′':'');
 }
 
 function applyLatestScores(fixtures) {
   return fixtures.map(f=>{
     const data=scoreFeeds.get(String(f.code));
-    if (isFinal(f) || !data?.scores || Date.now()-data.checked>30000) return f;
-    const final=data.period==='FullTime';
+    const final=data?.period==='FullTime';
+    // A league page can trail the final whistle by an hour, so a full-time score from the match page stays.
+    if (isFinal(f) || !data?.scores || (Date.now()-data.checked>pulseLife(f.code) && !(final && pagedMatches.has(String(f.code))))) return f;
     return {...f,started:true,finished:final,minutes:final?90:data.minute,
       team_h_score:data.scores[0],team_a_score:data.scores[1]};
   });
@@ -134,14 +138,36 @@ function bellIcon(on) {
 let trackerState='off';
 function trackerControl() {
   const state=trackerState;
-  const info={off:'Get your selected alerts even after you swipe Touchline away. Live tracking uses extra battery and data and shows a quiet notification.',
-    notifications:'Allow Touchline notifications in Android settings to get match alerts.',
-    alarms:'Allow Alarms & reminders for Touchline so tracking can start before kickoff.',
-    ready:'Enabled for your match and team bells. Tracking stops at full time. Android may delay updates while asleep.'};
+  const info={off:'Turned off. Alerts arrive on time only while Farpost is open.',
+    notifications:'Allow Farpost notifications in Android settings to get match alerts.',
+    alarms:'Allow Alarms & reminders for Farpost so tracking can start before kickoff.',
+    battery:'On. Let Farpost run without battery limits, so your phone cannot pause alerts while it is locked.',
+    ready:'On for every match and team you follow, also with the phone locked or Farpost closed. A quiet notification shows the score until full time.'};
+  const on=state==='ready' || state==='battery';
   return '<span><strong>Live alerts when closed</strong><small>'+info[state]+'</small></span>'+
     '<button type="button" class="small-btn" data-tracker="'+(state==='ready'?'off':'on')+'">'+
-    (state==='ready'?'Turn off':state==='off'?'Enable':'Finish setup')+'</button>'+
-    (state==='notifications'||state==='alarms'?'<button type="button" data-tracker="off">Cancel</button>':'');
+    (state==='ready'?'Turn off':state==='off'?'Turn on':'Finish setup')+'</button>'+
+    (state==='off' || state==='ready'?'':'<button type="button" data-tracker="off">Turn off</button>')+
+    (on?'<button type="button" data-locked-test>Test with the phone locked</button>':'')+
+    '<button type="button" data-alert-log>Alert history</button>';
+}
+
+// Someone who already follows matches hears once that a setting is missing. After that it stays in the panel.
+function offerTrackerSetup() {
+  if (['off','ready'].includes(trackerState) || !subscriptions.size) return;
+  try {
+    if (localStorage.getItem(alertKey+'-setup')) return;
+    localStorage.setItem(alertKey+'-setup','offered');
+  } catch { return; }
+  announce('Finish setting up alerts','Tap to get them with the phone locked too.',()=>nativeAlert({type:'tracker',enabled:true}));
+}
+
+// What the phone really did, so a missing alert can be explained. Nothing leaves the phone.
+function showAlertLog({rows,phone,battery,saver}) {
+  const time=new Intl.DateTimeFormat('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  openDialog('Alert history','<section class="alert-log"><p>'+[phone,'Battery use: '+battery,saver && 'Battery saver is on'].filter(Boolean)
+    .map(escapeText).join('<br>')+'</p>'+(rows.length?'<ol>'+[...rows].reverse().map(({at,text})=>
+      '<li><time>'+time.format(new Date(at))+'</time><span>'+escapeText(text)+'</span></li>').join('')+'</ol>':'<p>No alerts yet.</p>')+'</section>');
 }
 
 function teamAlertPanel() {
@@ -159,7 +185,7 @@ function announce(title,detail,action) {
   const tray=$('alertTray') || document.createElement('aside');
   tray.id='alertTray';
   tray.setAttribute('aria-live','polite');
-  ($('dialog').open?$('dialog'):document.body).appendChild(tray);
+  (document.querySelector('dialog[open]') || document.body).appendChild(tray);
   const card=document.createElement('button');
   card.className='alert-card';
   card.innerHTML='<strong>'+escapeText(title)+'</strong><span>'+escapeText(detail)+'</span>';
@@ -183,25 +209,39 @@ function nativeAlert(data) {
 }
 
 function makeWatch(f,manual) {
-  const name=team=>clubFeed.clubs.find(c=>c.code===clubFeed.fplTeams[team])?.name;
-  const title=name(f.team_h)+' vs '+name(f.team_a);
-  return {title,manual,since:Date.now(),kickoff:Date.parse(f.kickoff_time)||0,seen:[],
-    [clubFeed.fplTeams[f.team_h]]:name(f.team_h),[clubFeed.fplTeams[f.team_a]]:name(f.team_a)};
+  const codes=teamCodes(f), [home,away]=codes.map(code=>f.names?f.names.get(code):clubFeed.clubs.find(c=>c.code===code)?.name);
+  return {title:home+' vs '+away,manual,league:f.league || league.id,codes,since:Date.now(),kickoff:Date.parse(f.kickoff_time)||0,seen:[],
+    [codes[0]]:home,[codes[1]]:away};
+}
+
+// A watched match can belong to a league that is not on screen, so it carries its own club codes.
+function teamCodes(f) {
+  return f.codes || [clubFeed.fplTeams[f.team_h],clubFeed.fplTeams[f.team_a]];
 }
 
 function followsMatch(f) {
-  return [f.team_h,f.team_a].some(t=>followedClubs.has(clubFeed.fplTeams[t]));
+  return teamCodes(f).some(code=>followedClubs.has(code));
 }
 
 const alertSounds={
-  FIRST_HALF_START:'whistle_kickoff',FIRST_HALF_END:'whistle_halftime',SECOND_HALF_END:'whistle_fulltime',
-  GOAL:'goal_cheer',OWN_GOAL:'goal_cheer',PENALTY_SCORED:'goal_cheer'
+  FIRST_HALF_START:'alert_kickoff',FIRST_HALF_END:'whistle_halftime',
+  SECOND_HALF_START:'alert_second_half',SECOND_HALF_END:'alert_full_time',
+  GOAL:'goal_cheer',OWN_GOAL:'goal_cheer',PENALTY_SCORED:'goal_cheer',
+  PENALTY_AWARDED:'alert_penalty',PENALTY_WON:'alert_penalty',VAR_PENALTY_AWARDED:'alert_penalty',
+  PENALTY_MISSED:'alert_penalty_missed',PENALTY_SAVED:'alert_penalty_missed',
+  RED_CARD:'alert_red_card',SECOND_YELLOW:'alert_red_card',SECOND_YELLOW_CARD:'alert_red_card',
+  GOAL_DISALLOWED:'alert_var',VAR_GOAL_DISALLOWED:'alert_var',VAR_GOAL_AWARDED:'alert_var',
+  VAR_PENALTY_OVERTURNED:'alert_var',VAR_RED_CARD_OVERTURNED:'alert_var',
+  LINEUPS:'alert_lineups',REMINDER:'alert_reminder'
 };
 let activeSound=null;
 
 const testSounds=[
-  ['FIRST_HALF_START','Kickoff'],['FIRST_HALF_END','Half-time'],
-  ['SECOND_HALF_END','Full-time'],['GOAL','Goal cheer']
+  ['LINEUPS','Lineups'],['REMINDER','Reminder'],
+  ['FIRST_HALF_START','Kickoff'],['FIRST_HALF_END','Half time'],
+  ['SECOND_HALF_START','Second half'],['SECOND_HALF_END','Full time'],
+  ['GOAL','Goal'],['PENALTY_AWARDED','Penalty'],
+  ['PENALTY_MISSED','Missed penalty'],['RED_CARD','Red card'],['VAR_GOAL_DISALLOWED','VAR']
 ];
 const soundTestHint='Tap a sound to play it. Tap again to stop.';
 let testingSound=null, soundRequest=0;
@@ -269,10 +309,10 @@ function desktopControls() {
   let hint='Get match alerts while you use another tab or minimize the browser.';
   let buttons='<button class="small-btn" type="button" data-desktop="enable">Enable</button>';
   if (!host) {
-    hint='Open Touchline directly in a desktop browser that supports notifications.';
+    hint='Open Farpost directly in a desktop browser that supports notifications.';
     buttons='';
   } else if (permission==='denied') {
-    hint='Notifications are blocked. Allow notifications in your browser’s site settings for Touchline.';
+    hint='Notifications are blocked. Allow notifications in your browser’s site settings for Farpost.';
     buttons='<button class="small-btn" type="button" data-desktop="refresh">Check again</button>';
   } else if (desktopAsking) {
     hint='Choose Allow in the browser permission prompt.';
@@ -319,7 +359,7 @@ function desktopAlert(title,body,tag,id,silent=false,test=false) {
   try {
     const options={body,tag:'touchline-'+tag,icon:$('appIcon')?.href};
     if (silent) options.silent=true;
-    const notice=new host.Notification('Touchline. · '+title,options);
+    const notice=new host.Notification('Farpost · '+title,options);
     notice.onclick=()=>{
       notice.close();
       host.focus();
@@ -400,9 +440,10 @@ function toggleTeam(code) {
 }
 
 function toggleBell(id) {
-  const f=(fixtureList || clubFeed.upcoming).find(f=>String(f.code)===id);
+  const f=onAllLeagues()?findMatch(id):(fixtureList || clubFeed.upcoming).find(f=>String(f.code)===id);
   if (!f || isFinal(f)) return;
   const watch=makeWatch(f,!followsMatch(f)),title=watch.title;
+  const staged=document.activeElement?.closest?.('#nextMatch');
   if (subscriptions.has(id)) {
     subscriptions.delete(id);
     if (followsMatch(f)) mutedGames.add(id);
@@ -419,7 +460,9 @@ function toggleBell(id) {
   saveWatches();
   if (onFixturePage()) drawSchedule();
   if (openGame) paintMatch();
-  document.querySelectorAll('[data-watch="'+id+'"]').forEach(b=>{if (!b.closest('dialog') || $('dialog').open) b.focus({preventScroll:true});});
+  // The next match shows its bell twice: above the schedule and in its row.
+  const bells=[...document.querySelectorAll('[data-watch="'+id+'"]')].filter(b=>!b.closest('dialog') || $('dialog').open);
+  (staged && bells[0] || bells.at(-1))?.focus({preventScroll:true});
 }
 
 function newIncidents(watch,events,now) {
@@ -434,9 +477,88 @@ function newIncidents(watch,events,now) {
     const key=[label,e.periodId||'',e.minutes??'',e.teamId||'',e.playerId||''].join('|');
     if (watch.seen.includes(key)) continue;
     watch.seen.push(key);
-    if (now-at<15*60000) out.push({label,key,e});
+    // FotMob's pages can be older, so their events stay news for longer. Keep the same as MatchAlerts.check.
+    if (now-at<(watch.league && watch.league!==homeLeague.id?25:15)*60000) out.push({label,key,e});
   }
   return out;
+}
+
+// Alerts from a quicker source's bare score. The page adds the scorer later. Keep the same as QuickScores.step.
+const scorePeriods=['PreMatch','FirstHalf','HalfTime','SecondHalf','FullTime'];
+const scoreMarks=['','FIRST_HALF_START','FIRST_HALF_END','SECOND_HALF_START','SECOND_HALF_END'];
+function scoreSteps(state,row,since,kickoff,now) {
+  const out=[];
+  if (now<kickoff || state.read>=row.read) return out;
+  // After a gap of 20 minutes, or for a match followed after kickoff, the first reading only sets the starting point.
+  const known=now-state.read<=20*60000, opening=!state.read && since<=kickoff && now<kickoff+15*60000;
+  state.read=row.read;
+  const seen=known && state.period || 'PreMatch', [home,away]=known?state.scores:[0,0];
+  const period=scorePeriods.indexOf(row.period), before=scorePeriods.indexOf(seen);
+  if (!known && !opening) {
+    Object.assign(state,{scores:row.scores,period:period<0?seen:row.period,low:''});
+    return out;
+  }
+  // A source can drop a goal by mistake, so a lower score counts only when the next reading repeats it.
+  const [h,a]=row.scores, lower=h<home || a<away;
+  if (lower && state.low!==row.scores.join('-')) Object.assign(state,{scores:[home,away],low:row.scores.join('-')});
+  else {
+    if (lower) out.push('CORRECTED');
+    else {
+      if (h>home) out.push('HOME');
+      if (a>away) out.push('AWAY');
+    }
+    Object.assign(state,{scores:[h,a],low:''});
+  }
+  state.period=seen;
+  if (period>before) {
+    if (period===1) out.unshift(scoreMarks[1]);
+    else out.push(scoreMarks[period]);
+    state.period=row.period;
+  }
+  return out;
+}
+
+const scoreKey=scores=>'score|'+scores.join('-');
+function quickAlerts(id,row,now=Date.now()) {
+  const watch=subscriptions.get(id);
+  if (!watch?.codes || !watch.kickoff) return;
+  const state=watch.quick ||= {}, [home,away]=state.scores || [0,0], [h,a]=row.scores;
+  const reading=state.read, steps=scoreSteps(state,row,watch.since,watch.kickoff,now);
+  if (state.read===reading) return;
+  const body=watch.title.replace(' vs ',' '+row.scores.join('–')+' '), both=steps.includes('HOME') && steps.includes('AWAY');
+  const clock=row.period==='FullTime'?'FT':row.period==='HalfTime'?'HT':row.minute?row.minute+'′':'Live';
+  let scored=false;
+  for (const step of steps) {
+    if (step==='CORRECTED') {
+      state.corrected=now;
+      // After a goal is taken away, the same score can be reached again by a new goal.
+      watch.seen=watch.seen.filter(key=>{
+        const [x,y]=key.startsWith('score|')?key.slice(6).split('-').map(Number):[0,0];
+        return x<=h && y<=a;
+      });
+      const key='corrected|'+home+'-'+away+'|'+row.scores.join('-');
+      tellIncident(id,watch,key,'Score corrected',body,{eventType:'VAR_GOAL_DISALLOWED',scores:row.scores,quick:true});
+    } else if (step==='HOME' || step==='AWAY') {
+      if (scored) continue; // Both sides scored since the last reading. One alert shows the new score.
+      scored=true;
+      // The page must not announce an earlier goal of the same reading afterwards.
+      for (let x=home;x<=h;x++) for (let y=away;y<=a;y++) {
+        const key=scoreKey([x,y]);
+        if ((x!==home || y!==away) && (x!==h || y!==a) && !watch.seen.includes(key)) watch.seen.push(key);
+      }
+      const team=both?'':String(watch.codes[step==='HOME'?0:1]);
+      tellIncident(id,watch,scoreKey(row.scores),both?'Goals':'Goal · '+watch[team],body,
+        {eventType:'GOAL',teamId:team,scores:row.scores,clock,quick:true});
+    } else tellIncident(id,watch,alertNames[step]+'||||',alertNames[step],body,{eventType:step,scores:row.scores,clock,quick:true});
+  }
+  saveWatches();
+}
+function tellIncident(id,watch,key,title,body,e) {
+  if (watch.seen.includes(key)) return;
+  watch.seen.push(key);
+  if (disabledEvents.has(e.eventType)) return;
+  announce(title,body);
+  if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key,id);
 }
 
 // Commentary timestamps are UTC, and its "penalty lost" team is the defending side.
@@ -492,6 +614,10 @@ function checkDecisions(id,watch,timeline,comments=[],now=Date.now()) {
 const recentCommentary=new Map(), commentaryBackoff=new Map();
 async function fetchCommentary(id,cursor='') {
   if (!/^\d{7}$/.test(id) || commentaryBackoff.get(id)>Date.now()) return null;
+  if (pagedMatches.has(id)) {
+    const page=await matchPage(id);
+    return page && pageCommentary(page);
+  }
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
   try {
     const query=cursor?'_limit=96&_sort=timestamp:desc&_next='+encodeURIComponent(cursor):
@@ -515,7 +641,7 @@ function latestCommentary(id,now=Date.now()) {
 }
 
 async function pollPenalties(id,watch,now) {
-  if (!/^\d{7}$/.test(id) || disabledEvents.has('PENALTY_AWARDED') || penaltyPolls.get(id)>now) return;
+  if (!/^\d{7}$/.test(id) || pagedMatches.has(id) || disabledEvents.has('PENALTY_AWARDED') || penaltyPolls.get(id)>now) return;
   penaltyPolls.set(id,now+5000);
   const page=await latestCommentary(id,now);
   if (page) checkDecisions(id,watch,scoreFeeds.get(id)?.timeline || [],page.data);
@@ -526,7 +652,9 @@ function handleIncidents(id,feed) {
   if (!watch || !feed.timeline) return;
   const before=watch.seen.length;
   checkDecisions(id,watch,feed.timeline);
-  const incidents=newIncidents(watch,feed.timeline.filter(e=>!awardTypes.has(e.eventType)),Date.now());
+  // A page written before a goal was taken away still lists that goal.
+  const outdated=feed.page?.at<watch.quick?.corrected;
+  const incidents=newIncidents(watch,feed.timeline.filter(e=>!awardTypes.has(e.eventType) && !(outdated && e.scores)),Date.now());
   if (feed.penalties) {
     for (const [team,totals] of Object.entries(feed.penalties)) {
       for (const [label,count] of Object.entries(totals)) {
@@ -544,13 +672,16 @@ function handleIncidents(id,feed) {
     watch.penalties=feed.penalties;
   }
   for (const {label,key,e} of incidents) {
+    const goal=e.scores && scoreKey(e.scores), told=goal && watch.seen.includes(goal);
+    if (goal && !told) watch.seen.push(goal);
     if (disabledEvents.has(e.eventType)) continue;
-    const player=players.find(p=>p.kit===String(e.playerId))?.name;
-    const team=clubFeed.clubs.find(c=>c.code===Number(e.teamId))?.name;
+    const player=e.playerName || players.find(p=>p.kit===String(e.playerId))?.name;
+    const team=watch[e.teamId];
     const title=[label,player || team].filter(Boolean).join(' · ');
-    const body=feed.scores?watch.title.replace(' vs ',' '+feed.scores.join('–')+' '):watch.title;
-    announce(title,body);
-    if (!nativeAlert({type:'event',id,key,title,body,incident:e})) webMatchAlert(e.eventType,title,body,id+key,id);
+    const scores=e.scores || feed.scores, body=scores?watch.title.replace(' vs ',' '+scores.join('–')+' '):watch.title;
+    if (!told) announce(title,body);
+    // Android adds the scorer to the goal alert that is already out.
+    if (!nativeAlert({type:'event',id,key,title,body,incident:e}) && !told) webMatchAlert(e.eventType,title,body,id+key,id);
   }
   if (watch.seen.length!==before || incidents.length) saveWatches();
 }
@@ -568,6 +699,19 @@ async function checkPulse(f,details,manual=false) {
   }
   const feed=scoreFeeds.get(id)||{};
   if (feed.retry>Date.now()) return false;
+  f={...f,codes:teamCodes(f)};
+  if (pagedMatches.has(id)) {
+    if (!manual && feed.asked>Date.now()-pageInterval) return false;
+    feed.asked=Date.now();
+    scoreFeeds.set(id,feed);
+    const request=matchPage(id,manual?5000:pageInterval).then(page=>{
+      const pulse=page && pagePulse(page);
+      if (pulse) feed.page=pulse;
+      return acceptPulse(f,pulse && latestScore(pulse,feed.fast),pulse?.timeline,null,feed,manual);
+    }).finally(()=>pulsePending.delete(id));
+    pulsePending.set(id,request);
+    return request;
+  }
   async function read(version,suffix='') {
     const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),6500);
     try {
@@ -586,9 +730,29 @@ async function checkPulse(f,details,manual=false) {
   return request;
 }
 
+// The newer of a page's score and the one from the league's quicker source. A finished page is final.
+function latestScore({summary,at},fast) {
+  if (!fast || summary.period==='FullTime' || at>=fast.at) return summary;
+  const side=i=>({...summary[i?'awayTeam':'homeTeam'],score:fast.scores[i]});
+  // Some sources do not name the half. Play is on again if the score moved well after the page's half-time whistle.
+  const resumed=summary.period==='HalfTime' && fast.at>at+15*60000;
+  return {...summary,period:fast.period || (resumed?'Live':summary.period),clock:fast.minute || summary.clock,homeTeam:side(0),awayTeam:side(1)};
+}
+function receiveScore(f,row,at) {
+  const id=String(f.code), feed=scoreFeeds.get(id) || {}, mark=[row.period,row.minute,...row.scores].join();
+  quickAlerts(id,{...row,read:at});
+  // Without its own time, a score is as new as the last change in it.
+  feed.fast={period:row.period,minute:row.minute,scores:row.scores,mark,
+    at:row.changed || (feed.fast?.mark===mark?feed.fast.at:at)};
+  const [home,away]=teamCodes(f);
+  const page=feed.page || {at:0,summary:{matchId:id,seasonId:seasonConfig.id,competitionId:'8',period:'Live',clock:0,
+    homeTeam:{id:home},awayTeam:{id:away}}};
+  return acceptPulse(f,latestScore(page,feed.fast),feed.page?.timeline,null,feed);
+}
+
 function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{},manual=false) {
   const id=String(f.code);
-  const home=clubFeed.fplTeams[f.team_h],away=clubFeed.fplTeams[f.team_a];
+  const [home,away]=teamCodes(f);
   if (!summary || String(summary.matchId)!==id || summary.seasonId!==seasonConfig.id || summary.competitionId!=='8' ||
       Number(summary.homeTeam?.id)!==home || Number(summary.awayTeam?.id)!==away) {
     feed.retry=Math.max(feed.retry||0,Date.now()+10000);
@@ -599,7 +763,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   const scores=[summary.homeTeam.score,summary.awayTeam.score];
   if (!scores.every(n=>Number.isInteger(n) && n>=0 && n<100)) return;
   const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join() ||
-    Date.now()-feed.checked>=30000;
+    Date.now()-feed.checked>=pulseLife(id);
   const stats=statsForGame(rows,home,away);
   if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltySave)))
     feed.penalties=Object.fromEntries(rows.map(({teamId,stats:s})=>[teamId,{
@@ -614,7 +778,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   scoreFeeds.set(id,feed);
   handleIncidents(id,feed);
   const stale=Date.now()>=fixtureValidUntil;
-  fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
+  if (!pagedMatches.has(id) && atHome()) fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
   if (changed || stale || manual) {
     // The first pulse can beat the full season request on a cold start.
     const current=scoredSchedule();
@@ -622,9 +786,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
     syncOpenMatch(current);
     if (onFixturePage()) drawSchedule();
     if (onTablePage()) renderLeagueTable();
-    const count=current.filter(m=>m.started && !isFinal(m)).length;
-    $('liveCount').hidden=!count;
-    $('liveCount').textContent=count?count+' live':'';
+    if (!onAllLeagues()) showLiveCount(current.filter(m=>m.started && !isFinal(m)).length);
   }
   if ((statsChanged || eventsChanged) && openGame?.game.id===id) paintMatch();
   return true;
@@ -646,13 +808,13 @@ function lineupReady(game,official) {
   if (nativeAlert({type:'event',key:'lineups',id,title,body,incident:{eventType:'LINEUPS'}})) return;
   const target={id,lineup:true};
   announce(title,body,()=>openAlertFixture(target));
-  desktopAlert(title,body,'lineups-'+id,target);
+  webMatchAlert('LINEUPS',title,body,'lineups-'+id,target);
 }
 
 function receiveWatchedSheets(id,request,data) {
   const check=lineupChecks.get(id);
   if (!check || request!==check.request || !subscriptions.has(id)) return;
-  check.next=Date.now()+10000;
+  check.next=Date.now()+(pagedMatches.has(id)?60000:10000);
   const {game}=check;
   try {
     const home=leagueSheet(data?.home_team,game.home),away=leagueSheet(data?.away_team,game.away);
@@ -670,14 +832,17 @@ function pollLineupAlerts(fixtures,now) {
       lineupChecks.delete(id);
       continue;
     }
-    const game={id,time,home:clubFeed.fplTeams[f.team_h],away:clubFeed.fplTeams[f.team_a]};
+    const [home,away]=teamCodes(f), game={id,time,home,away};
     const cached=readOfficialSheets(game);
     if (cached?.home && cached?.away) {lineupReady(game,cached);continue;}
     if (!document.hidden && openPreview?.game.id===id) continue;
     const check=lineupChecks.get(id);
     if (check?.game.time===time && check.next>now) continue;
-    lineupChecks.set(id,{game,request:now,next:now+15000});
-    ids.push(id);
+    const paged=pagedMatches.has(id);
+    if (paged && pageQuiet(time,now)) continue;
+    lineupChecks.set(id,{game,request:now,next:now+(paged?60000:15000)});
+    if (paged) matchPage(id).then(page=>receiveWatchedSheets(id,now,pageSheets(page)));
+    else ids.push(id);
   }
   if (!ids.length) return;
   if (embedded) {
@@ -697,7 +862,7 @@ function pollLineupAlerts(fixtures,now) {
 function kickoffReminder(id,watch,kickoff,now) {
   if (disabledEvents.has('REMINDER') || now>=kickoff) return;
   const due=kickoff-reminderMinutes*60000;
-  if (!Number.isFinite(due) || now<due || now>=due+120000 || watch.since>due || mutedGames.has(id)) return;
+  if (!Number.isFinite(due) || now<due || watch.since>due || mutedGames.has(id)) return;
   const key='reminder:'+kickoff;
   if (watch.seen.includes(key)) return;
   watch.seen.push(key);
@@ -708,26 +873,30 @@ function kickoffReminder(id,watch,kickoff,now) {
   const title='Kickoff in '+left+(left===1?' minute':' minutes');
   const body=watch.title+' · '+fixtureTime.format(new Date(kickoff));
   announce(title,body,()=>openAlertFixture(target));
-  desktopAlert(title,body,'reminder-'+id,target);
+  webMatchAlert('REMINDER',title,body,'reminder-'+id,target);
 }
 
 function openAlertFixture(detail) {
   const id=typeof detail==='string'?detail:detail?.id;
   if (!/^\d{7}$/.test(id)) return;
+  const owner=subscriptions.get(id)?.league || pagedMatches.get(id)?.id || detail?.league;
   const open=document.querySelector('dialog[open]');
   if (open) {
     open.addEventListener('close',()=>openAlertFixture(detail),{once:true});
     dismissDialog(open);
     return;
   }
+  if (owner && owner!==league.id) setLeague(owner);
   pendingFixture=id;
   pendingTab=detail?.lineup===true?'Lineup':detail?.preview===true?'Preview':'';
+  // A match picked from a list opens from the saved schedule. An alert waits for the latest one.
+  pendingKnown=detail?.known===true;
   pendingUntil=Date.now()+60000;
   if (embedded && !onFixturePage()) {
     embeddedView='#fixtures';
     render();
   } else if (!embedded) location.hash='#fixtures';
-  window.scrollTo(0,0);
+  if (!onAllLeagues()) window.scrollTo(0,0);
   checkResults(true);
   pollLive();
 }
@@ -735,7 +904,7 @@ function openAlertFixture(detail) {
 function showPendingFixture(now) {
   if (!pendingFixture || !clubFeed) return;
   if (now>pendingUntil) {pendingFixture='';return;}
-  const fixtures=fixtureList || (pendingTab?[...(clubFeed.upcoming || []),...(clubFeed.completed || [])]:[]);
+  const fixtures=pendingKnown?scoredSchedule():fixtureList || (pendingTab?[...(clubFeed.upcoming || []),...(clubFeed.completed || [])]:[]);
   const games=splitFixtures(fixtures,clubFeed.fplTeams,now);
   const played=[...games.live,...games.finished].find(g=>g.id===pendingFixture);
   const next=pendingTab && games.upcoming.find(g=>g.id===pendingFixture);
@@ -748,8 +917,39 @@ function showPendingFixture(now) {
   else showFixturePreview(next,names,previewTabs.indexOf(tab));
 }
 
+function moveKickoff(id,watch,kickoff) {
+  if ((kickoff || 0)===(watch.kickoff || 0)) return;
+  watch.kickoff=kickoff || 0;
+  saveWatches();
+  nativeAlert({type:'reschedule',id,kickoff:watch.kickoff});
+}
+
+// Bells keep working for matches in leagues that are not on screen.
+function pollOtherLeagues(now,offline) {
+  const upcoming=[];
+  for (const [id,watch] of subscriptions) {
+    const {kickoff,codes}=watch;
+    if (!watch.league || watch.league===league.id || !kickoff || !codes) continue;
+    const f={code:Number(id),codes,kickoff_time:new Date(kickoff).toISOString()};
+    if (now<kickoff) {
+      kickoffReminder(id,watch,kickoff,now);
+      upcoming.push(f);
+      if (now<kickoff-30000) continue;
+    }
+    if (offline || (pagedMatches.has(id) && pageQuiet(kickoff,now))) continue;
+    const over=scoreFeeds.get(id)?.timeline?.some(e=>e.eventType==='SECOND_HALF_END');
+    if (over || now-kickoff>4*3600000) {
+      subscriptions.delete(id);
+      saveWatches();
+      nativeAlert({type:'off',id});
+    } else checkPulse(f,false);
+  }
+  return upcoming;
+}
+
 function pollLive() {
   if (pendingFixture && !document.hidden) showPendingFixture(Date.now());
+  pollAllLeagues(Date.now());
   if (!clubFeed) return;
   const offline=navigator.onLine===false;
   const now=Date.now();
@@ -759,11 +959,7 @@ function pollLive() {
     if (!watched && !visible && (document.hidden || !selected)) continue;
     const kickoff=Date.parse(f.kickoff_time);
     const watch=subscriptions.get(id);
-    if (watch && (kickoff || 0)!==(watch.kickoff || 0)) {
-      watch.kickoff=kickoff || 0;
-      saveWatches();
-      nativeAlert({type:'reschedule',id,kickoff:watch.kickoff});
-    }
+    if (watch) moveKickoff(id,watch,kickoff);
     if (watch && !f.started && !isFinal(f)) kickoffReminder(id,watch,kickoff,now);
     if (offline) continue;
     if (isFinal(f)) {
@@ -772,23 +968,34 @@ function pollLive() {
       else if (watched) { subscriptions.delete(id); saveWatches(); nativeAlert({type:'off',id}); }
       continue;
     }
+    if (!f.started && pagedMatches.has(id) && pageQuiet(kickoff,now)) continue;
     if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) {
-      if (watch && now>=kickoff && !(document.hidden && trackerState==='ready')) pollPenalties(id,watch,now);
+      if (watch && now>=kickoff && !(document.hidden && ['ready','battery'].includes(trackerState))) pollPenalties(id,watch,now);
       checkPulse(f,selected || watched);
     }
   }
-  if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS')) pollLineupAlerts(fixtureList || clubFeed.upcoming || [],now);
+  if (!offline && ((visible && !onAllLeagues()) || (!document.hidden && openGame?.game.live))) pollScores(fixtureList || clubFeed.upcoming || [],now);
+  const elsewhere=pollOtherLeagues(now,offline);
+  if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS'))
+    pollLineupAlerts([...(fixtureList || clubFeed.upcoming || []),...elsewhere],now);
   if (document.hidden) return;
   document.querySelectorAll('[data-clock]').forEach(el=>{
     const id=el.dataset.clock,feed=scoreFeeds.get(id);
-    if (feed?.checked && now-feed.checked<30000) el.textContent=liveLabel({id,minute:feed.minute},now);
+    if (feed?.checked && now-feed.checked<pulseLife(id)) el.textContent=liveLabel({id,minute:feed.minute},now);
   });
 }
 
 function restoreWatches() {
   try {
     for (const [id,watch] of JSON.parse(localStorage.getItem(alertKey)||'[]'))
-      if (/^\d{7}$/.test(id) && Array.isArray(watch?.seen)) subscriptions.set(id,watch);
+      if (/^\d{7}$/.test(id) && Array.isArray(watch?.seen)) {
+        // Bells saved before other leagues arrived are all for the Premier League.
+        watch.league ||= homeLeague.id;
+        watch.codes ||= Object.keys(watch).filter(key=>/^\d+$/.test(key)).map(Number)
+          .sort(code=>String(watch.title).startsWith(watch[code]+' vs ')?-1:1);
+        subscriptions.set(id,watch);
+        rememberMatches([{code:id}],leagueOf(watch.league));
+      }
     const prefs=JSON.parse(localStorage.getItem(alertKey+'-teams')||'{}');
     for (const code of prefs.clubs || []) if (Number.isInteger(code)) followedClubs.add(code);
     for (const id of prefs.muted || []) if (/^\d{7}$/.test(id)) mutedGames.add(id);
@@ -830,7 +1037,7 @@ function bindLiveAlerts() {
       if (action==='enable') requestWebAlerts(true);
       else if (action==='disable') saveDesktopChoice(true);
       else if (action==='refresh') refreshDesktop();
-      else if (action==='test' && desktopAlert('Test notification','Match alerts will appear here when Touchline is in the background.','test',null,false,true))
+      else if (action==='test' && desktopAlert('Test notification','Match alerts will appear here when Farpost is in the background.','test',null,false,true))
         refreshDesktop('Test sent. If it doesn’t appear, check Windows notifications and Do not disturb.');
       return;
     }
@@ -842,6 +1049,15 @@ function bindLiveAlerts() {
     const tracker=event.target.closest('[data-tracker]');
     if (tracker) {
       nativeAlert({type:'tracker',enabled:tracker.dataset.tracker==='on'});
+      return;
+    }
+    if (event.target.closest('[data-locked-test]')) {
+      nativeAlert({type:'locked-test'});
+      announce('Lock your phone now','Three test alerts arrive: after ten seconds, one minute and three minutes.');
+      return;
+    }
+    if (event.target.closest('[data-alert-log]')) {
+      nativeAlert({type:'alert-log'});
       return;
     }
     const team=event.target.closest('[data-follow]');
@@ -866,14 +1082,19 @@ function bindLiveAlerts() {
         acceptTrackerSheet(e.data.slice(6));
         return;
       }
+      if (typeof e.data==='string' && e.data.startsWith('log:')) {
+        showAlertLog(JSON.parse(e.data.slice(4)));
+        return;
+      }
       const result=/^preview:(\d+):(done|silent|muted|error)$/.exec(e.data);
       if (result) {
         if (testingSound?.request===Number(result[1])) stopSoundTest(result[2],false);
         return;
       }
-      if (!['off','ready','alarms','notifications'].includes(e.data)) return;
+      if (!['off','ready','battery','alarms','notifications'].includes(e.data)) return;
       trackerState=e.data;
       if ($('trackerControl')) $('trackerControl').innerHTML=trackerControl();
+      offerTrackerSetup();
     };
     const refreshTracker=()=>nativeAlert({type:'tracker-status'});
     window.addEventListener('touchline-resume',refreshTracker);

@@ -1,4 +1,5 @@
 let openPreview=null;
+let leagueSince=''; // First season of the past meetings loaded for a league outside England.
 const previewTabs=['Preview','H2H','Table','Lineup'];
 
 function headToHead(home,away,finished) {
@@ -53,7 +54,7 @@ function previewHeader(game,names,standings) {
   const day=dated?previewDay.format(when):'Date to be confirmed';
   const zone=dated?previewZone.formatToParts(when)
     .find(p=>p.type==='timeZoneName')?.value:'';
-  const team=code=>'<div class="score-team">'+clubLabel(names.get(code))+matchRank(standings,code)+'</div>';
+  const team=code=>'<div class="score-team">'+largeClubLabel(names.get(code))+matchRank(standings,code)+'</div>';
   return '<div class="preview-date">'+escapeText(day)+(dated && game.provisional?' · Provisional':'')+'</div>'+
     '<div class="match-scoreboard">'+team(game.home)+'<div><b>'+(dated?fixtureTime.format(when):'TBC')+
     '</b><small>'+escapeText(zone || 'Kickoff')+'</small>'+
@@ -88,6 +89,10 @@ const venueData={
 const forecastCache=new Map();
 
 function stadiumFor(home,ground) {
+  if (!atHome()) {
+    const place=clubFeed.clubs.find(c=>c.code===home)?.ground;
+    return place?.capacity && place.location?[place.capacity,...place.location]:undefined;
+  }
   if (!ground) return venueData[home];
   const key=s=>s.split(',')[0].toLowerCase().replace(/^the\s+/,'').replace(/[^a-z0-9]/g,'');
   const name=key(ground);
@@ -164,7 +169,7 @@ async function loadForecast(p,request,stadium,time) {
 }
 
 function venueFacts(p) {
-  const stadium=stadiumFor(p.game.home,p.ground);
+  const stadium=p.stadium || stadiumFor(p.game.home,p.ground);
   const weather=forecastFor(p,stadium);
   if (!stadium) return '<small>Capacity and forecast unavailable for this venue</small>';
   const cloud='<path d="M6 17a4 4 0 0 1-.7-7.94A6.5 6.5 0 0 1 18 10a3.5 3.5 0 1 1 .5 7Z"/>';
@@ -199,10 +204,10 @@ function kickoffCalendar({game,names,ground}) {
 
 function previewForm(p) {
   const {game,names,ground}=p;
-  const stadium=ground || teamThemes.find(t=>t.code===game.home)?.ground;
+  const stadium=ground || clubLook(game.home)?.ground;
   const pin='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">'+
     '<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.7"/></svg>';
-  const venue=stadium?'<a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(stadium+', England')+
+  const venue=stadium?'<a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(stadium+', '+league.country)+
     '" target="_blank" rel="noopener noreferrer" title="Open in Google Maps">'+pin+'<strong>'+escapeText(stadium)+
     '</strong><span aria-hidden="true">↗</span></a>'+(!ground?'<small>Usual home ground · venue unconfirmed</small>':''):'Venue to be confirmed';
   function side(code) {
@@ -224,9 +229,9 @@ function previewForm(p) {
 function previewHistory(game,names,expanded) {
   const {finished}=splitFixtures(fixtureList || clubFeed.completed || [],clubFeed.fplTeams,Date.now());
   const {meetings,counts}=headToHead(game.home,game.away,finished);
-  const credit='<p class="source-line">1992/93–'+seasonConfig.previousLabel+' · <a href="https://github.com/seanelvidge/England-football-results" target="_blank" rel="noopener">English Football League Data by Sean Elvidge</a> · '+
+  const credit=!atHome()?'<p class="source-line">'+leagueSince+'–'+seasonConfig.previousLabel+' · <a href="https://github.com/openfootball/football.json" target="_blank" rel="noopener">openfootball</a> · Public domain</p>':'<p class="source-line">1992/93–'+seasonConfig.previousLabel+' · <a href="https://github.com/seanelvidge/England-football-results" target="_blank" rel="noopener">English Football League Data by Sean Elvidge</a> · '+
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · filtered and reformatted</p>';
-  if (!meetings.length) return '<p class="empty">No previous Premier League meetings.</p>'+credit;
+  if (!meetings.length) return '<p class="empty">No previous '+escapeText(league.name)+' meetings'+(atHome()?'':' since '+leagueSince)+'.</p>'+credit;
   const labels=[names.get(game.home),'Draws',names.get(game.away)];
   const total=counts.map((n,i)=>'<div><b>'+n+'</b><span>'+escapeText(labels[i])+(i===1?'':' wins')+'</span></div>').join('');
   const bars=counts.map(n=>'<i style="flex:'+n+'"></i>').join('');
@@ -236,7 +241,7 @@ function previewHistory(game,names,expanded) {
       clubLabel(names.get(m.home))+'</span><b>'+h+' – '+a+'</b><span class="'+(a>h?'winner':'')+'">'+clubLabel(names.get(m.away))+'</span></div>';
   }).join('');
   return '<div class="h2h-total">'+total+'</div><div class="h2h-bar" aria-hidden="true">'+bars+'</div>'+
-    '<div class="preview-caption"><strong>Premier League meetings</strong><small>Since 1992/93</small></div>'+
+    '<div class="preview-caption"><strong>'+escapeText(league.name)+' meetings</strong><small>Since '+(atHome()?'1992/93':leagueSince)+'</small></div>'+
     '<div class="panel">'+rows+'</div>'+(meetings.length>5?'<button id="allMeetings" class="small-btn fixture-more">'+
     (expanded?'Show latest five':'Show all '+meetings.length+' meetings')+'</button>':'')+credit;
 }
@@ -262,7 +267,7 @@ function predictedSheet(club) {
   const roster=club.squad.players;
   for (const report of club.medical.players) {
     const parts=words(report.name);
-    // FPL sometimes reverses names or includes a second surname.
+    // Availability lists sometimes reverse names or includes a second surname.
     const matches=roster.filter(player=>{
       if (report.id) return String(player.id)===String(report.id);
       const name=words(player.name);
@@ -315,10 +320,10 @@ function previewLineups(p) {
       (sheet?lineupPitch(sheet)+benchList(confirmed):'<p>Not enough data for a prediction.</p>')+'</section>';
   }
   const both=official?.home && official?.away;
-  const note=both?'Official starting lineups from the Premier League.':
+  const note=both?atHome()?'Official starting lineups from the Premier League.':'Confirmed starting lineups.':
     'Predicted XIs are estimates based on the last five league lineups and current injury reports.';
   return '<p class="xi-note" role="status">'+note+(p.lineupDelayed?' Update delayed. Retrying automatically.':'')+
-    '</p><div class="match-sides preview-sides">'+side('home')+side('away')+'</div>';
+    '</p>'+sideSwitch(names,game)+'<div class="match-sides preview-sides" data-show="0">'+side('home')+side('away')+'</div>';
 }
 
 // Only the current preview polls. Match and request IDs guard against late responses.
@@ -430,7 +435,11 @@ async function checkPreviewLineups(p) {
   const id=p.game.id,request=++matchRequest;
   p.lineupRequest=request;
   p.lastLineupCheck=Date.now();
-  p.lineupTimer=setTimeout(()=>receivePreviewLineups({id,request}),12000);
+  p.lineupTimer=setTimeout(()=>receivePreviewLineups({id,request}),pagedMatches.has(id)?26000:12000);
+  if (pagedMatches.has(id)) {
+    const sheets=pageSheets(await matchPage(id));
+    return receivePreviewLineups({id,request,lineups:sheets || undefined});
+  }
   if (embedded) {
     window.parent.postMessage({type:'touchline-check-match',id,request,preview:true},'*');
     return;
@@ -471,7 +480,7 @@ function swapMatchPanel(panel,view,html) {
 function paintPreview() {
   if (!openPreview || !$('previewPanel')) return;
   const p=openPreview,{game,names,tab}=p;
-  const title='Premier League'+(game.round?' · Matchweek '+game.round:'');
+  const title=league.name+(game.round?' · Matchweek '+game.round:'');
   if ($('dialogTitle').textContent!==title) $('dialogTitle').textContent=title;
   const standings=tab===2?displayStandings():null;
   const header=previewHeader(game,names,standings);
@@ -485,6 +494,7 @@ function paintPreview() {
   if (p.html===html) return;
   swapMatchPanel($('previewPanel'),p,html);
   p.html=html;
+  if (p.side) $('previewPanel').querySelector('[data-side="1"]')?.click();
   if ($('allMeetings')) $('allMeetings').onclick=()=>{
     p.expanded=!p.expanded;
     paintPreview();
@@ -495,6 +505,14 @@ function paintPreview() {
 async function checkVenue(p) {
   if (document.hidden || navigator.onLine===false || openPreview!==p || p.request) return;
   const {game}=p;
+  if (pagedMatches.has(game.id)) {
+    const venue=pageVenue(await matchPage(game.id,60000));
+    if (!venue || openPreview!==p) return;
+    p.ground=venue.name;
+    p.stadium=venue.stadium;
+    paintPreview();
+    return;
+  }
   const controller=new AbortController();
   p.request=controller;
   const timeout=setTimeout(()=>controller.abort(),9000);
@@ -573,9 +591,11 @@ function showFixturePreview(game,names,initialTab=0) {
   stopPreview();
   const p=openPreview={game,names,tab:0,expanded:false,panels:new Map(),official:readOfficialSheets(game)};
   const tabs=previewTabs.map((title,i)=>'<button role="tab" aria-controls="previewPanel" id="previewTab'+i+'">'+title+'</button>').join('');
-  openDialog('Premier League','<div class="match-detail" id="preview"><div id="previewHeader"></div>'+
+  openDialog(league.name,'<div class="match-detail" id="preview"><div id="previewHeader"></div>'+
     '<div class="match-switch" role="tablist" aria-label="Fixture details">'+tabs+'</div>'+
     '<div id="previewPanel" role="tabpanel" tabindex="0"></div></div>');
+  stageDialog(game);
+  bindSideSwitch($('previewPanel'),p);
   const buttons=$('preview').querySelectorAll('[role=tab]');
   function select(i,focus=false) {
     if (i<0 || i>=buttons.length || openPreview!==p) return;

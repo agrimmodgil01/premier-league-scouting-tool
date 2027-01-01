@@ -29,7 +29,7 @@ function ratedLineup(official,reported,byOpta) {
 function reportFromPage(page, source, game) {
   const {general,header,content} = page || {};
   const status = header?.status;
-  if (!source || String(general?.matchId)!==source || Number(general.leagueId)!==47 ||
+  if (!source || String(general?.matchId)!==source || Number(general.leagueId)!==league.fotmob ||
       status?.started!==true || status.cancelled || status.utcTime?.slice(0,10)!==game.date) return null;
   const scores = header.teams?.map(t=>t.score);
   if (!game.live && (!status.finished || scores?.join()!==game.scores?.join())) return null;
@@ -70,7 +70,7 @@ function reportFromPage(page, source, game) {
     if (shape.some(n=>!Number.isInteger(n)||n<1) || shape.reduce((a,b)=>a+b,0)!==11) return null;
     function player(p) {
       const rating=playerRating(p,content.playerStats?.[p.id]);
-      return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),opta:String(content.playerStats?.[p.id]?.optaId || ''),captain:p.isCaptain===true,
+      return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),opta:atHome()?String(content.playerStats?.[p.id]?.optaId || ''):String(p.id),captain:p.isCaptain===true,
         rating:Number.isFinite(rating) && rating>0 && rating<=10?rating:null,...changes.get(String(p.id))};
     }
     const starters=side.starters.map(player);
@@ -262,6 +262,8 @@ function receiveMatch(data) {
   }
   current.pending=false;
   current.delayed=!report;
+  // A quicker score source can end the match before its page does. Keep looking for the finished report.
+  if (!report && !game.live && pagedMatches.has(game.id)) matchTimer=setTimeout(pollMatch,60000);
   paintMatch();
 }
 
@@ -271,7 +273,7 @@ async function pollMatch() {
   const {game}=openGame;
   const id=game.id,source=clubFeed.matchSources?.[id],request=++matchRequest;
   if (game.live) matchTimer=setTimeout(pollMatch,30000);
-  if (embedded) {
+  if (embedded && !pagedMatches.has(id)) {
     window.parent.postMessage({type:'touchline-check-match',id,request},'*');
     setTimeout(()=>{
       if (request===matchRequest && openGame?.pending) receiveMatch({id,request});
@@ -289,11 +291,11 @@ async function pollMatch() {
   // Don't block a live rating refresh on a second request for the same starting XI.
   const cached=readOfficialSheets(game);
   if (!cached?.home || !cached?.away || Date.now()-cached.saved>300000) {
-    read('lineups/'+id).then(lineups=>{
+    (pagedMatches.has(id)?matchPage(id).then(pageSheets):read('lineups/'+id)).then(lineups=>{
       if (lineups) receiveMatch({id,request,lineups,sheetOnly:true});
     }).catch(()=>{});
   }
-  const report=await read('match/'+source,true).catch(()=>null);
+  const report=await (pagedMatches.has(id)?matchPage(id):read('match/'+source,true).catch(()=>null));
   receiveMatch({id,request,report});
 }
 
@@ -369,7 +371,7 @@ function resultWhistle(f) {
     parse(events.findLast(e=>e?.eventType==='SECOND_HALF_END')?.isoTimestampUtc):NaN;
   const end=parse(clubFeed.finalWhistles?.[id]) || resultTimes.get(id) || fromEvents(scoreFeeds.get(id)?.timeline);
   if (end) return end;
-  if (/^\d{7}$/.test(id) && navigator.onLine!==false && (whistleRetries.get(id)||0)<=Date.now()) {
+  if (/^\d{7}$/.test(id) && !pagedMatches.has(id) && navigator.onLine!==false && (whistleRetries.get(id)||0)<=Date.now()) {
     whistleRetries.set(id,Date.now()+30000);
     fetch(leagueRoot+'v1/matches/'+id+'/timeline',{credentials:'omit',signal:AbortSignal.timeout(8000)})
       .then(r=>r.ok?r.json():null).then(events=>{
@@ -382,6 +384,14 @@ function resultWhistle(f) {
   return NaN;
 }
 
+// The ground and both clubs' colours behind a match dialog.
+function stageDialog(game) {
+  const [home,away]=[game.home,game.away].map(clubLook), style=$('dialog').style;
+  style.setProperty('--ground-image',groundImage(home));
+  style.setProperty('--glow-home',home?.kit || 'transparent');
+  style.setProperty('--glow-away',away?.kit || 'transparent');
+}
+
 function showMatch(game,names) {
   stopPreview();
   stopCommentary(openGame);
@@ -390,7 +400,7 @@ function showMatch(game,names) {
   const recent=game.live && recentReports.get(sheetKey(game));
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
   openGame={game:{...game},historical:!game.live,names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
-  openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
+  openDialog(league.name,'<div class="match-detail"><div class="match-scoreboard"></div>'+
     (game.live?'<button type="button" id="scoreRefresh" class="score-refresh" title="Pull down or tap to refresh the score">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
       '<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M3 14l3 4a8.5 8.5 0 0 0 14-3"/></svg>'+
@@ -400,6 +410,8 @@ function showMatch(game,names) {
     '<button data-match-view="commentary">Commentary</button>'+
     '<button data-match-view="table">Table</button></div>'+
     '<div id="matchView"></div><div id="matchCredit"></div></div>');
+  stageDialog(game);
+  bindSideSwitch($('matchView'),openGame);
   const refresh=$('scoreRefresh');
   if (refresh) refresh.onclick=()=>refreshMatchScore(refresh);
   const tabs=Array.from($('dialog').querySelectorAll('[data-match-view]'));
@@ -441,7 +453,7 @@ function paintMatch() {
   const fresh=Date.now()<fixtureValidUntil && navigator.onLine!==false;
   const status=!g.live?'Full time':!fresh?'Last score':liveLabel(g);
   const scores=g.scores || report?.scores;
-  const title='Premier League · '+clubDate(g.date)+(g.live?bellButton(g,names):'');
+  const title=escapeText(league.name)+' · '+clubDate(g.date)+(g.live?bellButton(g,names):'');
   if (openGame.title!==title) {
     openGame.title=title;
     $('dialogTitle').innerHTML=title;
@@ -460,24 +472,26 @@ function paintMatch() {
   });
   const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
   const scorers=scoringSummary(g,report,timeline,roster,sheets);
+  openGame.sheets=sheets;
+  paintPlayer();
   const standings=tab!=='table'?null:openGame.historical?
     historicalTable(clubFeed,scoredSchedule(),g,resultWhistle):displayStandings();
-  const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+
+  const team=(name,i)=>'<div class="score-team">'+largeClubLabel(name)+
     matchRank(standings,i?g.away:g.home)+'<div class="scorers">'+scorers[i]+'</div></div>';
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);
   if (openGame.banner!==banner) {
-    header.innerHTML=banner;
+    drawScores(header.parentElement || header,()=>{header.innerHTML=banner;});
     openGame.banner=banner;
   }
   $('dialog').querySelectorAll('[data-match-view]').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.matchView)));
   function side(code,sheet) {
     return '<section><h3>'+escapeText(names.get(code))+'<small>'+escapeText(sheet?.formation || '')+'</small></h3>'+
-      (sheet?lineupPitch(sheet,true)+benchList(sheet,true):'<p>'+(pending?'Loading lineup…':'Confirmed lineup unavailable.')+'</p>')+'</section>';
+      (sheet?lineupPitch(sheet,true)+benchList(sheet,true):pending?skeleton('pitch','Loading lineup…'):'<p>Confirmed lineup unavailable.</p>')+'</section>';
   }
   let html='';
   if (tab==='lineups') {
-    html='<div class="match-sides">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
+    html=sideSwitch(names,g)+'<div class="match-sides" data-show="0">'+side(g.home,sheets[0])+side(g.away,sheets[1])+'</div>';
   } else if (tab==='table') {
     html=standings?leagueTableMarkup([g.home,g.away],standings):
       '<p class="empty">Standings for this result are unavailable. Reconnect to refresh the season results.</p>';
@@ -490,18 +504,19 @@ function paintMatch() {
     const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
     openGame.timeline=events;
     html=events.length?'<ol class="match-log">'+events.map((e,i)=>timelineEntry(e,home,away,i)).join('')+'</ol>':
-      '<p class="empty">'+(pending?'Checking events…':'No events reported yet.')+'</p>';
+      pending?skeleton('lines','Checking events…'):'<p class="empty">No events reported yet.</p>';
   } else {
     const rows=Object.entries({...report?.stats,...(g.live?scoreFeeds.get(g.id)?.stats:{})});
     html=rows.length?'<div class="match-stats">'+rows.map(([key,[a,b]])=>{
       const left=parseFloat(a)||0,right=parseFloat(b)||0,share=left+right>0?100*left/(left+right):50;
       return '<div><b>'+escapeText(a??'–')+'</b><span>'+escapeText(key)+'</span><b>'+escapeText(b??'–')+
         '</b><i style="--share:'+Math.min(100,Math.max(0,share))+'%"></i></div>';
-    }).join('')+'</div>':'<p class="empty">'+(pending?'Loading statistics…':'Team statistics have not been published yet.')+'</p>';
+    }).join('')+'</div>':pending?skeleton('lines','Loading statistics…'):'<p class="empty">Team statistics have not been published yet.</p>';
   }
   if (openGame.html!==html) {
     swapMatchPanel($('matchView'),openGame,html);
     openGame.html=html;
+    if (openGame.side) $('matchView').querySelector('[data-side="1"]')?.click();
     $('matchView').querySelectorAll('.match-sides>section').forEach((section,i)=>{
       const bench=section.querySelector('details');
       if (!bench) return;
@@ -515,19 +530,21 @@ function paintMatch() {
     return;
   }
   if (tab==='commentary') {
-    $('matchCredit').innerHTML='<p class="source-line">Premier League match commentary · Newest first</p>';
+    $('matchCredit').innerHTML='<p class="source-line">'+(atHome()?'Premier League match commentary':'Written from FotMob match events and shots')+' · Newest first</p>';
     showCommentary(openGame);
     $('dialog').scrollTop=scroll;
     return;
   }
   const mismatch=report && scores && report.scores?.join()!==scores.join();
-  const note=pending?'Checking match report…':delayed?'Match report delayed.':mismatch?'Report catching up with the score.':
+  // Outside England a quicker source can have the score before the page with the report, so that needs no note.
+  const waiting=pagedMatches.has(g.id) && (delayed || mismatch);
+  const note=pending?'Checking match report…':waiting?'Match report':delayed?'Match report delayed.':mismatch?'Report catching up with the score.':
     checked?'Report checked '+fixtureTime.format(checked):'Full-time report';
   const source=clubFeed.matchSources?.[g.id] || report?.source;
   $('matchCredit').innerHTML='<p class="source-line">'+note+(source?' · <a href="https://www.fotmob.com/match/'+
     encodeURIComponent(source)+'" target="_blank" rel="noopener">FotMob</a>':'')+
     (g.live && report?.clock?' · Ratings at '+report.clock:'')+
-    (g.live && tab==='lineups' && html.includes('match-rating waiting')?' · Dash = no rating yet':'')+(delayed?' <button id="retryReport">Retry</button>':'')+'</p>';
+    (g.live && tab==='lineups' && html.includes('match-rating waiting')?' · Dash = no rating yet':'')+(delayed && !waiting?' <button id="retryReport">Retry</button>':'')+'</p>';
   if ($('retryReport')) $('retryReport').onclick=()=>{openGame.pending=true;paintMatch();pollMatch();};
   $('dialog').scrollTop=scroll;
 }

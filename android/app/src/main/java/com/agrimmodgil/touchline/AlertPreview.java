@@ -23,11 +23,7 @@ final class AlertPreview {
 
     void play(Context context,String event,int token,JavaScriptReplyProxy reply) {
         stop();
-        boolean allowed="DEFAULT".equals(event);
-        for (MatchAlerts.MatchSound sound:MatchAlerts.MatchSound.values()) {
-            if (sound.event.equals(event)) allowed=true;
-        }
-        if (!allowed) return;
+        if (!"DEFAULT".equals(event) && MatchAlerts.MatchSound.of(event)==null) return;
         listener=reply;
         request=token;
         try {

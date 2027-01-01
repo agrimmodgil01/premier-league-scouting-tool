@@ -1,4 +1,4 @@
-"""Serve the original Touchline interface with the current season's fitted models."""
+"""Serve the Farpost interface with the current season's fitted models."""
 import base64
 import json
 import re
@@ -7,13 +7,13 @@ from pathlib import Path
 import streamlit as st
 from refresh_clubs import fetch, FPL, PL
 from refresh_data import full_time
-from match_reports import read as read_match_page
+from match_reports import page_props
 from season import SEASON
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
 THEMES = {club["id"]: club for club in json.loads(THEME_SCRIPT.strip().removeprefix("const teamThemes = ").removesuffix(";"))}
-st.set_page_config(page_title="Touchline. · Premier League Companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
+st.set_page_config(page_title="Farpost · Football companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
@@ -27,9 +27,9 @@ def dashboard():
     appearance = (ASSETS / "theme-appearance.js").read_text(encoding="utf-8")
     page = page.replace('<script src="theme-appearance.js"></script>', f"<script>{appearance}</script>")
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
-    for filename, mime in [("display.ttf", "font/ttf"), ("sans.ttf", "font/ttf"),
+    for filename, mime in [("geist.woff2", "font/woff2"),
                            ("stadium.jpg", "image/jpeg"), ("old-trafford-panorama.jpg", "image/jpeg"),
-                           ("old-trafford-stands.jpg", "image/jpeg"), ("manchester-united-crest.png", "image/png")]:
+                           ("old-trafford-stands.jpg", "image/jpeg")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
     # Inline the deferred scripts in page order, including the fitted season snapshot.
@@ -42,7 +42,8 @@ def dashboard():
     page = page.replace('<link rel="stylesheet" href="style.css">', f"<style>{css}</style>")
     sounds = ASSETS.parent / "android/app/src/main/res/raw"
     audio = ""
-    for name in ("whistle_kickoff", "whistle_halftime", "whistle_fulltime", "goal_cheer"):
+    for name in ("alert_lineups", "alert_reminder", "alert_kickoff", "whistle_halftime", "alert_second_half", "alert_full_time",
+                 "goal_cheer", "alert_penalty", "alert_penalty_missed", "alert_red_card", "alert_var"):
         src = data_url(sounds / f"{name}.mp3", "audio/mpeg")
         audio += f'<audio id="sound-{name}" preload="none" src="{src}"></audio>'
     return page.replace("</body>", audio + f'<script type="application/json" id="clubSnapshot">{clubs}</script>'
@@ -51,14 +52,14 @@ def dashboard():
 
 st.html("""<style>
 [data-testid="stHeader"] { display: none; }
-[data-testid="stAppViewContainer"], [data-testid="stApp"] { background: #0f1214; }
+[data-testid="stAppViewContainer"], [data-testid="stApp"] { background: #06100c; }
 [data-testid="stMainBlockContainer"] { padding: 0; max-width: 100%; }
 .st-key-favicon_sync { display: none; }
-iframe[title="Touchline. scouting dashboard"] { display: block; height: 100dvh; border: 0; }
+iframe[title="Farpost. scouting dashboard"] { display: block; height: 100dvh; border: 0; }
 </style>""")
 theme_listener = st.components.v2.component("touchline_theme_listener", js="""
 export default function({data, setStateValue}) {
-    const dashboardWindow = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboardWindow = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source !== dashboardWindow() || event.data?.type !== 'touchline-theme') return;
         const theme = event.data.theme;
@@ -119,7 +120,7 @@ def live_source(source, match_count):
 
 results_listener = st.components.v2.component("touchline_results", js="""
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-results' &&
             Number.isSafeInteger(event.data.request)) setStateValue('request', {
@@ -148,6 +149,10 @@ def result_updates():
     results_listener(key="results_listener", data=data, default={"request": None}, on_request_change=lambda: None)
 
 
+SHOT_FIELDS = ("eventType", "isBlocked", "teamId", "playerId", "playerName", "min", "minAdded", "period", "shotType",
+               "expectedGoals")
+
+
 def rating_from_stats(player):
     for group in player.get("stats") or []:
         if not isinstance(group, dict) or not isinstance(group.get("stats"), dict):
@@ -163,15 +168,16 @@ def rating_from_stats(player):
 @st.cache_data(ttl=22, max_entries=24, show_spinner=False)
 def match_payload(source):
     try:
-        page = read_match_page(f"https://www.fotmob.com/match/{int(source)}")
-        script = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
-        props = json.loads(script[1])["props"]["pageProps"]
+        props = page_props(f"https://www.fotmob.com/match/{int(source)}")
         data = props["content"]
         return {"general": props["general"], "header": props["header"], "content": {
             "lineup": data.get("lineup"), "stats": data.get("stats"),
             "playerStats": {key: {"optaId": player.get("optaId"), "rating": rating_from_stats(player)}
                             for key, player in (data.get("playerStats") or {}).items() if isinstance(player, dict)},
-            "matchFacts": {"events": (data.get("matchFacts") or {}).get("events")}}}
+            "shotmap": {"shots": [{key: shot.get(key) for key in SHOT_FIELDS}
+                                   for shot in (data.get("shotmap") or {}).get("shots") or []]},
+            "matchFacts": {"events": (data.get("matchFacts") or {}).get("events"), "infoBox": {
+                "Stadium": ((data.get("matchFacts") or {}).get("infoBox") or {}).get("Stadium")}}}}
     except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
         return None
 
@@ -186,7 +192,7 @@ def official_lineups(code):
 
 match_listener = st.components.v2.component("touchline_match", js="""
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-match' &&
             Number.isSafeInteger(event.data.request) && /^\\d+$/.test(event.data.id))
@@ -216,7 +222,7 @@ def match_updates():
 # Keep simultaneous watches separate from the single visible match request.
 lineup_listener = st.components.v2.component("touchline_lineup_alerts", js="""
 export default function({data, setStateValue}) {
-    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source === dashboard() && event.data?.type === 'touchline-check-lineups' &&
             Number.isSafeInteger(event.data.request) && Array.isArray(event.data.ids))
@@ -241,9 +247,94 @@ def lineup_alert_updates():
     lineup_listener(key="lineup_listener", data=data, default={"watch":None}, on_watch_change=lambda:None)
 
 
-st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
+@st.cache_data(ttl=22, max_entries=8, show_spinner=False)
+def league_page(number):
+    """Another league's fixtures, scores and table."""
+    try:
+        page = page_props(f"https://www.fotmob.com/leagues/{number}/overview")
+        table = (page.get("table") or [{}])[0].get("data", {}).get("table") or {}
+        return {"details": {"id": page["details"]["id"]}, "table": [{"data": {"table": {"all": table.get("all")}}}],
+                "fixtures": {"allMatches": [{key: m.get(key) for key in ("id", "round", "home", "away", "status")}
+                                            for m in page["fixtures"]["allMatches"]]}}
+    except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
+        return None
+
+
+@st.cache_data(ttl=20, max_entries=8, show_spinner=False)
+def quick_scores(number):
+    """Scores that arrive sooner than FotMob's pages. The website reads them, because one source needs a private key."""
+    try:
+        return fetch(f"https://touchline-pl.pages.dev/live/scores/{number}")
+    except (OSError, ValueError):
+        return None
+
+
+@st.cache_data(ttl=120, max_entries=16, show_spinner=False)
+def transfer_news(path):
+    """Transfer stories and deals, which the website has already read and sorted."""
+    try:
+        return fetch(f"https://touchline-pl.pages.dev/live/{path}")
+    except (OSError, ValueError):
+        return None
+
+
+def live_page(path):
+    kind, _, number = str(path).partition("/")
+    others = [league["fotmob"] for league in SEASON["leagues"][1:]]
+    if kind == "league" and number.isdigit() and int(number) in others:
+        return league_page(int(number))
+    if kind == "scores" and number.isdigit() and int(number) in others:
+        return quick_scores(int(number))
+    if (kind == "transfers" and number in [str(league["fotmob"]) for league in SEASON["leagues"]]
+            or kind == "rumours" and re.fullmatch(r"[a-z]{2,12}", number)):
+        return transfer_news(f"{kind}/{number}")
+    if kind == "match" and re.fullmatch(r"[0-9]{7}", number):
+        page = match_payload(number)
+        return page if page and page["general"].get("leagueId") in others else None
+    return None
+
+
+# Leagues outside England read one page for everything, and several can be open at once.
+page_listener = st.components.v2.component("touchline_pages", js="""
+const waiting = new Set();  // Kept between updates, so a request made during one is not lost.
+export default function({data, setStateValue}) {
+    const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
+    const receive = event => {
+        if (event.source !== dashboard() || event.data?.type !== 'touchline-check-page' ||
+            !/^((league|match|scores|transfers)\\/\\d{1,7}|rumours\\/[a-z]{2,12})$/.test(event.data.path)) return;
+        // Requests in the same moment travel together, because a later value replaces an earlier one.
+        waiting.add(event.data.path);
+        ask();
+    };
+    let timer;
+    const ask = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => setStateValue('pages', {paths:[...waiting].slice(-12), request:Date.now()}), 60);
+    };
+    window.addEventListener('message', receive);
+    for (const [path, page] of Object.entries(data.pages)) {
+        waiting.delete(path);
+        dashboard()?.postMessage({type:'touchline-page', path, page}, '*');
+    }
+    if (waiting.size) ask();
+    return () => { clearTimeout(timer); window.removeEventListener('message', receive); };
+}
+""")
+
+
+@st.fragment
+def page_updates():
+    wanted = st.session_state.get("page_listener", {}).get("pages") or {}
+    pages = {path: live_page(path) for path in (wanted.get("paths") or [])[:12] if isinstance(path, str)}
+    # The request time makes an unchanged page count as a new answer, so the browser still receives it.
+    page_listener(key="page_listener", data={"pages": pages, "request": wanted.get("request")},
+                  default={"pages": None}, on_pages_change=lambda: None)
+
+
+st.iframe(dashboard(), height="stretch", alt="Farpost. scouting dashboard")
 with st.container(key="favicon_sync"):
     browser_icon()
     result_updates()
     match_updates()
     lineup_alert_updates()
+    page_updates()

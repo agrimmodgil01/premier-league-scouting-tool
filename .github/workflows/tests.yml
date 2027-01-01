@@ -34,7 +34,7 @@ jobs:
           cache: pip
       # Install the full list so a broken Streamlit backup requirement is caught here.
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest -v test_scouting test_clubs test_refresh test_season test_app_version
+      - run: python -m unittest -v test_scouting test_clubs test_refresh test_leagues test_similarity test_season test_app_version
       - name: Render the Streamlit backup
         run: python -m unittest -v test_streamlit
   android:

@@ -21,6 +21,7 @@ BASE = Path(__file__).resolve().parent
 FPL = "https://fantasy.premierleague.com/api"
 CATALOGUE = SEASON["catalogueUrl"]
 MATCHES = SEASON["matchesUrl"] + "/By%20Tournament/Premier%20League"
+LEAGUE = f"https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v2/competitions/8/seasons/{SEASON['id']}"
 FILE_PREFIX = "touchline-" + SEASON["key"][2:].replace("-", "") + "-"
 POSITIONS = {1: "GK", 2: "DF", 3: "MF", 4: "FW"}
 CLUB_NAMES = {"Leeds": "Leeds United", "Man City": "Manchester City", "Man Utd": "Manchester United",
@@ -31,6 +32,8 @@ ACTIONS = {"GK": ("saves", "goals_conceded", "clean_sheets", "gk_accurate_passes
            "DF": ("tackles", "interceptions", "clearances", "blocks", "recoveries", "accurate_passes"),
            "MF": ("accurate_passes", "chances_created", "expected_assists", "interceptions", "tackles", "recoveries"),
            "FW": ("goals_scored", "assists", "expected_goals", "shots_on_target", "chances_created", "successful_dribbles")}
+REPORTED = ("accurate_passes", "chances_created", "interceptions", "clearances", "blocks",
+            "shots_on_target", "gk_accurate_passes", "gk_accurate_long_balls")
 
 
 def read_source(folder, name, url):
@@ -160,6 +163,41 @@ def market_record(p, profile, market):
     return dict(max(earlier, key=lambda r: r["fetch_date"]), contract_until=None) if earlier else {}
 
 
+def minutes_agree(a, b):
+    return abs(a - b) <= max(10, b * .05)
+
+
+def dribble_rates(players, read, saved):
+    """Forwards' completed dribbles per 90 from the league. The match reports stopped recording them.
+
+    A player keeps their last published rate while the league has no matching record for them.
+    """
+    rates, error = {}, None
+    for p in players:
+        pid, minutes = p["id"], p["minutes"]
+        if POSITIONS[p["element_type"]] != "FW" or not minutes:
+            continue
+        rates[pid] = saved.get(pid)
+        if error:
+            continue
+        try:
+            stats = json.loads(read(f"league-{p['code']}.json", f"{LEAGUE}/players/{p['code']}/stats"))["stats"]
+            played = float(stats["timePlayed"])
+        except HTTPError as exc:
+            if exc.code != 404:
+                error = exc
+            continue
+        except (OSError, ValueError, KeyError) as exc:
+            error = exc  # Do not repeat slow retries for every player.
+            continue
+        if played and minutes_agree(played, minutes):
+            # The league leaves out a statistic the player has never recorded.
+            rates[pid] = float(stats.get("successfulDribbles") or 0) * 90 / played
+    if error:
+        print(f"::warning::League dribble counts unavailable ({error}). Kept the last published rates.")
+    return rates
+
+
 def refresh(folder=None):
     def read(name, url):
         return read_source(folder, name, url)
@@ -175,12 +213,14 @@ def refresh(folder=None):
     played = completed_games(fixtures, players)
     games = Counter(f[side] for f in played for side in ("team_h","team_a"))
     asof = max(f["kickoff_time"] for f in played)[:10]
+    saved_dribbles = {}
     if (BASE / "season.csv").exists():
         with (BASE / "season.csv").open(encoding="utf-8-sig", newline="") as previous:
             old = list(csv.DictReader(previous))
             published = old[0]["asof"] if old else ""
         if asof < published or 22 * len(played) < sum(int(p["starts"]) for p in old):
             raise ValueError(f"Match feed regressed from {published} to {asof}.")
+        saved_dribbles = {int(r["id"].split("-")[0]): float(r["s6_val"]) for r in old if r["pos"] == "FW" and r["s6_val"]}
     totals = defaultdict(Counter)
     match_minutes = Counter()
     for gw, expected in sorted(Counter(f["event"] for f in played).items()):
@@ -200,13 +240,16 @@ def refresh(folder=None):
             mins = float(row["minutes_played"] or 0)
             if mins:
                 match_minutes[pid] += mins
-                for key in ("accurate_passes", "chances_created", "interceptions", "clearances", "blocks",
-                            "shots_on_target", "successful_dribbles", "gk_accurate_passes", "gk_accurate_long_balls"):
+                for key in REPORTED:
                     totals[pid][key] += float(row[key] or 0)
         if len(matches) < expected:
             raise AwaitingMatchData(f"GW{gw} has {len(matches)} of {expected} match reports.")
         if len(matches) != expected:
             raise ValueError(f"GW{gw} has {len(matches)} match reports for {expected} completed fixtures.")
+    for key in REPORTED:
+        if not any(t[key] for t in totals.values()):
+            print(f"::warning::The match reports have no {key} for any player this season.")
+    dribbles = dribble_rates(players, read, saved_dribbles)
     profiles = {int(r["player_id"]): r for r in csv_rows(read("players.csv", f"{CATALOGUE}/players.csv"))}
     market = {}
     for r in csv_rows(read("market.csv", f"{CATALOGUE}/market.csv")):
@@ -263,7 +306,9 @@ def refresh(folder=None):
         for i, key in enumerate(ACTIONS[pos], 1):
             if key in p:
                 rate = float(p[key]) * 90 / minutes if minutes else None
-            elif minutes and match_minutes[pid] and abs(match_minutes[pid]-minutes) <= max(10, minutes * .05):
+            elif key == "successful_dribbles":
+                rate = dribbles.get(pid)
+            elif minutes and match_minutes[pid] and minutes_agree(match_minutes[pid], minutes):
                 rate = totals[pid][key] * 90 / match_minutes[pid]
             else:
                 rate = None

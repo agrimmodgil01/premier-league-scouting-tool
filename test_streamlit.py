@@ -22,6 +22,21 @@ class StreamlitTests(unittest.TestCase):
                  for name in re.findall(r'<script[^>]+src="([^"]+)"', source)]
         self.assertEqual(order, sorted(order))
 
+    def test_pages_are_only_read_for_the_listed_leagues(self):
+        source = (BASE / "streamlit_app.py").read_text(encoding="utf-8")
+        scope = {"SEASON": {"leagues": [{"fotmob": 47}, {"fotmob": 87}]}, "re": re, "league_page": lambda n: f"league {n}",
+                 "quick_scores": lambda n: f"scores {n}", "transfer_news": lambda path: f"news {path}",
+                 "match_payload": lambda n: {"general": {"leagueId": 87 if n == "5868133" else 42}}}
+        exec(source[source.index("def live_page("):source.index("# Leagues outside England read one page")], scope)
+        self.assertEqual(scope["live_page"]("league/87"), "league 87")
+        self.assertEqual(scope["live_page"]("scores/87"), "scores 87")
+        for path in ("transfers/47", "transfers/87", "rumours/espn"):
+            self.assertEqual(scope["live_page"](path), "news " + path)
+        self.assertEqual(scope["live_page"]("match/5868133")["general"]["leagueId"], 87)
+        for path in ("scores/47", "league/47", "league/88", "league/x", "match/5868134", "match/../x", "table", "",
+                     "transfers/88", "rumours/../x", "rumours/"):
+            self.assertIsNone(scope["live_page"](path), path)
+
 
 if __name__ == "__main__":
     unittest.main()

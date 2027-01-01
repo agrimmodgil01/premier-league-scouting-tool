@@ -21,6 +21,7 @@ function finalTable(finals, feed, official) {
       team.points+=gf>ga?3:gf===ga?1:0;
     }
   }
+  if (!atHome()) matchweek = roundReached(finals);
   const matches = r=>r && ['played','won','drawn','lost','goalsFor','goalsAgainst'].every(k=>byCode.get(r.code)?.[k]===r[k]);
   const entries = official?.tables?.[0]?.entries;
   if (official?.season?.id===seasonConfig.id && official.competition?.id==='8' && official.live===false &&
@@ -116,7 +117,8 @@ const reportActions = {
   GK:[null,null,null,'gk_accurate_passes','gk_accurate_long_balls'],
   DF:[null,'interceptions','clearances','blocks',null,'accurate_passes'],
   MF:['accurate_passes','chances_created',null,'interceptions'],
-  FW:[null,null,null,'shots_on_target','chances_created','successful_dribbles']
+  // The reports have no dribbles. Keep the published rate until the next refresh.
+  FW:[null,null,null,'shots_on_target','chances_created',null]
 };
 const matchReports = new Map(), lastReportCheck = new Map();
 

@@ -1,0 +1,57 @@
+[
+ {"name": "a whole match", "followed": -600, "readings": [
+  {"minute": 1, "scores": [0, 0], "period": "FirstHalf", "steps": ["FIRST_HALF_START"]},
+  {"minute": 3, "scores": [0, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 20, "scores": [1, 0], "period": "FirstHalf", "steps": ["HOME"]},
+  {"minute": 21.5, "scores": [1, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 40, "scores": [1, 2], "period": "FirstHalf", "steps": ["AWAY"]},
+  {"minute": 47, "scores": [1, 2], "period": "HalfTime", "steps": ["FIRST_HALF_END"]},
+  {"minute": 63, "scores": [1, 2], "period": "SecondHalf", "steps": ["SECOND_HALF_START"]},
+  {"minute": 80, "scores": [2, 3], "period": "SecondHalf", "steps": ["HOME", "AWAY"]},
+  {"minute": 99, "scores": [3, 3], "period": "FullTime", "steps": ["HOME", "SECOND_HALF_END"]},
+  {"minute": 101, "scores": [3, 3], "period": "SecondHalf", "steps": []},
+  {"minute": 102, "scores": [3, 3], "period": "FullTime", "steps": []}
+ ]},
+ {"name": "a goal taken away counts once it is repeated", "followed": -600, "readings": [
+  {"minute": 2, "scores": [0, 0], "period": "FirstHalf", "steps": ["FIRST_HALF_START"]},
+  {"minute": 10, "scores": [1, 0], "period": "FirstHalf", "steps": ["HOME"]},
+  {"minute": 12, "scores": [0, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 14, "scores": [0, 0], "period": "FirstHalf", "steps": ["CORRECTED"]},
+  {"minute": 16, "scores": [0, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 25, "scores": [1, 0], "period": "FirstHalf", "steps": ["HOME"]}
+ ]},
+ {"name": "one wrong reading changes nothing", "followed": -600, "readings": [
+  {"minute": 2, "scores": [1, 0], "period": "FirstHalf", "steps": ["FIRST_HALF_START", "HOME"]},
+  {"minute": 10, "scores": [0, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 12, "scores": [1, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 14, "scores": [0, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 16, "scores": [1, 1], "period": "FirstHalf", "steps": ["AWAY"]}
+ ]},
+ {"name": "followed during the match", "followed": 30, "readings": [
+  {"minute": 31, "scores": [2, 1], "period": "FirstHalf", "steps": []},
+  {"minute": 33, "scores": [2, 1], "period": "FirstHalf", "steps": []},
+  {"minute": 35, "scores": [2, 2], "period": "FirstHalf", "steps": ["AWAY"]}
+ ]},
+ {"name": "the phone was offline", "followed": -600, "readings": [
+  {"minute": 5, "scores": [0, 0], "period": "FirstHalf", "steps": ["FIRST_HALF_START"]},
+  {"minute": 70, "scores": [2, 0], "period": "SecondHalf", "steps": []},
+  {"minute": 72, "scores": [3, 0], "period": "SecondHalf", "steps": ["HOME"]}
+ ]},
+ {"name": "first seen long after kickoff", "followed": -600, "readings": [
+  {"minute": 40, "scores": [1, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 42, "scores": [1, 1], "period": "FirstHalf", "steps": ["AWAY"]}
+ ]},
+ {"name": "a source that never names the half", "followed": -600, "readings": [
+  {"minute": 4, "scores": [1, 0], "period": null, "steps": ["HOME"]},
+  {"minute": 20, "scores": [1, 0], "period": null, "steps": []},
+  {"minute": 35, "scores": [1, 1], "period": null, "steps": ["AWAY"]},
+  {"minute": 55, "scores": [1, 1], "period": null, "steps": []},
+  {"minute": 74, "scores": [1, 1], "period": null, "steps": []},
+  {"minute": 92, "scores": [1, 1], "period": null, "steps": []},
+  {"minute": 110, "scores": [1, 1], "period": "FullTime", "steps": ["SECOND_HALF_END"]}
+ ]},
+ {"name": "nothing before kickoff", "followed": -600, "readings": [
+  {"minute": -5, "scores": [0, 0], "period": "FirstHalf", "steps": []},
+  {"minute": 1, "scores": [0, 0], "period": "FirstHalf", "steps": ["FIRST_HALF_START"]}
+ ]}
+]

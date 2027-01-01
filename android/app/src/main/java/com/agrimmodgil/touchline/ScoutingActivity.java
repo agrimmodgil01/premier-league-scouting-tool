@@ -31,6 +31,7 @@ import java.util.List;
 
 public class ScoutingActivity extends Activity {
     private static final String HOME = "https://appassets.androidplatform.net/assets/index.html";
+    static final String WEBSITE = "https://touchline-pl.pages.dev/live/";
     private WebView dashboard;
     final AlertPreview alertPreview=new AlertPreview();
 
@@ -41,20 +42,28 @@ public class ScoutingActivity extends Activity {
         if ("fixtures".equals(path)) endpoint = fpl + "fixtures/";
         else if ("players".equals(path)) endpoint = fpl + "bootstrap-static/";
         else if (path.matches("match/[0-9]{7}")) endpoint = "https://www.fotmob.com/" + path;
+        else if (path.matches("league/[0-9]{1,3}")) endpoint = "https://www.fotmob.com/leagues/" + path.substring(7) + "/overview";
+        // The website reads the quicker scores, because one of their sources needs a private key. It also sorts the transfer news.
+        else if (path.matches("(scores|transfers)/[0-9]{1,3}|rumours/[a-z]{2,12}")) endpoint = WEBSITE + path;
         else if (path.matches("lineups/[0-9]{7}")) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v3/matches/" + path.substring(8) + "/lineups";
         else if (path.matches("week/([1-9]|[12][0-9]|3[0-8])")) endpoint = fpl + "event/" + path.substring(5) + "/live/";
         else if ("table".equals(path)) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v5/competitions/8/seasons/" + BuildConfig.SEASON_ID + "/standings?live=false";
         else return null;
+        boolean page = path.startsWith("match/") || path.startsWith("league/");
         try {
             HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
             if ("table".equals(path) || path.startsWith("lineups/")) connection.setRequestProperty("Origin", "https://www.premierleague.com");
-            if (path.startsWith("match/")) connection.setRequestProperty("User-Agent", "Touchline-Scouting/1.7");
+            if (page) connection.setRequestProperty("User-Agent", "Touchline-Scouting/1.7");
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(10000);
             connection.setUseCaches(false);
-            connection.setInstanceFollowRedirects(false);
+            // A league's address redirects to the same address with its name added.
+            connection.setInstanceFollowRedirects(path.startsWith("league/"));
             if (connection.getResponseCode() == 200) {
-                return new WebResourceResponse(path.startsWith("match/") ? "text/plain" : "application/json", "UTF-8", connection.getInputStream());
+                WebResourceResponse response = new WebResourceResponse(page ? "text/plain" : "application/json", "UTF-8", connection.getInputStream());
+                if (page) response.setResponseHeaders(Collections.singletonMap("X-Fresh-Until",
+                        String.valueOf(LeaguePage.freshUntil(connection, System.currentTimeMillis()))));
+                return response;
             }
             connection.disconnect();
         } catch (IOException ignored) {
@@ -67,14 +76,14 @@ public class ScoutingActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(Color.rgb(15, 18, 20));
+        frame.setBackgroundColor(Color.rgb(6, 16, 12));
         frame.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                     insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
         dashboard = new WebView(this);
-        dashboard.setBackgroundColor(Color.rgb(15, 18, 20));
+        dashboard.setBackgroundColor(Color.rgb(6, 16, 12));
         frame.addView(dashboard);
         setContentView(frame);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
@@ -151,9 +160,9 @@ public class ScoutingActivity extends Activity {
         }
         long duration = 2 * 60 * 60 * 1000L;
         if (start <= now || start > Long.MAX_VALUE - duration) return null;
-        String description = "Premier League · Touchline.";
+        String description = "Football match · Farpost";
         if ("1".equals(link.getQueryParameter("provisional"))) {
-            description += "\nProvisional kickoff. Check Touchline for schedule changes.";
+            description += "\nProvisional kickoff. Check Farpost for schedule changes.";
         }
         // Calendar owns the alert offset and asks the user to confirm the event.
         Intent event = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
@@ -214,7 +223,7 @@ public class ScoutingActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
         if (code == MatchAlerts.REQUEST && (results.length==0 || results[0]!=PackageManager.PERMISSION_GRANTED)) {
-            Toast.makeText(this,"Phone notifications are off. Alerts will still appear inside Touchline.",Toast.LENGTH_LONG).show();
+            Toast.makeText(this,"Phone notifications are off. Alerts will still appear inside Farpost.",Toast.LENGTH_LONG).show();
         } else if (code==MatchAlerts.REQUEST && MatchTracker.enabled(this)) {
             MatchTracker.configure(this,true);
         }

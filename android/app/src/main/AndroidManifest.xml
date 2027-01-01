@@ -3,11 +3,14 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- From Android 13 the second permission comes with the app, so reminders need no extra setup. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <application android:label="Touchline." android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
+    <application android:label="Farpost" android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
         android:theme="@style/TouchlineTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".ScoutingActivity" android:exported="false"/>
@@ -15,7 +18,7 @@
         <service android:name=".MatchTracker" android:exported="false" android:stopWithTask="false"
             android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="User-enabled live football event alerts for selected fixtures from kickoff until full time, with an ongoing notification and stop control."/>
+                android:value="Live football event alerts for selected fixtures from kickoff until full time, with an ongoing notification and a control that turns it off."/>
         </service>
         <receiver android:name=".MatchTracker$Kickoff" android:exported="false">
             <intent-filter>

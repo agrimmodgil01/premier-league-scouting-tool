@@ -15,7 +15,8 @@ class AppVersionTests(unittest.TestCase):
         self.assertIsNone(problem(NEW, OLD, ["dist/app.js"]))
 
     def test_published_data_and_tests_do_not(self):
-        self.assertIsNone(problem(OLD, OLD, ["dist/players.js", "dist/clubs-v1.json", "android/app/src/test/X.java"]))
+        self.assertIsNone(problem(OLD, OLD, ["dist/players.js", "dist/clubs-v1.json", "android/app/src/test/X.java",
+                                             "static/leagues/laliga/season-v1.json"]))
 
     def test_version_code_must_rise(self):
         self.assertIn("higher than 58", problem((58, "1.33.0"), OLD, []))

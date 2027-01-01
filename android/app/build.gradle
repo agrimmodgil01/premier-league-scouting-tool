@@ -46,11 +46,18 @@ android {
         applicationId 'com.agrimmodgil.touchline'
         minSdk 26
         targetSdk 36
-        versionCode 59
-        versionName '1.33.0'
+        versionCode 60
+        versionName '2.0.0'
         buildConfigField 'String', 'SEASON_ID', "\"${season.id}\""
+        // The leagues with a quicker score source, and those that share one source's daily allowance.
+        def quick = season.leagues.findAll { it.scores }
+        buildConfigField 'String', 'SCORE_LEAGUES',
+            groovy.json.JsonOutput.toJson(groovy.json.JsonOutput.toJson(quick.collectEntries { [it.id, it.fotmob] }))
+        buildConfigField 'String', 'SHARED_SCORES',
+            "\"${quick.findAll { it.scores.highlightly }.collect { it.id }.join(',')}\""
     }
     buildFeatures { buildConfig = true }
+    testOptions.unitTests.includeAndroidResources = true
     sourceSets.main.assets.srcDirs = ['../../dist', '../../static']
     sourceSets.main.res.srcDir(generatedThemes.get().dir('res').asFile)
     sourceSets.main.manifest.srcFile(generatedThemes.get().file('AndroidManifest.xml').asFile)

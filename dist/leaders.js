@@ -42,15 +42,14 @@ function drawTableView() {
   const leaders=tableView==='players';
   $('clubTable').setAttribute('aria-pressed',String(!leaders));
   $('playerTable').setAttribute('aria-pressed',String(leaders));
-  $('heading').textContent=leaders?'Player leaders':'Premier League table';
+  $('heading').textContent=leaders?'Player leaders':league.name+' table';
   if (!leaders) return renderLeagueTable();
-  $('subtitle').textContent='Season totals for every Premier League player.';
+  $('subtitle').textContent='Season totals for every '+league.name+' player.';
   const clubs=[...new Set(players.map(p=>p.club))].sort((a,b)=>a.localeCompare(b));
   $('tableBoard').innerHTML='<section class="results leaders"><div class="controls">'+
-    '<label>Stat<select class="filter" id="leaderStat">'+leaderStats.map(([key,label])=>
-      '<option value="'+key+'"'+(key===leaderStat?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-    '<label>Club<select class="filter" id="leaderClub">'+selectOptions(['All clubs',...clubs],leaderClub)+'</select></label>'+
-    '<label>Position<select class="filter" id="leaderPosition">'+selectOptions(['All positions',...Object.values(role)],leaderPosition)+'</select></label>'+
+    '<label>Stat'+picker('leaderStat','Stat',leaderStats,leaderStat)+'</label>'+
+    '<label>Club'+namedPicker('leaderClub','Club',['All clubs',...clubs],leaderClub)+'</label>'+
+    '<label>Position'+namedPicker('leaderPosition','Position',['All positions',...Object.values(role)],leaderPosition)+'</label>'+
     '</div><div id="leaderRows"></div></section>';
   $('leaderStat').onchange=$('leaderClub').onchange=$('leaderPosition').onchange=()=>{
     leaderStat=$('leaderStat').value;
@@ -68,20 +67,27 @@ function drawTableView() {
       return;
     }
     const id=event.target.closest('tr')?.querySelector('[data-leader]')?.dataset.leader;
-    if (id) showPlayerDetails(id);
+    if (id) showPlayerDetails(id,Array.from($('leaderRows').querySelectorAll('[data-leader]'),b=>b.dataset.leader),'Player leaders');
   };
   drawLeaders();
 }
 
+// League photos cover almost every player and share one framing. Initials show without one.
 // Only the rows change after an update, so an open menu stays open.
 function drawLeaders() {
   const host=$('leaderRows');
   if (!host) return;
-  const [key,label,digits,note]=leaderStats.find(([key])=>key===leaderStat);
+  if (!players.length) {
+    host.innerHTML=skeleton('rows','Loading '+escapeText(league.name)+' players…');
+    return;
+  }
+  const [key,label,digits,homeNote]=leaderStats.find(([key])=>key===leaderStat);
+  const note=key==='assists' && !atHome()?'':homeNote;
   const ranked=rankLeaders(players,key,leaderClub==='All clubs'?null:leaderClub,
     Object.keys(role).find(pos=>role[pos]===leaderPosition));
   const rows=ranked.slice(0,leaderLimit).map(({p,total,rank})=>'<tr'+(rank===1?' class="first"':'')+'><td>'+rank+'</td>'+
-    '<td><button class="pname" data-leader="'+p.id+'">'+escapeText(p.name)+'</button><span class="sub">'+clubLabel(p.club)+'</span></td>'+
+    '<td><div class="leader">'+playerAvatar(p)+'<div><button class="pname" data-leader="'+p.id+'">'+escapeText(p.name)+'</button>'+
+    '<span class="sub">'+clubLabel(p.club)+'</span></div></div></td>'+
     '<td>'+role[p.pos]+'</td><td>'+formatMinutes(p.minutes)+'</td><td>'+total.toFixed(digits)+'</td></tr>').join('');
   const missing=!players.some(p=>leaderTotal(p,key)!=null);
   const newest=players.reduce((day,p)=>p.liveDate>day?p.liveDate:day,snapshotDate);

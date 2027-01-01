@@ -7,8 +7,21 @@ const vm = require('node:vm');
 // Sample matches are from 2026 or from today, so their season stays fixed when the real one changes.
 const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').trim().slice('const seasonConfig = '.length,-1)),
   id:'2026',firstMonth:'2026-08',endMonth:'2099-01',matchPrefix:'26-27-prem-'};
+// The Premier League is the league on screen unless a test opens another one.
+const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHome:()=>true,leagueOf:()=>season.leagues[0],pagedMatches:new Map(),pollScores(){},
+  pulseLife:()=>30000,pageQuiet:()=>false,rememberMatches(){},noteNextKickoff(){},setLeague(){},
+  onAllLeagues:()=>false,pollAllLeagues(){}};
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
+// Display helpers from scripts a test may not load. A script that is loaded replaces its own.
+const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
+  lineupPhoto:()=>'',crestImage:()=>'',largeClubLabel:name=>name,groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){},
+  // Movement is drawn after the page is in place, so most tests only need its plain result.
+  skeleton:(shape,label='')=>label,turnPage:change=>change(),changeGround:(image,change)=>change(),drawScores:(host,draw)=>draw(),
+  drawTable:(host,html)=>{host.innerHTML=html;},drawChart(){},drawBars(){},openWithPhoto(){},closeWithPhoto:()=>false,canMove:()=>false,
+  slideIn(){},landPhoto:null,lastChart:'',...leagueHelpers};
+pageHelpers.clubLook=code=>pageHelpers.teamThemes.find(t=>t.code===code);
 function createContext(values) {
+  for (const key of Object.keys(pageHelpers)) values[key]??=pageHelpers[key];
   const scope=vm.createContext(values);
   vm.runInContext(seasonSource,scope);
   return scope;
@@ -23,21 +36,29 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),contex
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
 
-test('theme search covers the full league and supports common club abbreviations',()=>{
+test('theme search covers every league and supports common club abbreviations',()=>{
   const scope = createContext({});
   const clubs = vm.runInContext(fs.readFileSync(__dirname+'/dist/themes.js','utf8')+'\nteamThemes',scope);
   const source = fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  vm.runInContext(source.match(/^const normalized = .*$/m)[0],scope);
   vm.runInContext(source.slice(source.indexOf('function clubThemeMatches'),source.indexOf('function setupThemePicker')),scope);
   const results = query => Array.from(clubs).filter(club=>scope.clubThemeMatches(club,query)).map(club=>club.name);
-  assert.equal(results('  ').length,20);
+  assert.equal(results('  ').length,96);
   assert.deepEqual(results(' Man  UTD '),['Manchester United']);
   assert.deepEqual(results('man city'),['Manchester City']);
   assert.deepEqual(results('Brighton and Hove'),['Brighton & Hove Albion']);
+  assert.deepEqual(results('bayern munich'),['Bayern München']);
+  assert.deepEqual(results('koln'),['1. FC Köln']);
+  assert.deepEqual(results('inter milan'),['Inter']);
+  assert.deepEqual(results('psg'),['Paris Saint-Germain']);
   assert.deepEqual(results('no matching club'),[]);
   for (const club of clubs) {
-    assert.deepEqual(results(club.name),[club.name]);
-    const folder = club.code === 1 ? 'dist' : 'static';
-    assert.ok(fs.existsSync(__dirname+'/'+folder+'/'+club.crest),club.name);
+    assert.ok(results(club.name).includes(club.name),club.name);
+    const crest = fs.readFileSync(__dirname+'/static/'+club.crest);
+    const size=club.league==='premier-league'?320:250; // FotMob's largest crest is smaller for a few clubs.
+    assert.ok(crest.readUInt32BE(16)>=size && crest.readUInt32BE(20)>=size,club.name+' crest is too small');
+    const list = fs.readFileSync(__dirname+'/static/'+club.crest.replace('team-assets/','team-assets/small/'));
+    assert.equal(list.readUInt32BE(16),128,club.name+' needs its list crest from shrink_crests.py');
   }
 });
 
@@ -45,7 +66,7 @@ test('all 20 home venues resolve, including league aliases and venue changes',()
   const app=createContext({});
   for (const name of ['themes','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+name+'.js','utf8'),app);
-  const clubs=vm.runInContext('teamThemes',app);
+  const clubs=vm.runInContext("teamThemes.filter(t=>t.league==='premier-league')",app);
   assert.equal(clubs.length,20);
   for (const {ground,code} of clubs) {
     const venue=app.stadiumFor(code,ground+', City');
@@ -209,7 +230,7 @@ test('official lineup alerts require both teams, honor mutes and send once per f
     embedded:true,document:{hidden:false},window:{parent:{postMessage:m=>messages.push(m)}}});
   for (const f of ['fulltime','live-alerts','match-centre','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+f+'.js','utf8'),app);
-  app.desktopAlert=(...args)=>desktop.push(args);
+  app.webMatchAlert=(event,...args)=>{assert.equal(event,'LINEUPS');desktop.push(args);};
   app.announce=(...args)=>toasts.push(args);
   const run=code=>vm.runInContext(code,app);
   run("followedClubs.add(54);followedClubs.add(94);subscriptions.set(game.id,makeWatch(fixture,false))");
@@ -240,7 +261,7 @@ test('official lineup alerts require both teams, honor mutes and send once per f
 
 function notificationApp(values={}) {
   const app=createContext({window:{},currentView:()=>'',...values});
-  for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview'])
+  for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview','player'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   return app;
 }
@@ -325,7 +346,7 @@ test('live match Table highlights its clubs and responds to other matches, inclu
   const fixtures=data.upcoming.map(f=>({...f,started:true,team_h_score:0,team_a_score:0}));
   let buttons=[];
   const header={},listeners={},root={addEventListener:(name,fn)=>listeners[name]=fn};
-  const elements={dialogTitle:{},matchCredit:{},liveCount:{},dialog:{open:true,querySelector:()=>header,
+  const elements={dialogTitle:{},matchCredit:{},liveCount:{},dialog:{open:true,style:{setProperty(){}},querySelector:()=>header,
     querySelectorAll:()=>buttons},matchView:{parentElement:root,childNodes:[],addEventListener(){},querySelectorAll:()=>[]}};
   const app=notificationApp({data,fixtures,$:id=>elements[id],navigator:{onLine:true},document:{hidden:false,
     createDocumentFragment:()=>({append(){}})},table:(_,rows)=>rows,clubLabel:String,escapeText:String,
@@ -481,34 +502,72 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/scouting.js','utf8'),scouting);
 const roster=JSON.parse(fs.readFileSync(__dirname+'/dist/season-v1.json','utf8')).players;
 const rice=roster.find(p=>p.name==='Declan Rice');
 
-test('similar players are ranked by score within the position and every filter',()=>{
-  const ids=rows=>Array.from(rows,r=>r.p.id);
-  const all=scouting.findReplacements(roster,rice,{onlyCheaper:false});
-  assert.ok(all.length>20);
+const styleFeed=JSON.parse(fs.readFileSync(__dirname+'/static/leagues/similarity-v1.json','utf8'));
+const riceStyle=styleFeed.players.find(p=>p.league==='premier-league' && p.id===rice.id);
+const stylePool=styleFeed.pools[riceStyle.pool];
+
+test('similar players are ranked by style within the position, across leagues and for every filter',()=>{
+  const ids=rows=>Array.from(rows,r=>r.p.league+r.p.id);
+  const find=(filters,reference=riceStyle)=>scouting.findReplacements(styleFeed.players,reference,styleFeed.pools[reference.pool],filters);
+  const all=find({onlyCheaper:false});
+  assert.ok(all.length>100);
+  assert.ok(new Set(Array.from(all,r=>r.p.league)).size===5);
   assert.ok(all.every((r,i)=>!i || all[i-1].score>=r.score));
-  assert.ok(all.every(({p,score})=>p.pos==='MF' && p.id!==rice.id && p.status!=='u' &&
-    p.weightedMinutes>=900 && score>0 && score<=1));
-  const brief=scouting.findReplacements(roster,rice,{budget:30,ageLimit:'25'});
-  assert.ok(brief.length);
-  assert.ok(brief.every(({p})=>p.age<25 && p.value<30));
+  assert.ok(all.every(({p,score})=>p.pool===riceStyle.pool && p.fotmob!==riceStyle.fotmob && p.status!=='u' &&
+    p.weightedMinutes>=900 && score>=0 && score<=1));
+  const brief=find({budget:30,ageLimit:'25',leagueId:'premier-league'});
+  assert.ok(brief.every(({p})=>p.age<25 && p.value<30 && p.league==='premier-league'));
   assert.ok(ids(brief).every(id=>ids(all).includes(id)));
-  for (const p of roster.filter(p=>!p.percentiles)) assert.equal(scouting.findReplacements(roster,p).length,0);
+  assert.equal(scouting.findReplacements(styleFeed.players,undefined,undefined).length,0);
 });
 
-test('filters are exact at their limits and never pass an unknown age, value or contract',()=>{
-  const base={...rice,id:'candidate',age:24.99,weightedMinutes:1800,value:30,contract:'2027-06-30'};
-  const limits={ageLimit:'25',minuteFloor:1800,budget:30,strictBudget:false,contractLimit:'2027-06-30',sameStyle:true};
-  const found=(changes={},filters=limits)=>scouting.findReplacements([{...base,...changes}],rice,filters).length;
+test('a style score is 100% for the same profile, equal both ways and falls with distance',()=>{
+  const pool={metrics:[{group:'Passing'},{group:'Defending'}],matrix:[[2,.5],[.5,1]],size:2,power:2};
+  const at=(x,y)=>({z:[x,y]}), score=(a,b,focus)=>scouting.styleScores(pool,a,[b],focus)[0];
+  assert.equal(score(at(40,10),at(40,10)),1);
+  assert.equal(score(at(0,0),at(100,50)),score(at(100,50),at(0,0)));
+  assert.ok(score(at(0,0),at(100,0))>score(at(0,0),at(200,0)));
+  // One extreme number cannot decide a match on its own.
+  assert.equal(score(at(0,0),at(300,0)),score(at(0,0),at(900,0)));
+  // Choosing an area makes differences there count more, and others less.
+  assert.ok(score(at(0,0),at(100,0),'Passing')<score(at(0,0),at(100,0)));
+  assert.ok(score(at(0,0),at(0,100),'Passing')>score(at(0,0),at(0,100)));
+});
+
+test('filters are exact at their limits and never pass an unknown age, value, contract or level',()=>{
+  const reference={...riceStyle,level:80,style:'A'};
+  const base={...reference,fotmob:'candidate',age:24.99,weightedMinutes:1800,value:30,contract:'2027-06-30'};
+  const limits={ageLimit:'25',minuteFloor:1800,budget:30,strictBudget:false,contractLimit:'2027-06-30',sameStyle:true,level:'similar',
+    leagueId:'premier-league'};
+  const found=(changes={},filters=limits)=>scouting.findReplacements([{...base,...changes}],reference,stylePool,filters).length;
   assert.equal(found(),1);
   assert.equal(found({},{...limits,strictBudget:true}),0);
-  for (const change of [{age:25},{age:null},{weightedMinutes:1799},{contract:null},{contract:'2027-07-01'},
-      {style:'different'},{pos:'GK'},{id:rice.id},{value:30.1},{value:null},{status:'u'},{percentiles:null}])
+  for (const change of [{age:25},{age:null},{weightedMinutes:1799},{contract:null},{contract:'2027-07-01'},{level:69},{level:null},
+      {style:'different'},{pool:'GK'},{fotmob:riceStyle.fotmob},{value:30.1},{value:null},{status:'u'},{league:'laliga'}])
     assert.equal(found(change),0,JSON.stringify(change));
+  assert.equal(found({level:70}),1);
+  assert.equal(found({level:80},{onlyCheaper:false,level:'better'}),0);
+  assert.equal(found({level:81},{onlyCheaper:false,level:'better'}),1);
   const cheaper={onlyCheaper:true};
-  assert.equal(found({value:rice.value-1},cheaper),1);
-  assert.equal(found({value:rice.value},cheaper),0);
+  assert.equal(found({value:reference.value-1},cheaper),1);
+  assert.equal(found({value:reference.value},cheaper),0);
   assert.equal(found({value:null},cheaper),0);
-  assert.equal(found({value:null,age:null,contract:null},{onlyCheaper:false}),1);
+  assert.equal(found({value:null,age:null,contract:null,level:null},{onlyCheaper:false}),1);
+});
+
+test('a match is explained by unusual shared actions and the largest differences',()=>{
+  const metric=(label,group,extra={})=>({label,group,mean:1,sd:.5,factor:2,root:true,...extra});
+  const pool={metrics:[metric('Shots','Finishing'),metric('Goals','Finishing'),metric('Box','Finishing'),metric('Tackles','Defending'),
+    metric('Passes','Passing',{hidden:true}),metric('Lost','Carrying',{neutral:true})],areas:['Finishing','Defending']};
+  const a={z:[200,150,140,-100,300,200],weightedMinutes:1500}, b={z:[190,140,150,100,300,200],weightedMinutes:700};
+  const {alike,different}=scouting.explainMatch(pool,a,b);
+  assert.deepEqual(Array.from(alike,r=>r.metric.label),['Shots','Goals']);
+  assert.deepEqual(Array.from(different,r=>r.metric.label),['Tackles']);
+  assert.equal(scouting.actionRate(pool.metrics[0],100),4.5);
+  assert.equal(scouting.matchConfidence(a,b),'Medium');
+  assert.equal(scouting.matchConfidence(a,{weightedMinutes:900}),'High');
+  assert.equal(scouting.matchConfidence(a,{weightedMinutes:599}),'Low');
+  assert.deepEqual(Array.from(scouting.areaPercentiles(pool,[a,b],b)),[.25,.75]);
 });
 
 test('valuation flags start at exactly 20% and need both values',()=>{
@@ -553,6 +612,61 @@ test('live table updates never replace the player leaders',()=>{
   vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
   app.renderLeagueTable();
   assert.equal(board.innerHTML,'leaders');
+});
+
+const screen=createContext({});
+for (const file of ['fulltime','match-centre','preview','leaders','player'])
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),screen);
+
+test('player screen stats use league definitions, saved totals first, and survive missing data',()=>{
+  const stats={totalShots:45,blockedShots:19,successfulShortPasses:186,successfulLongPasses:5,unsuccessfulLongPasses:1,
+    totalPasses:269,goals:11,savesMade:36,goalsConceded:16,aerialDuels:77,aerialDuelsWon:44};
+  const value=(pos,tab,label,p,s)=>screen.statGroups(pos)[tab].find(r=>r[0]===label)[1](p,s);
+  const p={id:'1',goals:10,totals:{}};
+  assert.equal(value('FW','Attack','Shots',p,stats),64);
+  assert.equal(value('FW','Attack','Goals',p,stats),10);
+  assert.equal(value('FW','Attack','Goals',{id:null},stats),11);
+  assert.equal(value('FW','Attack','Aerial duels won',p,stats),'44 / 77');
+  assert.equal(value('MF','Passing','Pass accuracy',p,stats),'71%');
+  assert.equal(value('GK','Goalkeeping','Shots saved',p,stats),'69%');
+  assert.equal(value('GK','Goalkeeping','Shots saved',p,{}),'–');
+  assert.equal(value('FW','Attack','Shots',p,undefined),null);
+  assert.equal(value('FW','Attack','Goals',p,undefined),10);
+  // Every comparison bar must name a real scouting metric for that position.
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const metrics=vm.runInNewContext('('+source.match(/const metrics = (\{[\s\S]*?\n\});?/)[1]+')');
+  const known=new Set(Object.values(metrics).flat());
+  for (const pos of ['GK','DF','MF','FW']) for (const rows of Object.values(screen.statGroups(pos)))
+    for (const [label,,metric] of rows) assert.ok(!metric || known.has(metric),label);
+});
+
+test('player appearances count starters and substitutes who came on, with goals and results from their side',()=>{
+  const sheet=(rows,bench)=>({formation:'1',rows:[rows],bench});
+  const me={name:'Ann',opta:'7',fotmob:'70',rating:8}, other={name:'Bob',opta:'8',fotmob:'80',rating:6};
+  const report=(home,away,events=[])=>({home,away,events});
+  const game=(code,day,h,a)=>({code,kickoff_time:'2026-09-0'+day+'T15:00:00Z',team_h:1,team_a:2,team_h_score:h,team_a_score:a});
+  const feed={fplTeams:{1:11,2:22},completed:[game(1,1,2,0),game(2,2,1,3),game(3,3,0,0),game(4,4,1,1)],matchReports:{
+    1:report(sheet([me],[]),sheet([other],[]),[{kind:'Goal',home:true,detail:'Ann',time:'5'},{kind:'Goal',home:true,detail:'Ann · Header',time:'9'}]),
+    2:report(sheet([other],[]),sheet([other],[{...me,rating:7}]),[{kind:'Substitution',home:false,detail:'Ann on · Cat off',time:'60'}]),
+    3:report(sheet([other],[me]),sheet([other],[]))}};
+  feed.matchReports[2].away.rows[0].push({name:'Cat',opta:'9'});
+  const games=screen.playerAppearances(feed,'7');
+  assert.deepEqual(Array.from(games,g=>[g.opponent,g.scores.join('-'),g.starter,g.player.goals]),[[11,'3-1',false,0],[22,'2-0',true,2]]);
+  assert.equal(screen.averageRating(games),7.5);
+  assert.equal(screen.averageRating([]),null);
+  assert.equal(feed.matchReports[1].home.rows[0][0].goals,undefined);
+  assert.equal(screen.playerAppearances(null,'7').length,0);
+});
+
+test('the match summary describes starters, substitutes and dismissals',()=>{
+  const text=screen.matchSummary;
+  assert.equal(text({goals:2},true,false),'Full match · 2 goals');
+  assert.equal(text({subOff:'83',assists:1},true,false),'Off 83′ · 1 assist');
+  assert.equal(text({subOn:'60'},false,true),'On 60′');
+  assert.equal(text({},false,false),'Unused substitute');
+  assert.equal(text({},true,true),'On the pitch');
+  assert.equal(text({card:'Red card'},true,false),'Sent off');
+  assert.deepEqual([1,2,3,4,11,12,13,21].map(vm.runInContext('ordinal',screen)),['1st','2nd','3rd','4th','11th','12th','13th','21st']);
 });
 
 test('player picker pages through the full squad and searches beyond the visible slice',()=>{
@@ -842,7 +956,7 @@ test('custom reminder respects switch, bounds, exact due time and kickoff cutoff
   const alerts=[],app=notificationApp(),now=Date.now(),id='2645340';
   const watch={title:'Home vs Away',since:now-3600000,seen:[]};
   app.announce=title=>alerts.push(title);
-  app.desktopAlert=()=>{};
+  app.webMatchAlert=()=>{};
   app.readAlertSettings('{"disabled":["REMINDER"],"minutes":27}');
   app.kickoffReminder(id,watch,now+27*60000,now);
   assert.equal(alerts.length,0);
@@ -915,13 +1029,13 @@ test('15-minute reminders respect kickoff changes, mutes, late follows and dupli
   const watch={title:'Home vs Away',since:now-10000,seen:['lineups']};
   const alerts=[],cards=[],taps=[],app=createContext({window:{}});
   for (const file of ['live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
-  app.desktopAlert=(...args)=>alerts.push(args);
+  app.webMatchAlert=(event,...args)=>{assert.equal(event,'REMINDER');alerts.push(args);};
   app.announce=(...args)=>cards.push(args);
   app.openAlertFixture=target=>taps.push(target);
   app.kickoffReminder(id,watch,kickoff,now-1);
   app.kickoffReminder(id,watch,NaN,now);
   app.kickoffReminder(id,{...watch,since:now+1},kickoff,now+5);
-  app.kickoffReminder(id,watch,kickoff,now+120000);
+  app.kickoffReminder(id,watch,kickoff,kickoff);
   vm.runInContext("mutedGames.add('2645340')",app);
   app.kickoffReminder(id,watch,kickoff,now);
   assert.equal(alerts.length,0);
@@ -937,6 +1051,9 @@ test('15-minute reminders respect kickoff changes, mutes, late follows and dupli
   assert.equal(taps[0].preview,true);
   app.kickoffReminder(id,watch,kickoff+3600000,now+3600000);
   assert.equal(alerts.length,2);
+  // Opening the site late still gives a reminder, with the minutes that are left.
+  app.kickoffReminder(id,{...watch,seen:[]},kickoff,now+11*60000);
+  assert.equal(alerts[2][0],'Kickoff in 4 minutes');
 });
 
 test('lineup and reminder taps open distinct tabs and route to the match after kickoff',()=>{
@@ -1171,7 +1288,7 @@ test('Fixtures is home on web and Android and explicit navigation still works',(
   const html=fs.readFileSync(__dirname+'/dist/index.html','utf8');
   const nav=html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)[1];
   assert.deepEqual(Array.from(nav.matchAll(/href="#(\w+)"/g),m=>m[1]),
-    ['fixtures','clubs','table','similarity','ideal','valuation','register']);
+    ['fixtures','clubs','table','transfers','similarity','ideal','valuation','register']);
   const script=fs.readFileSync(__dirname+'/dist/app.js','utf8');
   const routing=script.slice(script.indexOf('let embeddedView ='),script.indexOf('const isValue ='));
   for(const href of ['about:srcdoc','https://appassets.androidplatform.net/assets/index.html']) {
@@ -1356,9 +1473,9 @@ function soundPreviewHarness(native) {
   return {app,button,tracks,status,events,bridge,messages};
 }
 
-test('web previews play the four real tracks and stop on repeat, switch, collapse and completion',async()=>{
+test('web previews play every alert sound and stop on repeat, switch, collapse and completion',async()=>{
   const {app,button,tracks,events}=soundPreviewHarness(false);
-  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,4);
+  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,11);
   const a=button('FIRST_HALF_START'),b=button('FIRST_HALF_END');
   await app.testAlertSound(a);
   assert.equal(a['aria-pressed'],'true');
@@ -1376,12 +1493,12 @@ test('web previews play the four real tracks and stop on repeat, switch, collaps
   await app.testAlertSound(d);
   tracks[3].onended();
   assert.equal(d['aria-pressed'],'false');
-  assert.deepEqual(tracks.map(t=>t.id),['sound-whistle_kickoff','sound-whistle_halftime','sound-whistle_fulltime','sound-goal_cheer']);
+  assert.deepEqual(tracks.map(t=>t.id),['sound-alert_kickoff','sound-whistle_halftime','sound-alert_full_time','sound-goal_cheer']);
 });
 
 test('Android tests send only preview commands, handle muted settings and ignore late replies',async()=>{
   const {app,button,tracks,status,bridge,messages}=soundPreviewHarness(true);
-  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,5);
+  assert.equal((app.soundTestPanel().match(/data-test-sound=/g)||[]).length,12);
   const a=button('GOAL'),b=button('DEFAULT');
   await app.testAlertSound(a);
   await app.testAlertSound(b);
@@ -1426,30 +1543,46 @@ test('goal alerts and match whistles play once without a second notification sou
   app.handleIncidents('2645337',{timeline});
   app.handleIncidents('2645337',{timeline});
   await new Promise(resolve=>setImmediate(resolve));
-  assert.deepEqual(played,['sound-whistle_kickoff','sound-whistle_halftime','sound-goal_cheer','sound-whistle_fulltime']);
+  assert.deepEqual(played,['sound-alert_kickoff','sound-whistle_halftime','sound-alert_second_half','sound-goal_cheer','sound-alert_full_time']);
   assert.equal(notices.length,5);
-  assert.equal(notices.filter(n=>n.silent).length,4);
+  assert.equal(notices.filter(n=>n.silent).length,5);
   await app.webMatchAlert('SECOND_HALF_END','Full time','Another fixture','other');
-  assert.equal(played.length,4);
-  tracks.get('sound-whistle_kickoff').play=async()=>{throw Error('Autoplay blocked');};
+  assert.equal(played.length,5);
+  tracks.get('sound-alert_kickoff').play=async()=>{throw Error('Autoplay blocked');};
   await app.webMatchAlert('FIRST_HALF_START','Kickoff','Another fixture','later');
   assert.equal(notices.at(-1).silent,undefined);
   app.window.TouchlineAlerts={postMessage:s=>native.push(JSON.parse(s))};
   watch('2645338');
   app.handleIncidents('2645338',{timeline});
   assert.deepEqual(native.map(n=>n.incident.eventType),eventTypes);
-  assert.equal(played.length,4);
+  assert.equal(played.length,5);
   assert.equal(notices.length,7);
 });
 
-test('scored penalties and own goals use the cheer, VAR and missed penalties do not',async()=>{
+test('each kind of event plays its own sound and only goals use the cheer',async()=>{
   const played=[];
   const app=createContext({window:{},document:{hidden:false},$:id=>({pause(){},async play(){played.push(id);}})});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),app);
   for (const type of ['OWN_GOAL','PENALTY_SCORED','PENALTY_MISSED','PENALTY_SAVED','PENALTY_AWARDED',
-                       'VAR_GOAL_AWARDED','VAR_GOAL_DISALLOWED','GOAL_DISALLOWED','RED_CARD'])
+                       'VAR_GOAL_AWARDED','VAR_GOAL_DISALLOWED','GOAL_DISALLOWED','RED_CARD','MATCH_SUSPENDED'])
     await app.webMatchAlert(type,type,'Test fixture',type);
-  assert.deepEqual(played,['sound-goal_cheer','sound-goal_cheer']);
+  assert.deepEqual(played,['goal_cheer','goal_cheer','alert_penalty_missed','alert_penalty_missed','alert_penalty',
+    'alert_var','alert_var','alert_var','alert_red_card'].map(name=>'sound-'+name));
+});
+
+test('the phone, the website and the backup site use the same alert sounds',()=>{
+  const read=file=>fs.readFileSync(__dirname+'/'+file,'utf8');
+  const app=createContext({window:{},document:{}});
+  vm.runInContext(read('dist/live-alerts.js'),app);
+  const web=JSON.parse(vm.runInContext('JSON.stringify(alertSounds)',app)),phone={};
+  const java=read('android/app/src/main/java/com/agrimmodgil/touchline/MatchAlerts.java').match(/enum MatchSound \{([\s\S]*?);/)[1];
+  for (const [,name,events] of java.matchAll(/R\.raw\.(\w+), (?:null|"\w+"), ([^)]+)\)/g))
+    for (const [,event] of events.matchAll(/"(\w+)"/g)) phone[event]=name;
+  assert.deepEqual(phone,web);
+  const files=fs.readdirSync(__dirname+'/android/app/src/main/res/raw').map(f=>f.replace('.mp3','')).sort();
+  assert.deepEqual([...new Set(Object.values(web))].sort(),files);
+  for (const host of ['cloudflare/build.mjs','streamlit_app.py'])
+    for (const name of files) assert.match(read(host),new RegExp('[\'"]'+name+'[\'"]'),host);
 });
 
 test('match alerts only fire once and skip events from before opting in',()=>{
@@ -1541,13 +1674,60 @@ test('starters stay on the pitch and changes, cards and ratings follow substitut
   const sheet=app.matchSheet(base,true,events,timeline);
   const html=app.lineupPitch(sheet,true);
   const bench=app.benchList(sheet,true);
-  for (const marker of ['← 66′','Yellow card','6.7','>A<']) assert.ok(html.includes(marker),marker);
+  for (const marker of ['↓66′','Yellow card','6.7','>A<']) assert.ok(html.includes(marker),marker);
   for (const marker of ['→ 66′','→ 90+3′','← 90+3′','Red card','7.2','>B<','>C<']) {
     assert.ok(bench.includes(marker),marker);
     assert.ok(!html.includes(marker),marker);
   }
-  assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|player-card|match-rating/);
+  assert.doesNotMatch(app.lineupPitch(sheet)+app.benchList(sheet),/sub-marker|Subbed off|player-card|match-rating/);
   assert.equal(base.rows[0][0].subOff,undefined);
+});
+
+test('a pitch token keeps its number behind a headshot and survives a missing one',()=>{
+  const app=createContext({escapeText:String,lineupPhoto:p=>p.opta==='10'?'face.png':''});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
+  const html=app.lineupPitch({rows:[[{name:'A',opta:'10',number:7},{name:'B',number:9}]],bench:[]});
+  assert.match(html,/>7<img[^>]+src="face\.png"[^>]+onerror="this\.hidden=true"/);
+  assert.match(html,/>9<\/span>/);
+  assert.equal(html.match(/<img/g).length,1);
+});
+
+test('the stage shows the next kickoff, then the live score, and only its own button opens the match',()=>{
+  const host={},root={style:{setProperty(){}},toggleAttribute(name,on){this[name]=on;}},opened=[];
+  const app=notificationApp({$:id=>id==='nextMatch'?host:null,document:{documentElement:root},escapeText:String});
+  app.showMatch=g=>opened.push(['live',g.id]);
+  app.showFixturePreview=g=>opened.push(['preview',g.id]);
+  const names=new Map([[3,'Arsenal'],[7,'Aston Villa']]),soon=new Date();
+  soon.setHours(20,0,0,0);
+  const game={id:'1',home:3,away:7,time:soon.getTime()};
+  const click=target=>host.onclick({target:{closest:selector=>selector===target?{}:null}});
+  app.drawStage(game,names,true);
+  assert.match(host.innerHTML,/Next up at Emirates Stadium/);
+  assert.match(host.innerHTML,/<small>Tonight<\/small>/);
+  click('[data-watch]');
+  assert.deepEqual(opened,[]);
+  click('[data-open-stage]');
+  app.drawStage({...game,live:true,scores:[2,1],minute:67},names,true);
+  assert.match(host.innerHTML,/Live at Emirates Stadium/);
+  assert.match(host.innerHTML,/2 – 1/);
+  assert.match(host.innerHTML,/data-clock="1">Live · 67′/);
+  click('[data-open-stage]');
+  assert.deepEqual(opened,[['preview','1'],['live','1']]);
+  app.drawStage(undefined,names,true);
+  assert.equal(host.innerHTML,'');
+  assert.equal(root['data-stage'],false);
+});
+
+test('a stacked table labels every cell with its column',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const app=createContext({});
+  const start=source.indexOf('function table(headers'),end=source.indexOf('\n}',start)+2;
+  vm.runInContext(source.slice(start,end),app);
+  const html=app.table(['Player','Age'],'<tr class="x"><td>A</td><td class="num">20</td></tr><tr><td>B</td><td>21</td></tr>',true);
+  assert.match(html,/class="stacked"/);
+  assert.equal(html.match(/<td data-label="Player"/g).length,2);
+  assert.match(html,/<td data-label="Age" class="num">20/);
+  assert.doesNotMatch(app.table(['Player'],'<tr><td>A</td></tr>'),/data-label|stacked/);
 });
 
 test('one ball or boot for each confirmed contribution, including substitutes and late corrections',()=>{
@@ -1565,7 +1745,8 @@ test('one ball or boot for each confirmed contribution, including substitutes an
   refresh();refresh();
   const pitch=app.lineupPitch(sheet,true),bench=app.benchList(sheet,true);
   assert.equal(pitch.match(/goal-ball/g).length,1);
-  assert.equal(pitch.match(/assist-boot/g).length,2);
+  assert.equal(pitch.match(/assist-boot/g).length,1);
+  assert.match(pitch,/aria-label="2 assists">.*<b>2<\/b>/);
   assert.equal(bench.match(/goal-ball/g).length,2);
   assert.doesNotMatch(bench,/assist-boot/);
   game.scores=[0,0];refresh();
@@ -1630,7 +1811,7 @@ test('advanced actions use the matching full-time report and its own minutes',()
   const fixtures = 'gameweek,kickoff_time,home_team,home_score,away_score,away_team,finished,match_id\n'+
     '15,2026-12-12,54,0,1,94,True,26-27-prem-test';
   const stats = 'player_id,match_id,minutes_played,shots_on_target,chances_created,successful_dribbles\n'+
-    Array.from({length:22},(_,i)=>i+',26-27-prem-test,90,2,3,1').join('\n');
+    Array.from({length:22},(_,i)=>i+',26-27-prem-test,90,2,3,0').join('\n');
   const p = {id:'0',pos:'FW',reportMinutes:90,stats:[0,0,0,0,1,1]};
   const rates = p.stats.slice();
   context.indexReports([game],feed.fplTeams,fixtures,stats);
@@ -1703,4 +1884,662 @@ test('both clubs roll forward only at full time, including corrections',()=>{
   assert.equal(context.fixtureResults(fixtures.slice(0,5),feed), null);
   fixtures[5].team_h_score = null;
   assert.equal(results(), null);
+});
+
+// A league outside England, read from the same saved page as the Android tests.
+const leaguePage=JSON.parse(fs.readFileSync(__dirname+'/android/app/src/test/resources/league-page.json','utf8'));
+function leagueScope(id='laliga') {
+  const scope=createContext({Intl,Date,AbortSignal,setTimeout(){},isFinal:f=>f.finished===true,
+    localStorage:{getItem:()=>id,setItem(){}},escapeText:String,lineup:null});
+  // These come from leagues.js itself.
+  for (const key of Object.keys(leagueHelpers)) delete scope[key];
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/leagues.js','utf8'),scope);
+  return scope;
+}
+
+test('a league page match gives the same events as the Android app',()=>{
+  const scope=leagueScope();
+  const events=Array.from(scope.pageTimeline(leaguePage),e=>[e.eventType,e.teamId??'',e.playerId??'',e.playerName??'',
+    e.minutes??'',e.periodId??'',e.isoTimestampUtc].join('|'));
+  assert.deepEqual(events,leaguePage.expected);
+  const {summary}=scope.pagePulse(leaguePage);
+  assert.deepEqual([summary.period,summary.homeTeam.score,summary.awayTeam.score],['FullTime',3,2]);
+});
+
+test('a league page match clock covers each half and waits for kickoff',()=>{
+  const scope=leagueScope(), live=structuredClone(leaguePage), {status}=live.header;
+  Object.assign(status,{finished:false,liveTime:{short:'47’'}});
+  assert.equal(scope.pagePulse(live).summary.period,'SecondHalf');
+  assert.equal(scope.pagePulse(live).summary.clock,47);
+  status.halfs.secondHalfStarted='';
+  assert.equal(scope.pagePulse(live).summary.period,'HalfTime');
+  status.halfs.firstHalfEnded='';
+  assert.equal(scope.pagePulse(live).summary.period,'FirstHalf');
+  status.started=false;
+  assert.equal(scope.pagePulse(live),null);
+  // Summer time in Norway is two hours ahead of UTC, and one in winter.
+  assert.equal(scope.halfTime('15.08.2026 19:30:10'),Date.parse('2026-08-15T17:30:10Z'));
+  assert.equal(scope.halfTime('22.11.2026 14:03:12'),Date.parse('2026-11-22T13:03:12Z'));
+  assert.ok(Number.isNaN(scope.halfTime('')));
+});
+
+test('a league page lineup counts only when confirmed and complete',()=>{
+  const scope=leagueScope(), page=structuredClone(leaguePage), sheets=scope.pageSheets(page);
+  assert.equal(sheets.home_team.teamId,8634);
+  assert.deepEqual(Array.from(sheets.home_team.formation.lineup,row=>row.length),[1,4,2,3,1]);
+  page.content.lineup.awayTeam.starters.pop();
+  assert.equal(scope.pageSheets(page).away_team,null);
+  page.content.lineup.lineupType='predicted';
+  assert.equal(scope.pageSheets(page),null);
+});
+
+test('league page commentary tells each event once, newest first',()=>{
+  const rows=Array.from(leagueScope().pageCommentary(leaguePage).data);
+  assert.equal(rows[0].comment,'Match ends, Barcelona 3, Villarreal 2.');
+  assert.deepEqual(rows.map(r=>r.timestamp),rows.map(r=>r.timestamp).toSorted().reverse());
+  const said=text=>rows.filter(r=>r.comment.includes(text)).length;
+  assert.equal(said('Own goal by Pau Navarro. Barcelona 3–2 Villarreal.'),1);
+  assert.equal(said('Penalty missed by Lamine Yamal (Barcelona).'),1);
+  assert.equal(said('hits the woodwork'),0,'the missed penalty already has an entry');
+  assert.equal(said('VAR decision: penalty awarded · Barcelona.'),1);
+});
+
+test('a league page table ignores a match moved forward from a later week',()=>{
+  const scope=leagueScope(), match=(id,round,status)=>({id:String(id),round:String(round),home:{id:'1'},away:{id:'2'},
+    status:{utcTime:'2026-12-20T20:00:00.000Z',...status}});
+  const done={started:true,finished:true,scoreStr:'2 - 1'};
+  const page={details:{id:87},fixtures:{allMatches:[...Array.from({length:10},(_,i)=>match(i+1,17,done)),match(20,23,done),
+    match(21,18,{started:true,scoreStr:'0 - 1',liveTime:{short:'12’'},halfs:{firstHalfStarted:'20.12.2026 21:00:00'}}),
+    match(22,19,{cancelled:true}),...Array.from({length:6},(_,i)=>match(30+i,30,{}))]},
+    table:[{data:{table:{all:[{id:1,idx:1,played:1,wins:1,draws:0,losses:0,scoresStr:'2-1',pts:3}]}}}]};
+  const fixtures=scope.pageFixtures(page), by=code=>fixtures.find(f=>f.code===code);
+  assert.deepEqual([by(21).started,by(21).period,by(21).minutes,by(21).team_a_score],[true,'FirstHalf',12,1]);
+  assert.equal(by(22).kickoff_time,null);
+  assert.equal(by(30).provisional_start_time,true);
+  assert.equal(scope.pageTable(page,fixtures).matchweek,17);
+  assert.equal(scope.pageFixtures({...page,details:{id:54}}),null);
+});
+
+test('a saved league choice opens first and an unknown one falls back to the Premier League',()=>{
+  const open=id=>vm.runInContext('league.id',leagueScope(id));
+  assert.equal(open('laliga'),'laliga');
+  assert.equal(open('closed-league'),'premier-league');
+  assert.equal(open(null),'premier-league');
+});
+
+test('a bell for another league keeps working while the Premier League is open',()=>{
+  const calls=[], now=Date.parse('2026-11-22T13:30:00Z');
+  const scope=createContext({Date,navigator:{onLine:true}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),scope);
+  Object.assign(scope,{checkPulse:f=>calls.push([f.code,...f.codes]),kickoffReminder:(...a)=>calls.push(['remind',a[0]]),saveWatches(){},nativeAlert:d=>calls.push([d.type,d.id])});
+  const watch=(league,kickoff)=>({league,kickoff:Date.parse(kickoff),codes:[8634,10205],seen:[]});
+  vm.runInContext('subscriptions',scope).set('5868133',watch('laliga','2026-11-22T13:00:00Z'));
+  vm.runInContext('subscriptions',scope).set('2645380',watch('premier-league','2026-11-22T13:00:00Z'));
+  vm.runInContext('subscriptions',scope).set('5868134',watch('laliga','2026-11-22T20:00:00Z'));
+  assert.deepEqual(Array.from(scope.pollOtherLeagues(now,false),f=>f.code),[5868134]);
+  assert.deepEqual(calls,[[5868133,8634,10205],['remind','5868134']]);
+  calls.length=0;
+  scope.pollOtherLeagues(Date.parse('2026-11-22T18:00:00Z'),false);
+  assert.deepEqual(calls[0],['off','5868133'],'the bell ends with the match');
+});
+
+test('bells pick up new kickoff times for a league that is not on screen',async()=>{
+  const scope=leagueScope('premier-league'), moved=[];
+  const match={id:'5868187',round:'18',home:{id:'1'},away:{id:'2'},status:{utcTime:'2027-01-03T20:00:00.000Z'}};
+  Object.assign(scope,{subscriptions:new Map([['5868187',{league:'laliga',kickoff:1}]]),$:()=>({open:false}),
+    moveKickoff:(id,watch,time)=>moved.push([id,time]),livePage:async()=>({details:{id:87},fixtures:{allMatches:[match]}})});
+  await scope.readKickoff(vm.runInContext('leagues[1]',scope));
+  assert.deepEqual(moved,[['5868187',Date.parse('2027-01-03T20:00:00Z')]]);
+});
+
+test('a page from another league is read again only once FotMob has renewed it',async()=>{
+  const scope=leagueScope(), asked=[];
+  let until=Date.now()+300000;
+  Object.assign(scope,{embedded:false,android:false,pagesHost:true,fetch:async url=>{
+    asked.push(url);
+    return {ok:true,headers:new Map([['X-Fresh-Until',String(until)]]),json:async()=>({copy:asked.length})};
+  }});
+  assert.equal((await scope.livePage('match/5868133')).copy,1);
+  assert.equal((await scope.livePage('match/5868133')).copy,1,'still the newest copy');
+  until=0;
+  assert.equal((await scope.livePage('match/5868134')).copy,2);
+  assert.equal((await scope.livePage('match/5868134')).copy,3,'a newer copy may be there');
+  const kickoff=Date.parse('2027-01-03T20:00:00Z');
+  assert.deepEqual([-601,-600,0,119,120].map(s=>scope.pageQuiet(kickoff,kickoff+s*1000)),[false,true,true,true,false]);
+});
+
+test('an older copy of a page never replaces a newer one, but a correction does',async()=>{
+  const scope=leagueScope(), copy=(long,score,more={})=>{
+    const page=structuredClone(leaguePage);
+    Object.assign(page.header.status,{finished:false,liveTime:{short:parseInt(long,10)+'’',long}},more);
+    page.header.teams[0].score=score;
+    return page;
+  };
+  const read=page=>scope.newestPage('5868133',page).header.teams[0].score;
+  assert.deepEqual([read(copy('60:10',1)),read(copy('70:20',2)),read(copy('60:10',1)),read(copy('72:00',1))],[1,2,2,1]);
+  const done=structuredClone(leaguePage);
+  assert.deepEqual([read(done),read(copy('90:40',2))],[3,3],'full time stays');
+  const first=copy('45:00',0);
+  first.header.status.halfs={firstHalfStarted:'22.11.2026 14:03:12'};
+  first.header.status.liveTime.long='45+2:30';
+  assert.equal(scope.pageTime(first),Date.parse('2026-11-22T13:50:42Z'));
+  first.header.status.started=false;
+  assert.equal(scope.pageTime(first),0);
+});
+
+test('a quicker score shows first, until the match page has something newer',()=>{
+  const id='5868187', start=Date.now()-60*60000;
+  const scope=createContext({});
+  for (const file of ['fulltime','live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),scope);
+  Object.assign(scope,{pagedMatches:new Map([[id,{}]]),pulseLife:()=>75000,pollFrame(){},clubFeed:{fplTeams:{1:1,2:2}},scoredSchedule:()=>[],syncOpenMatch(){},
+    onFixturePage:()=>false,onTablePage:()=>false,openGame:null,fixtureList:null,fixtureValidUntil:Infinity,$:()=>({}),handleIncidents(){}});
+  const f={code:Number(id),team_h:1,team_a:2}, feeds=vm.runInContext('scoreFeeds',scope);
+  const shown=()=>{const {period,scores}=feeds.get(id);return period+' '+scores.join('–');};
+  const page=(minute,scores,period='SecondHalf')=>{
+    const feed=feeds.get(id) || {};
+    feed.page={at:start+minute*60000,summary:{matchId:id,seasonId:season.id,competitionId:'8',period,clock:minute,
+      homeTeam:{id:1,score:scores[0]},awayTeam:{id:2,score:scores[1]}},timeline:[]};
+    scope.acceptPulse(f,scope.latestScore(feed.page,feed.fast),feed.page.timeline,null,feed);
+    return shown();
+  };
+  const quick=(minute,scores,period='SecondHalf',more={})=>{
+    scope.receiveScore(f,{period,minute,scores,...more},start+minute*60000);
+    return shown();
+  };
+  assert.equal(quick(20,[1,0],'FirstHalf'),'FirstHalf 1–0','before the first page');
+  assert.equal(page(12,[0,0],'FirstHalf'),'FirstHalf 1–0','the page is older');
+  assert.equal(quick(50,[2,0]),'SecondHalf 2–0');
+  assert.equal(quick(52,[1,0]),'SecondHalf 1–0','a goal taken away by VAR');
+  assert.equal(page(55,[1,1]),'SecondHalf 1–1','the page is newer');
+  // A source that stopped at minute 52 repeats itself. Its old score must not return.
+  scope.receiveScore(f,{period:'SecondHalf',minute:52,scores:[1,0]},start+59*60000);
+  assert.equal(shown(),'SecondHalf 1–1');
+  // OpenLigaDB says when it was edited, and never names the half.
+  assert.equal(quick(59,[2,1],null,{changed:start+58*60000}),'SecondHalf 2–1');
+  assert.equal(quick(59,[0,0],null,{changed:start+10*60000}),'SecondHalf 1–1');
+  assert.equal(page(30,[0,0],'HalfTime'),'HalfTime 0–0');
+  assert.equal(quick(59,[1,0],null,{changed:start+50*60000}),'Live 1–0','play is on again');
+  assert.equal(quick(60,[1,0],'FullTime'),'FullTime 1–0');
+  assert.equal(page(59,[1,0],'FullTime'),'FullTime 1–0');
+});
+
+// The Android app's QuickScores.step is checked against the same readings.
+test('a quicker source gives the same steps as the Android app',()=>{
+  const cases=JSON.parse(fs.readFileSync(__dirname+'/android/app/src/test/resources/score-steps.json','utf8'));
+  const app=notificationApp(), kickoff=1_798_000_000_000;
+  for (const {name,followed,readings} of cases) {
+    const state={};
+    for (const {minute,scores,period,steps} of readings) {
+      const at=kickoff+minute*60000, row={scores,period,read:at}, since=kickoff+followed*60000;
+      assert.deepEqual([...app.scoreSteps(state,row,since,kickoff,at)],steps,name+' at '+minute);
+      assert.deepEqual([...app.scoreSteps(state,row,since,kickoff,at+5000)],[],name+' again');
+    }
+  }
+});
+
+test('a goal from a quicker source is announced once, and the page only adds the scorer on Android',()=>{
+  const id='5868187', now=Date.now(), kickoff=now-30*60000, told=[], sent=[];
+  const app=notificationApp();
+  Object.assign(app,{announce:(...a)=>told.push(a.slice(0,2)),nativeAlert:d=>sent.push(d),saveWatches(){}});
+  const watch={title:'Barcelona vs Villarreal',league:'laliga',codes:[8634,10205],8634:'Barcelona',10205:'Villarreal',
+    since:kickoff-3600000,kickoff,seen:[]};
+  vm.runInContext('subscriptions',app).set(id,watch);
+  const quick=(minute,scores,period='FirstHalf')=>app.quickAlerts(id,{scores,period,minute,read:kickoff+minute*60000},kickoff+minute*60000);
+  const goal=(minute,scores,playerId)=>({eventType:'GOAL',teamId:'8634',playerId,playerName:'Lamine Yamal',minutes:minute-1,periodId:'1',scores,
+    isoTimestampUtc:new Date(kickoff+minute*60000).toISOString()});
+  quick(2,[0,0]);
+  quick(12,[1,0]);
+  assert.deepEqual(told,[['Kickoff','Barcelona 0–0 Villarreal'],['Goal · Barcelona','Barcelona 1–0 Villarreal']]);
+  app.handleIncidents(id,{timeline:[goal(11,[1,0],'77')],page:{at:now}});
+  assert.equal(told.length,2,'the page brings the same goal');
+  assert.deepEqual(sent.map(d=>d.key),['Kickoff||||','score|1-0','Goal|1|10|8634|77']);
+  // VAR takes it away. A page from before that still lists it, and must not bring it back.
+  quick(14,[0,0]);
+  assert.equal(told.length,2,'one lower reading may be a mistake');
+  quick(16,[0,0]);
+  assert.deepEqual(told.at(-1),['Score corrected','Barcelona 0–0 Villarreal']);
+  watch.seen=watch.seen.filter(key=>!key.startsWith('Goal|'));
+  app.handleIncidents(id,{timeline:[goal(11,[1,0],'77')],page:{at:kickoff+13*60000}});
+  assert.equal(told.length,3);
+  // The page can also be first. The quicker source then says nothing new.
+  app.handleIncidents(id,{timeline:[goal(24,[1,0],'77')],page:{at:now}});
+  quick(26,[1,0]);
+  assert.deepEqual(told.slice(3),[['Goal · Lamine Yamal','Barcelona 1–0 Villarreal']]);
+});
+
+test('the alerts panel says what is missing and offers a test with the phone locked',()=>{
+  const app=notificationApp(), panel=state=>{vm.runInContext('trackerState='+JSON.stringify(state),app);return app.trackerControl();};
+  assert.match(panel('ready'),/phone locked or Farpost closed[\s\S]*>Turn off<[\s\S]*data-locked-test/);
+  assert.match(panel('battery'),/battery limits[\s\S]*>Finish setup<[\s\S]*>Turn off<[\s\S]*data-locked-test/);
+  assert.match(panel('off'),/>Turn on</);
+  let shown='';
+  Object.assign(app,{escapeText:t=>String(t).replaceAll('<','&lt;'),openDialog:(title,html)=>shown=html});
+  app.showAlertLog({rows:[{at:0,text:'Tracking started'},{at:60000,text:'Goal · <Leeds>'}],phone:'Phone · Android 16',battery:'Unrestricted',saver:false});
+  assert.match(shown,/Phone · Android 16<br>Battery use: Unrestricted<\/p>[\s\S]*Goal · &lt;Leeds>[\s\S]*Tracking started/);
+  assert.doesNotMatch(panel('notifications'),/data-locked-test/);
+});
+
+test('quick scores are asked for only while a match of the league on screen is on',async()=>{
+  const scope=leagueScope(), asked=[], got=[], now=Date.now();
+  const match={code:5868187,team_h:1,team_a:2,kickoff_time:new Date(now-600000).toISOString()};
+  Object.assign(scope,{livePage:async path=>{asked.push(path);return {at:now,until:now+95000,matches:[{home:1,away:2,scores:[1,0]},{home:3,away:4,scores:[0,0]}]};},
+    receiveScore:(f,row)=>got.push([f.code,...row.scores])});
+  scope.pollScores([{...match,kickoff_time:new Date(now+600000).toISOString()}],now);
+  scope.pollScores([{...match,finished:true}],now);
+  assert.deepEqual(asked,[],'nothing is being played');
+  scope.pollScores([match],now);
+  scope.pollScores([match],now+20000);
+  await new Promise(setImmediate);
+  assert.deepEqual([asked,got],[['scores/87'],[[5868187,1,0]]]);
+  scope.pollScores([match],now+94000);
+  assert.equal(asked.length,1);
+  scope.pollScores([match],now+95000);
+  assert.equal(asked.length,2);
+  const home=leagueScope('premier-league');
+  home.livePage=()=>assert.fail('England keeps its own feeds');
+  home.pollScores([match],now);
+});
+
+// The page that lists every league, with a small made-up schedule around the time given.
+function allLeaguesScope(now) {
+  const saved={'touchline-all-leagues':'on'}, scope=leagueScope('premier-league');
+  Object.assign(scope,{localStorage:{getItem:key=>saved[key] ?? null,setItem:(key,value)=>{saved[key]=value;}},
+    document:{hidden:false,querySelectorAll:()=>[]},navigator:{onLine:true},currentView:()=>scope.view || '#fixtures',$:()=>null});
+  for (const file of ['fulltime','live-alerts','fixtures','all-leagues']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),scope);
+  Object.assign(scope,{clubFeed:null,saveWatches(){},nativeAlert:()=>true,announce(){},requestWebAlerts(){}});
+  const clubs=ids=>ids.map(id=>[id,'Club '+id]);
+  const at=hours=>new Date(now+hours*3600000).toISOString().replace('.000Z','Z');
+  const feed={schema:1,season:season.label,published:at(-1),leagues:[
+    {id:'premier-league',clubs:clubs([3,7]),matches:[[2645380,19,3,7,at(-1),0],[2645381,18,7,3,at(-72),0,2,1]]},
+    {id:'laliga',clubs:clubs([8370,9906]),matches:[[5868187,18,8370,9906,at(-.5),0],[5868188,19,9906,8370,at(24),1]]},
+    {id:'serie-a',clubs:clubs([8529,10233]),matches:[[5749802,17,8529,10233,at(-.5),0]]}]};
+  return {scope,feed,run:code=>vm.runInContext(code,scope)};
+}
+
+test('the list of all leagues groups matches by day and keeps a late match on today',()=>{
+  const now=new Date(2027,0,3,0,20).getTime(), {scope,feed,run}=allLeaguesScope(now);
+  assert.equal(scope.acceptSchedule({...feed,season:'1999/00'}),false);
+  assert.equal(scope.acceptSchedule({...feed,leagues:[{...feed.leagues[0],matches:[['x']]}]}),false);
+  assert.equal(scope.acceptSchedule(feed),true);
+  assert.equal(scope.acceptSchedule(feed),false,'the same copy again');
+  assert.equal(run('pagedMatches').has('5868187'),true);
+  assert.equal(run('pagedMatches').has('2645380'),false,'England keeps its own feeds');
+  run('scoreFeeds').set('2645380',{period:'SecondHalf',minute:60,scores:[1,0],checked:Date.now()});
+  const strip=Array.from(scope.dayStrip(scope.matchesByDay(now),now),d=>[new Date(d.time).getDate(),d.count,d.live]);
+  assert.deepEqual(strip,[[31,1,0],[2,2,0],[3,1,1],[4,1,0]]);
+});
+
+test('a full-time score stays in the list of all leagues until the schedule has it',()=>{
+  const now=Date.now(), {scope,feed,run}=allLeaguesScope(now);
+  scope.acceptSchedule(feed);
+  const score=()=>{const f=scope.findMatch('2645380');return [f.started,f.finished,f.team_h_score,f.team_a_score];};
+  assert.deepEqual(score(),[false,false,null,null]);
+  run('scoreFeeds').set('2645380',{period:'FullTime',minute:90,scores:[2,2],checked:now});
+  assert.deepEqual(score(),[true,true,2,2]);
+  run('scoreFeeds').get('2645380').checked=now-3600000;
+  assert.deepEqual(score(),[true,true,2,2]);
+  const published=structuredClone(feed);
+  published.published=new Date(now).toISOString();
+  published.leagues[0].matches[0].push(2,1);
+  assert.equal(scope.acceptSchedule(published),true);
+  assert.deepEqual(score(),[true,true,2,1],'a correction in the schedule wins');
+});
+
+test('all leagues are followed live, and leagues with a shared allowance take turns',async()=>{
+  const now=Date.now(), {scope,feed,run}=allLeaguesScope(now), pulses=[], asked=[];
+  scope.acceptSchedule(feed);
+  run('scheduleChecked='+(now+3600000));
+  Object.assign(scope,{drawAllLeagues(){},checkPulse:f=>pulses.push([f.code,...f.codes]),
+    livePage:async path=>{asked.push(path);return {at:now,until:now+95000,matches:[]};}});
+  scope.pollAllLeagues(now);
+  assert.deepEqual(pulses,[[2645380,3,7],[5868187,8370,9906],[5749802,8529,10233]]);
+  assert.deepEqual(asked,['scores/87','scores/55']);
+  await new Promise(setImmediate);
+  scope.pollAllLeagues(now+100000);
+  assert.equal(asked.length,2,'two leagues each wait twice as long');
+  scope.pollAllLeagues(now+190000);
+  assert.equal(asked.length,4);
+  await new Promise(setImmediate);
+  pulses.length=0;
+  scope.view='#table';
+  scope.pollAllLeagues(now+900000);
+  assert.deepEqual([pulses.length,asked.length],[0,4],'nothing is read from another tab');
+});
+
+test('a bell in the list of all leagues belongs to the league of its match',()=>{
+  const {scope,feed,run}=allLeaguesScope(Date.now());
+  scope.acceptSchedule(feed);
+  Object.assign(scope,{drawAllLeagues(){},pollLive(){},openGame:null,document:{querySelectorAll:()=>[],activeElement:null}});
+  scope.toggleBell('5868188');
+  const watch=run('subscriptions').get('5868188');
+  assert.deepEqual([watch.league,watch.title,...watch.codes,watch[9906],watch.manual],['laliga','Club 9906 vs Club 8370',9906,8370,'Club 9906',true]);
+  scope.toggleBell('5868188');
+  assert.equal(run('subscriptions').size,0);
+});
+
+test('scores outside England come from match pages and wait for the whistle',()=>{
+  const now=Date.now(), id='5868187', asked=[];
+  const scope=createContext({});
+  for (const file of ['fulltime','live-alerts','fixtures']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),scope);
+  const match={code:Number(id),started:false,kickoff_time:new Date(now-50*60000).toISOString(),team_h:1,team_a:2};
+  Object.assign(scope,{pagedMatches:new Map([[id,{}]]),pulseLife:()=>75000,pageQuiet:kickoff=>now<kickoff+120000,
+    document:{hidden:false,querySelectorAll:()=>[]},navigator:{onLine:true},currentView:()=>'#fixtures',openGame:null,openPreview:null,
+    clubFeed:{upcoming:[match]},pollScores(){},checkPulse:f=>asked.push(f.code)});
+  scope.pollLive();
+  assert.deepEqual(asked,[Number(id)],'a match without a bell is read too');
+  match.kickoff_time=new Date(now-60000).toISOString();
+  scope.pollLive();
+  assert.equal(asked.length,1,'the page is left alone until the match is under way');
+
+  const feed={period:'FirstHalf',checked:now,scores:[1,0],minute:44,
+    timeline:[{eventType:'FIRST_HALF_START',isoTimestampUtc:new Date(now-50*60000).toISOString()}]};
+  vm.runInContext('scoreFeeds',scope).set(id,feed);
+  assert.equal(scope.liveLabel({id},now),'Live · 45+');
+  Object.assign(feed,{period:'SecondHalf',timeline:[{eventType:'SECOND_HALF_START',isoTimestampUtc:new Date(now-46*60000).toISOString()}]});
+  assert.equal(scope.liveLabel({id},now),'Live · 90+');
+  feed.checked=now-600000;
+  assert.equal(scope.applyLatestScores([match])[0],match,'an old live score is dropped');
+  feed.period='FullTime';
+  assert.equal(scope.applyLatestScores([match])[0].finished,true,'a full-time score stays');
+});
+
+test('small headshots use the light photo and only tall league photos are enlarged',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8'), css=fs.readFileSync(__dirname+'/dist/style.css','utf8');
+  const scope=vm.createContext({escapeText:String,atHome:()=>scope.home,home:true,homeLeague:{id:'premier-league'}});
+  vm.runInContext(source.slice(source.indexOf('const fromHome'),source.indexOf('let clubCodes'))+
+    source.slice(source.indexOf('function avatarFallback'),source.indexOf('function ',source.indexOf('function playerAvatar')+10)),scope);
+  // The finder lists players of other leagues, whose numbers can belong to someone else's photo here.
+  const visitor={name:'Visitor',kit:'204480',fotmob:'204480',league:'laliga'};
+  assert.doesNotMatch(scope.playerAvatar(visitor)+scope.kitUrl(visitor),/premierleague/);
+  vm.runInContext(source.slice(source.indexOf('function kitUrl'),source.indexOf('let clubCodes'))+
+    source.slice(source.indexOf('function avatarFallback'),source.indexOf('function ',source.indexOf('function playerAvatar')+10)),scope);
+  const player={name:'Declan Rice',kit:'204480',fotmob:'606212'};
+  assert.match(scope.playerAvatar(player),/class=""[^>]*src="[^"]*fotmob[^>]*data-kit="[^"]*premierleague/);
+  assert.match(scope.playerAvatar({...player,fotmob:undefined}),/class="kit-avatar"[^>]*src="[^"]*premierleague/);
+  const img={dataset:{kit:'league.png'}};
+  scope.avatarFallback(img);
+  assert.deepEqual([img.src,img.className,img.hidden],['league.png','kit-avatar',undefined]);
+  scope.avatarFallback(img);
+  assert.equal(img.hidden,true);
+  scope.home=false;
+  assert.match(scope.playerAvatar(player),/class=""[^>]*fotmob/);
+  assert.doesNotMatch(scope.playerAvatar(player),/data-kit/);
+  for (const [rule] of css.matchAll(/[^}]*series-avatar img[^}]*width:185%/g)) assert.match(rule,/img\.kit-avatar/);
+});
+
+test('drop-downs use the app\'s own menu and report choices like a select',()=>{
+  const files=fs.readdirSync(__dirname+'/dist').filter(name=>name.endsWith('.js') || name==='index.html');
+  for (const name of files.filter(name=>name!=='menus.js')) assert.doesNotMatch(fs.readFileSync(__dirname+'/dist/'+name,'utf8'),/<select/,name);
+  const fired=[], button={id:'club',value:'7',setAttribute(key,value){this[key]=value;},dispatchEvent:event=>fired.push(event.type)};
+  const dialog={dataset:{menu:'club'}};
+  const scope=vm.createContext({escapeText:text=>String(text).replaceAll('&','&amp;'),Event,
+    $:id=>id==='menuDialog'?dialog:button,dismissDialog:(box,after)=>after()});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/menus.js','utf8'),scope);
+  const html=scope.picker('club','Club',[[0,'All & clubs'],[7,'Aston Villa']],7);
+  assert.match(html,/value="7"[^>]*aria-label="Club: Aston Villa">Aston Villa</);
+  assert.match(scope.picker('club','Club',[[0,'All & clubs'],[7,'Aston Villa']],99),/value="0"[^>]*>All &amp; clubs</);
+  scope.chooseFromMenu({dataset:{choice:'1'}});
+  assert.deepEqual(fired,[]); // Choosing the same value again changes nothing.
+  scope.chooseFromMenu({dataset:{choice:'0'}});
+  assert.deepEqual([button.value,button.textContent,button['aria-label'],fired.join()],['0','All & clubs','Club: All & clubs','change']);
+});
+
+test('a tap lights up its button once and a scroll does not',()=>{
+  const listeners={}, timers=[], lit=[];
+  const classes=new Set(), host={closest:()=>host,matches:()=>false,classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)}};
+  const scope=vm.createContext({window:{matchMedia:()=>({matches:false})},Math,
+    document:{addEventListener:(type,run)=>{listeners[type]=run;}},
+    setTimeout:run=>timers.push(run),clearTimeout:id=>{if (id) timers[id-1]=()=>{};}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/touch.js','utf8'),scope);
+  scope.lightUp=(...args)=>lit.push(args.slice(1).join());
+  const at=(x,y)=>({target:{closest:selector=>selector.startsWith('input')?null:host},isPrimary:true,button:0,pointerType:'touch',clientX:x,clientY:y});
+  const settle=()=>{while (timers.length) timers.shift()();};
+  listeners.pointerdown(at(5,6)); listeners.pointerup(); settle();
+  assert.deepEqual(lit,['5,6']); // Quick tap
+  listeners.pointerdown(at(7,8)); timers.at(-1)();
+  assert.ok(classes.has('pressed'));
+  listeners.pointerup(); settle();
+  assert.deepEqual(lit,['5,6','7,8']); // Held
+  assert.equal(classes.size,0);
+  timers.length=0;
+  listeners.pointerdown(at(5,5)); listeners.pointermove(at(5,30)); listeners.pointerup(); settle();
+  listeners.pointerdown(at(5,5)); listeners.pointercancel(); settle();
+  assert.equal(lit.length,2);
+});
+
+test('the opening screen leaves when the app is ready, or by itself if the app is held up',()=>{
+  const page=fs.readFileSync(__dirname+'/dist/index.html','utf8');
+  const script=page.slice(page.indexOf('<script>',page.indexOf('id="launch-screen"'))+8,page.indexOf('</script>',page.indexOf('const splash')));
+  const open=()=>{
+    const timers=[], fade={}, splash={isConnected:true,style:{},addEventListener(){},remove(){this.isConnected=false;},animate:()=>fade};
+    const window={};
+    vm.runInNewContext(script,{window,location:{hostname:'localhost'},document:{getElementById:()=>splash},
+      requestAnimationFrame:run=>run(),setTimeout:run=>timers.push(run)});
+    return {window,splash,fade,timers};
+  };
+  const ready=open();
+  ready.window.closeLaunch();
+  ready.fade.onfinish();
+  assert.equal(ready.splash.isConnected,false);
+  const stuck=open();
+  assert.equal(stuck.splash.isConnected,true);
+  stuck.timers[0]();
+  assert.equal(stuck.splash.isConnected,false);
+  stuck.window.closeLaunch(); // Arriving late does nothing.
+  assert.equal(stuck.fade.onfinish,undefined);
+});
+
+// Movement with a tiny page: elements record what was animated.
+function motionScope(extra={}) {
+  const moves=[], scope=createContext({window:{matchMedia:()=>({matches:scope.moving}),scrollY:0},document:{hidden:false,body:{animate(){}},addEventListener(){},
+    documentElement:{hasAttribute:()=>false}},getComputedStyle:()=>({fontSize:'12px'}),setTimeout(){},moves,clubLook:()=>({kit:'#aa0000'}),...extra});
+  scope.moving=true;
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/motion.js','utf8'),scope);
+  return scope;
+}
+test('a score rolls when it changes, and only a live goal calls it out',()=>{
+  const scope=motionScope();
+  const label={dataset:{clock:'7'},style:{setProperty(){}}};
+  const text={dataset:{},textContent:'1 – 0',nextElementSibling:label,closest:()=>null};
+  const host={querySelectorAll:()=>[text]}, rolled=[];
+  const roll=vm.runInContext('rollScore',scope);
+  vm.runInContext('rollScore=(...args)=>rolled.push(args.slice(1))',Object.assign(scope,{rolled}));
+  const draw=score=>scope.drawScores(host,()=>{text.textContent=score;});
+  draw('1 – 0');
+  assert.equal(rolled.length,0);
+  draw('2 – 0');
+  assert.equal(JSON.stringify(rolled),'[[[1,0],[2,0]]]');
+  scope.moving=false;
+  draw('3 – 0');
+  assert.equal(text.textContent,'3 – 0');
+  assert.equal(rolled.length,1);
+
+  const digit={firstChild:{animate:()=>({})},lastChild:{animate:()=>({})}};
+  const match={querySelectorAll:()=>[]};
+  const shown={dataset:{},nextElementSibling:label,querySelectorAll:()=>[digit],closest:q=>q.startsWith('.fixture-row')?match:null};
+  const goal=(old,score,age)=>{
+    delete label.dataset.goal;
+    vm.runInContext('scoresSince=Date.now()-'+age,scope);
+    roll(shown,old,score);
+    return 'goal' in label.dataset;
+  };
+  assert.equal(goal([1,0],[2,0],60000),true);
+  assert.equal(goal([1,0],[2,0],3000),false,'a saved score catching up');
+  assert.equal(goal([2,0],[1,0],60000),false,'a goal taken away');
+  assert.equal(goal([0,0],[2,1],60000),false,'several goals at once');
+  assert.match(shown.innerHTML,/<span class="digit"><span aria-hidden="true">0<\/span><span>2<\/span><\/span> – /);
+});
+
+test('the league table redraws only when it changes and keeps its scroll position',()=>{
+  const scope=motionScope();
+  scope.moving=false;
+  let writes=0;
+  const list={scrollLeft:40,scrollTop:0}, panel={querySelector:()=>list};
+  const host={querySelector:q=>q.endsWith('.scroll')?list:panel,set innerHTML(html){writes++;list.scrollLeft=0;}};
+  scope.drawTable(host,'a');
+  assert.equal(list.scrollLeft,40);
+  scope.drawTable(host,'a');
+  assert.equal(writes,1);
+  scope.drawTable(host,'b');
+  assert.equal(writes,2);
+});
+
+test('a page changes at once without movement, and an inner change joins the outer one',()=>{
+  const scope=motionScope(), done=[];
+  scope.moving=false;
+  scope.turnPage(()=>done.push('still'),1);
+  vm.runInContext('turning=true',scope);
+  scope.moving=true;
+  scope.turnPage(()=>done.push('inner'));
+  assert.deepEqual(done,['still','inner']);
+});
+
+test('every loading shape is drawn and names what is loading',()=>{
+  const scope=motionScope();
+  for (const shape of vm.runInContext('Object.keys(boneShapes)',scope)) {
+    const html=vm.runInContext('skeleton('+JSON.stringify(shape)+',"Loading it…")',scope);
+    assert.match(html,/role="status">Loading it…</);
+    assert.ok(html.includes('class="bone'),shape);
+  }
+  const files=fs.readdirSync(__dirname+'/dist').filter(f=>f.endsWith('.js') && f!=='players.js').map(f=>fs.readFileSync(__dirname+'/dist/'+f,'utf8')).join('\n');
+  const used=new Set(Array.from(files.matchAll(/(?:skeleton|clubsWaiting)\('(\w+)'/g),m=>m[1]));
+  for (const shape of used) assert.ok(vm.runInContext('Object.hasOwn(boneShapes,"'+shape+'")',scope),shape);
+});
+
+test('changing tab reads sizes only before the page changes',()=>{
+  const order=[], tab=(id,left)=>({id,get offsetLeft(){order.push('read');return left;},offsetTop:6,offsetWidth:80,offsetHeight:56});
+  const tabs=[tab('fixturesNav',6),tab('tableNav',200)];
+  let open=tabs[0];
+  const pill={style:{},remove(){},animate:()=>({})};
+  const nav={classList:{contains:()=>false,add(){},remove(){}},querySelectorAll:()=>tabs,prepend(){},querySelector:q=>q==='[aria-current=page]'?open:null};
+  const scope=motionScope();
+  Object.assign(scope.document,{querySelector:()=>nav,createElement:()=>pill});
+  scope.content={parentElement:{animate:()=>({cancel(){}})},querySelector:()=>null};
+  scope.turnPage(()=>{order.push('change');open=tabs[1];},1);
+  assert.equal(order.at(-1),'change');
+  assert.equal(pill.style.left,'200px');
+});
+
+test('a lineup gives every mark its own place and shows the name on the shirt',()=>{
+  const clubs=fs.readFileSync(__dirname+'/dist/clubs.js','utf8');
+  const source=clubs.slice(clubs.indexOf('function contributionMarks'),clubs.indexOf('function benchList'))+clubs.slice(clubs.indexOf('// The name a shirt would carry'),clubs.indexOf('// Phones show one team at a time'));
+  const scope=createContext({escapeText:String,lineupPhoto:()=>'',clubFeed:{clubs:[{matches:[{rows:[[{id:'9',label:'Alisson Becker'}]]}]}]}});
+  vm.runInContext(source,scope);
+  for (const [name,shirt] of [['Abderrahman Rebbach','Rebbach'],['Virgil van Dijk','van Dijk'],['Adrián De La Fuente','De La Fuente'],['Vinicius Junior','Vinicius Junior'],['Pedri','Pedri'],
+    ['Trent Alexander-Arnold','Alexander-Arnold']]) assert.equal(scope.surname(name),shirt);
+  const html=scope.lineupPitch({formation:'1',rows:[[{opta:'9',name:'Alisson Becker',number:1,rating:8.1}],
+    [{name:'Nico Williams',number:10,captain:true,goals:2,assists:1,rating:9,subOff:'69',card:'Yellow card'},{name:'Iñaki Williams',number:9,rating:5.2}]]},true);
+  assert.match(html,/<span class="pitch-name">Alisson Becker</);
+  // Two players with one surname keep their full names.
+  assert.match(html,/>Nico Williams</);
+  assert.match(html,/>Iñaki Williams</);
+  assert.match(html,/2 goals"><span class="mark-disc">.*?<b>2<\/b>/);
+  assert.match(html,/class="pitch-note">10<b [^>]*aria-label="Captain">C<\/b><em [^>]*aria-label="Subbed off at 69 minutes">↓69′/);
+  assert.equal(html.match(/match-rating/g).length,3);
+  assert.doesNotMatch(html,/player-badges|sub-marker/);
+});
+
+function transferScope() {
+  const scope=createContext({leagues:season.leagues,$:()=>null,content:{querySelectorAll:()=>[]},players:[],currentView:()=>'#fixtures',
+    escapeText:text=>String(text).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),clubLabel:name=>name,crestUrl:(code,size='')=>size+code,leagueLogo:l=>l.id,
+    playerAvatar:p=>'[photo '+p.name+']',cardPhotoUrl:p=>'official/'+p.kit,largeHead:p=>'fotmob/'+p.fotmob+'_large',kitStyle:code=>'--kit:'+code,icon:()=>'',money:n=>'€'+n+'m',setInterval(){},document:{addEventListener(){}},livePage:async()=>null});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/transfers.js','utf8'),scope);
+  return scope;
+}
+test('headlines are matched to clubs by the names the press uses',()=>{
+  const scope=transferScope(), clubs=text=>Array.from(scope.storyClubs(text),c=>c.name).sort();
+  assert.deepEqual(clubs('Man Utd and Spurs want Atletico star'),['Atlético Madrid','Manchester United','Tottenham Hotspur']);
+  assert.deepEqual(clubs('Real Sociedad, Real Madrid: BVB'),['Borussia Dortmund','Real Madrid','Real Sociedad']);
+  assert.deepEqual(clubs('Messi stays at Inter Miami as Bayern II sell'),[]);
+  assert.deepEqual(clubs('International Milanese bid for Comolli'),[]);
+});
+test('stories reach the right league and general ones come last',()=>{
+  const scope=transferScope(), at=Date.now();
+  scope.rows={espn:[{title:'January transfer window preview',text:'',url:'https://e/1',at},{title:'Lazio <want> Smith',text:'',url:'https://e/2',at:at-9e6},
+    {title:'Arsenal sign Jones',text:'',url:'https://e/3',at}],kicker:[{title:'Lazio und der Transfer',text:'',url:'https://e/4',at}]};
+  vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='serie-a');for(const id in rows)stories.set(id,rows[id])",scope);
+  const list=Array.from(scope.leagueStories());
+  // kicker is read for the Bundesliga only.
+  assert.deepEqual(list.map(s=>[s.title,s.scope]),[['Lazio <want> Smith','league'],['January transfer window preview','europe']]);
+  const html=scope.storyRow(list[0]);
+  assert.match(html,/href="https:\/\/e\/2" target="_blank" rel="noopener noreferrer"/);
+  assert.match(html,/<b>ESPN<\/b>/);
+  assert.match(html,/Read on ESPN/);
+  assert.match(html,/Lazio &lt;want&gt; Smith/);
+});
+test('a headline shows a photo only when one player fits',()=>{
+  const scope=transferScope();
+  scope.players=[{name:'Federico Chiesa',clubCode:14},{name:'Luis Henrique',clubCode:3},{name:'Carlos Henrique',clubCode:3},{name:'João Pedro',clubCode:8}];
+  const who=title=>scope.storyPlayer(title,Array.from(scope.storyClubs(title)))?.name;
+  assert.equal(who('Chiesa could still leave Liverpool'),'Federico Chiesa');
+  assert.equal(who('Chiesa could still leave Arsenal'),undefined);
+  assert.equal(who('Arsenal want to sell Henrique'),undefined);
+  assert.equal(who('Bayern want Joao Pedro'),'João Pedro');
+});
+test('the window card follows the dates in the season settings',()=>{
+  const scope=transferScope(), source={id:'x',windows:[{opens:'2027-01-01',closes:'2027-02-01T23:00Z'}]};
+  const left=now=>scope.transferWindow(source,Date.parse(now)).left;
+  assert.equal(left('2027-01-01T15:00Z'),31);
+  assert.equal(left('2027-02-01T22:00Z'),0);
+  vm.runInContext("league={id:'x',windows:[{opens:'2027-01-02',closes:'2027-02-01'}]}",scope);
+  const card=now=>scope.windowCard(Date.parse(now));
+  assert.match(card('2027-01-01T12:00Z'),/Opens on 2 Jan/);
+  assert.match(card('2027-01-10T12:00Z'),/January window is open.*Closes 1 Feb.*<b>22<\/b>/);
+  assert.match(card('2027-02-01T20:00Z'),/last day/);
+  assert.match(card('2027-02-02T01:00Z'),/is closed.*Closed on 1 Feb/);
+});
+test('the club board counts deals from this window and stories that name the club',()=>{
+  const scope=transferScope(), old='2026-09-01T12:00:00Z', date=new Date().toISOString();
+  const deal=(name,from,to,when)=>({id:1,name,date:when,from:{id:from,name:'A'},to:{id:to,name:'B'},loan:false,free:false,fee:null});
+  scope.now=[deal('In',1,9825,date),deal('Out',9825,2,date),deal('Old',9825,2,old)];
+  scope.rows=[{title:'Arsenal sign Jones',text:'',url:'https://e/3',at:Date.now()}];
+  vm.runInContext("deals.set('premier-league',now);stories.set('espn',rows)",scope);
+  vm.runInContext("league={...league,windows:[{opens:new Date().toISOString().slice(0,10),closes:'2999-01-01'}]}",scope);
+  const first=scope.clubBusiness()[0];
+  assert.equal(first.club.name,'Arsenal');
+  assert.deepEqual([first.joined.length,first.left.length,first.talk.length],[1,1,1]);
+  assert.deepEqual(['loan','fee','free','none'].map(k=>vm.runInContext('dealFee',scope)({loan:k==='loan',fee:k==='fee'?12e6:null,free:k==='free'})),['Loan','€12m','Free','Undisclosed']);
+});
+test('deal cards use the official photo only for a sure match and the colours of the club in this league',()=>{
+  const scope=transferScope(), date='2026-12-24T12:00:00Z';
+  scope.players=[{name:'Richárlison',clubCode:6,kit:'212319',fotmob:null},{name:'Ann Other',clubCode:3,kit:'5',fotmob:77},{name:'Neto',clubCode:8,kit:'9',fotmob:null}];
+  const deal=(id,name,from,to,more={})=>({id,name,date,from:{id:from,name:'From'},to:{id:to,name:'To'},loan:false,free:false,fee:10e6,value:14e6,until:null,...more});
+  const sold=scope.dealCard(deal(1,'Richarlison',8586,9752));
+  assert.match(sold,/--kit:6/);
+  assert.match(sold,/src="official\/212319" data-head="fotmob\/1_large"/);
+  for (const text of ['€10m','€14m','Permanent','From <span','to To']) assert.ok(sold.includes(text),text);
+  assert.match(scope.dealCard(deal(77,'A. Other',9825,1)),/official\/5/);
+  // The same name at another club, or a deal without a Premier League club, keeps FotMob's photo.
+  assert.match(scope.dealCard(deal(3,'Neto',9825,9885)),/head-only" alt="" [^>]*src="fotmob\/3_large"/);
+  assert.doesNotMatch(scope.dealCard(deal(77,'Ann Other',1,2)),/official/);
+  assert.match(scope.dealCard(deal(4,'<b>',1,8586,{loan:true,until:'2027-06-30T00:00:00Z'})),/&lt;b&gt;/);
+});
+test('showing more deals adds cards and leaves the ones on screen alone',()=>{
+  const scope=transferScope(), writes=[], added=[], removed=[];
+  const list={insertAdjacentHTML:(where,html)=>added.push(html)}, panel={insertAdjacentHTML:(where,html)=>added.push('foot')};
+  const host={set innerHTML(html){writes.push(html);},querySelector:q=>q==='.transfer-rows'?list:q==='.panel'?panel:{remove:()=>removed.push(1)}};
+  scope.$=id=>id==='transferBoard'?host:{};
+  scope.now=Array.from({length:30},(_,i)=>({id:i+1,name:'P'+i,date:'2027-01-01T12:00:00Z',from:{id:1,name:'A'},to:{id:8586,name:'B'}}));
+  vm.runInContext("deals.set('premier-league',now);transferView='confirmed';transferLimit=transferPage();drawTransfers()",scope);
+  assert.equal(writes.length,1);
+  assert.equal(added[0].match(/class="deal-card"/g).length,10);
+  vm.runInContext('drawTransfers()',scope);
+  assert.equal(added.length,2);
+  vm.runInContext('transferLimit+=transferPage();drawTransfers()',scope);
+  assert.equal(writes.length,1);
+  assert.equal(added[2].match(/class="deal-card"/g).length,10);
+  assert.ok(added[2].includes('P10') && !added[2].includes('P9<'));
+});
+test('a deal for a player without an ID still shows in every view',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8'), cut=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to));
+  for (const home of [true,false]) {
+    const scope=transferScope();
+    scope.atHome=()=>home;
+    vm.runInContext(cut('const fromHome=','let clubCodes ')+cut('const largeHead=','function nextCardPhoto')+cut('function playerAvatar','function chartLegend'),scope);
+    const deal={id:0,name:'Milud Nordin',date:'2026-12-01T12:00:00Z',from:{id:1,name:'A'},to:{id:8581,name:'B'},loan:true,until:null};
+    vm.runInContext('row=dealRow;card=dealCard',scope);
+    assert.match(scope.row(deal),/<span>MN<\/span><\/span>/);
+    assert.match(scope.card(deal),/class="card-photo head-only" hidden/);
+    assert.match(scope.row({...deal,id:5}),/playerimages\/5\.png/);
+  }
 });

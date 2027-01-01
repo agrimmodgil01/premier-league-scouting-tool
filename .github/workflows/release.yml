@@ -32,7 +32,7 @@ jobs:
           released=no; apk=no
           if assets=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
             released=yes
-            if grep -qx "touchline-$version.apk" <<<"$assets"; then apk=yes; fi
+            if grep -qx "farpost-$version.apk" <<<"$assets"; then apk=yes; fi
             # Build the released commit, not whatever main holds now.
             git checkout --quiet "$tag"
           fi
@@ -70,8 +70,8 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
           "$tools/apksigner" sign --ks "$keystore" --ks-pass env:KEYSTORE_PASSWORD --ks-key-alias "$KEY_ALIAS" \
-            --key-pass env:KEY_PASSWORD --out "touchline-$VERSION.apk" aligned.apk
-          "$tools/apksigner" verify --print-certs "touchline-$VERSION.apk"
+            --key-pass env:KEY_PASSWORD --out "farpost-$VERSION.apk" aligned.apk
+          "$tools/apksigner" verify --print-certs "farpost-$VERSION.apk"
       - name: Publish the release
         env:
           VERSION: ${{ steps.plan.outputs.version }}
@@ -80,6 +80,6 @@ jobs:
           BUILD: ${{ steps.plan.outputs.build }}
         run: |
           if [ "$RELEASED" = no ]; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "Touchline $VERSION" --generate-notes
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "Farpost $VERSION" --generate-notes
           fi
-          if [ "$BUILD" = yes ]; then gh release upload "$TAG" "touchline-$VERSION.apk"; fi
+          if [ "$BUILD" = yes ]; then gh release upload "$TAG" "farpost-$VERSION.apk"; fi
