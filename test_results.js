@@ -2096,6 +2096,10 @@ test('the alerts panel says what is missing and offers a test with the phone loc
   assert.match(panel('ready'),/phone locked or Touchline closed[\s\S]*>Turn off<[\s\S]*data-locked-test/);
   assert.match(panel('battery'),/battery limits[\s\S]*>Finish setup<[\s\S]*>Turn off<[\s\S]*data-locked-test/);
   assert.match(panel('off'),/>Turn on</);
+  let shown='';
+  Object.assign(app,{escapeText:t=>String(t).replaceAll('<','&lt;'),openDialog:(title,html)=>shown=html});
+  app.showAlertLog({rows:[{at:0,text:'Tracking started'},{at:60000,text:'Goal · <Leeds>'}],phone:'Phone · Android 16',battery:'Unrestricted',saver:false});
+  assert.match(shown,/Phone · Android 16<br>Battery use: Unrestricted<\/p>[\s\S]*Goal · &lt;Leeds>[\s\S]*Tracking started/);
   assert.doesNotMatch(panel('notifications'),/data-locked-test/);
 });
 

@@ -302,6 +302,7 @@ final class MatchBoard {
                     .setCustomHeadsUpContentView(card).setCustomBigContentView(card);
             }
             try { manager.notify(id,key.hashCode(),b.build()); } catch (SecurityException ignored) { return; }
+            if (attempt==0 && !told) MatchAlerts.record(c,channel,headline+" · "+summary);
         }
         if (!quick && attempt<RETRIES.length && (board==null || record==null || (!own && assist.isEmpty())))
             alerts.schedule(()->post(c,id,key,e,given,fallback,body,told,attempt+1,shown),RETRIES[attempt],TimeUnit.MILLISECONDS);

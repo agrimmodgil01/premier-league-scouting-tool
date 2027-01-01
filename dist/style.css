@@ -475,7 +475,11 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 :is(#trackerControl,#desktopControl) span{flex:1 1 180px;display:grid;gap:4px}
 :is(#trackerControl,#desktopControl) small{color:var(--soft);line-height:1.4;font-size:12px}
 :is(#trackerControl,#desktopControl) button{color:var(--accent);min-height:40px}
-#trackerControl [data-locked-test]{flex-basis:100%;text-align:left;padding-inline:0}
+#trackerControl :is([data-locked-test],[data-alert-log]){padding-inline:0;margin-right:10px}
+.alert-log p{color:var(--soft);font-size:13px;line-height:1.5}
+.alert-log ol{list-style:none;margin:0;padding:0}
+.alert-log li{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.4}
+.alert-log time{flex:none;width:96px;color:var(--soft);font-variant-numeric:tabular-nums}
 #desktopControl [data-desktop=disable]{color:var(--soft)}
 .sound-tests{margin:0 16px 16px;padding:12px;border:1px solid var(--line);border-radius:9px;background:var(--well)}
 .sound-tests strong{font-size:14px;letter-spacing:-.02em}

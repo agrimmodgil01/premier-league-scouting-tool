@@ -131,6 +131,10 @@ public class MatchAlerts extends JobService {
                 MatchTracker.test(activity);
                 return;
             }
+            if ("alert-log".equals(type)) {
+                reply.postMessage("log:"+history(activity));
+                return;
+            }
             String id = data.getString("id");
             if (!id.matches("[0-9]{7}")) return;
             switch (data.getString("type")) {
@@ -215,6 +219,37 @@ public class MatchAlerts extends JobService {
         }
     }
 
+    /** What the phone did lately, for the alert history. It stays on the phone. */
+    static synchronized void note(Context c,String text) {
+        try {
+            JSONArray rows=new JSONArray(store(c).getString("alertLog","[]"));
+            rows.put(new JSONObject().put("at",System.currentTimeMillis()).put("text",text));
+            while (rows.length()>40) rows.remove(0);
+            store(c).edit().putString("alertLog",rows.toString()).apply();
+        } catch (JSONException unreadable) { store(c).edit().remove("alertLog").apply(); }
+    }
+
+    /** Notes an alert with the reason if the phone would show it quietly or not at all. */
+    static void record(Context c,String channel,String text) {
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        NotificationChannel used=manager.getNotificationChannel(channel);
+        int level=used==null?NotificationManager.IMPORTANCE_HIGH:used.getImportance();
+        String problem=!manager.areNotificationsEnabled()?" · notifications are off":
+            level==NotificationManager.IMPORTANCE_NONE?" · this alert type is blocked":
+            level<NotificationManager.IMPORTANCE_DEFAULT?" · this alert type is silent":
+            level<NotificationManager.IMPORTANCE_HIGH?" · pop-ups are off for this alert type":
+            manager.getCurrentInterruptionFilter()>NotificationManager.INTERRUPTION_FILTER_ALL?" · Do not disturb is on":"";
+        note(c,text+problem);
+    }
+
+    static JSONObject history(Context c) throws JSONException {
+        android.os.PowerManager power=c.getSystemService(android.os.PowerManager.class);
+        return new JSONObject().put("rows",new JSONArray(store(c).getString("alertLog","[]")))
+            .put("phone",Build.MANUFACTURER+" "+Build.MODEL+" · Android "+Build.VERSION.RELEASE)
+            .put("battery",power.isIgnoringBatteryOptimizations(c.getPackageName())?"Unrestricted":"Limited by Android")
+            .put("saver",power.isPowerSaveMode());
+    }
+
     private static SharedPreferences.Editor forget(SharedPreferences.Editor edit,String id) {
         return edit.remove(id).remove("seen"+id).remove("quick"+id).remove("checked"+id);
     }
@@ -291,6 +326,7 @@ public class MatchAlerts extends JobService {
             .setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(openMatch(c,id,event))
             .setGroup("fixture-"+id).setTimeoutAfter("REMINDER".equals(event)?Math.max(60000L,reminderLead(c)):award(event)?120000L:4*HOUR).build();
         try { manager.notify(id,key.hashCode(),notice); } catch (SecurityException ignored) { /* Permission revoked. */ }
+        record(c,notice.getChannelId(),title+" · "+body);
     }
 
     static void schedule(Context c) {

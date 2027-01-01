@@ -338,4 +338,33 @@ public class MatchLogicTest {
             MatchAlerts.kickoff(LeaguePage.board(leaguePage())));
         assertEquals(0L,MatchAlerts.kickoff(new JSONObject()));
     }
+
+    @Test public void theLockedTestSendsSeparateAlertsThroughTheTracker() throws Exception {
+        MatchAlerts.store(phone()).edit().clear().commit();
+        android.app.Application app=(android.app.Application)phone();
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(true);
+        org.robolectric.shadows.ShadowAlarmManager alarms=
+            org.robolectric.Shadows.shadowOf(phone().getSystemService(android.app.AlarmManager.class));
+        for (int round=1;round<=2;round++) {
+            MatchTracker.test(phone());
+            assertEquals(0,notices().getActiveNotifications().length);
+            android.app.PendingIntent alarm=alarms.getScheduledAlarms().get(0).operation;
+            Intent wake=org.robolectric.Shadows.shadowOf(alarm).getSavedIntent();
+            new MatchTracker.Kickoff().onReceive(phone(),wake);
+            Intent start=org.robolectric.Shadows.shadowOf(app).getNextStartedService();
+            org.robolectric.android.controller.ServiceController<MatchTracker> tracker=
+                org.robolectric.Robolectric.buildService(MatchTracker.class,start).create().startCommand(0,round);
+            waitFor("Test alert 1 of 3 · The next ones come after one and three minutes.");
+            // Nothing is followed, but the tracker stays until the last alert has gone out.
+            MatchTracker.plan(phone());
+            Thread.sleep(300);
+            assertTrue(MatchTracker.running);
+            assertFalse(org.robolectric.Shadows.shadowOf(tracker.get()).isStoppedBySelf());
+            tracker.destroy();
+            notices().cancelAll();
+        }
+        String log=MatchAlerts.history(phone()).getJSONArray("rows").toString();
+        assertEquals(3,log.split("Test alert 1 of 3").length);
+        assertFalse(log,log.contains("after the phone closed it"));
+    }
 }

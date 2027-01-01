@@ -40,8 +40,11 @@ public final class MatchTracker extends Service {
     private static final String TEST="com.agrimmodgil.touchline.TEST_ALERT";
     private static final int NOTICE=346;
     private static final long RESTART=600000L, AWAKE=600000L;
+    private static final int[] TESTS={0,50,170}; // Seconds after the phone is woken.
+    private static final String TRACKING="tracking";
     static volatile boolean running;
-    private static volatile long launched;
+    private static volatile long launched, testing;
+    private final java.util.List<Future<?>> tests=new java.util.ArrayList<>();
     private final ScheduledExecutorService clock=Executors.newScheduledThreadPool(2);
     private final ExecutorService reads=Executors.newCachedThreadPool();
     private final Set<String> reading=ConcurrentHashMap.newKeySet(), pending=ConcurrentHashMap.newKeySet();
@@ -113,28 +116,44 @@ public final class MatchTracker extends Service {
         catch (android.content.ActivityNotFoundException | SecurityException ignored) { /* The panel still offers it. */ }
     }
 
-    /** Ten seconds to lock the phone, then the same route a goal takes to the screen. */
+    /** Ten seconds to lock the phone. Then an alarm starts the tracker and it sends three alerts, as in a match. */
     static void test(Context c) {
+        NotificationManager manager=c.getSystemService(NotificationManager.class);
+        for (int i=1;i<=TESTS.length;i++) manager.cancel(NOTICE+i); // A replaced alert may not wake the screen.
         PendingIntent alarm=PendingIntent.getBroadcast(c,NOTICE,new Intent(c,Kickoff.class).setAction(TEST),
             PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        MatchAlerts.note(c,"Test started");
         try {
             c.getSystemService(AlarmManager.class).setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,
                 System.currentTimeMillis()+10000L,alarm);
-        } catch (SecurityException refused) { /* The panel asks for the missing permission. */ }
+        } catch (SecurityException refused) { MatchAlerts.note(c,"Test refused · Alarms & reminders is off"); }
     }
 
-    private static void showTest(Context c) {
+    private static void showTest(Context c,int number) {
         NotificationManager manager=c.getSystemService(NotificationManager.class);
         MatchAlerts.ensureChannels(c);
         PendingIntent open=PendingIntent.getActivity(c,NOTICE+1,new Intent(c,ScoutingActivity.class)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
+        String title="Test alert "+number+" of "+TESTS.length,channel=MatchAlerts.eventChannel(c,manager,"GOAL");
+        String text=number==1?"The next ones come after one and three minutes.":
+            number==2?"The last one comes two minutes from now.":"Alerts keep arriving on this phone.";
         try {
-            manager.notify(NOTICE+1,new Notification.Builder(c,MatchAlerts.eventChannel(c,manager,"GOAL"))
+            manager.notify(NOTICE+number,new Notification.Builder(c,channel)
                 .setSmallIcon(R.drawable.alert_icon).setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setCategory(Notification.CATEGORY_EVENT).setContentTitle("Test alert")
-                .setContentText("Match alerts reach you like this, also with the phone locked.")
+                .setCategory(Notification.CATEGORY_EVENT).setContentTitle(title).setContentText(text)
                 .setContentIntent(open).setAutoCancel(true).setTimeoutAfter(600000L).build());
-        } catch (SecurityException ignored) { /* Notifications are off. */ }
+        } catch (SecurityException ignored) { /* Recorded below. */ }
+        MatchAlerts.record(c,channel,title);
+    }
+
+    private void startTest() {
+        for (Future<?> earlier:tests) earlier.cancel(false);
+        tests.clear();
+        testing=System.currentTimeMillis()+TESTS[TESTS.length-1]*1000L+5000L;
+        for (int i=0;i<TESTS.length;i++) {
+            int number=i+1;
+            tests.add(clock.schedule(()->guarded(()->showTest(this,number)),TESTS[i],TimeUnit.SECONDS));
+        }
     }
 
     private static final class Fixtures {
@@ -177,32 +196,37 @@ public final class MatchTracker extends Service {
         long next=fixtures.next;
         long now=System.currentTimeMillis();
         if (!fixtures.active.isEmpty()) {
-            if (!running && c instanceof Activity) launch(c);
+            if (!running && c instanceof Activity) launch(c,null);
             // The alarm also brings the tracker back if the phone closes it during a match.
             boolean waiting=running || Math.abs(now-launched)<30000L;
             next=Math.min(next,now+(waiting?RESTART:1000L));
-        } else if (fixtures.active.isEmpty() && running) c.stopService(service);
+        } else if (running && now>testing) c.stopService(service);
         if (next==Long.MAX_VALUE) alarms.cancel(alarm);
         else try {
             alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,next,alarm);
         } catch (SecurityException ignored) { /* Access revoked. The regular job remains scheduled. */ }
     }
 
-    private static void launch(Context c) {
+    private static void launch(Context c,String action) {
         launched=System.currentTimeMillis();
-        try { c.startForegroundService(new Intent(c,MatchTracker.class)); }
-        catch (IllegalStateException | SecurityException ignored) { /* Scheduled job fallback. */ }
+        try { c.startForegroundService(new Intent(c,MatchTracker.class).setAction(action)); }
+        catch (IllegalStateException | SecurityException refused) {
+            MatchAlerts.note(c,"The phone refused to start tracking"); // The scheduled job is the fallback.
+        }
     }
 
     public static final class Kickoff extends BroadcastReceiver {
         @Override public void onReceive(Context c,Intent intent) {
-            if (TEST.equals(intent.getAction())) showTest(c);
+            if (TEST.equals(intent.getAction())) {
+                if (ready(c)) launch(c,TEST);
+                else showTest(c,1);
+            }
             else if (STOP.equals(intent.getAction())) {
                 MatchAlerts.store(c).edit().putBoolean(ENABLED,false).apply();
                 MatchAlerts.schedule(c);
             } else {
                 if (START.equals(intent.getAction()) && !running && ready(c) && !new Fixtures(c).active.isEmpty())
-                    launch(c);
+                    launch(c,null);
                 // Post every due reminder from saved fixtures even without a network connection.
                 MatchAlerts.schedule(c);
             }
@@ -242,8 +266,14 @@ public final class MatchTracker extends Service {
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,"Live tracking",NotificationManager.IMPORTANCE_LOW));
         startForeground(NOTICE,notice("Checking followed matches…",null));
         synchronized (this) { display=""; }
+        // Before the first check, which would otherwise stop the tracker for having no match.
+        if (intent!=null && TEST.equals(intent.getAction())) startTest();
         if (!running) {
             running=true;
+            android.content.SharedPreferences prefs=MatchAlerts.store(this);
+            // Still set from last time only if the phone closed the app without warning.
+            MatchAlerts.note(this,prefs.getBoolean(TRACKING,false)?"Tracking started again after the phone closed it":"Tracking started");
+            prefs.edit().putBoolean(TRACKING,true).apply();
             awake=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
                 "com.agrimmodgil.touchline:LiveMatch");
             awake.setReferenceCounted(false);
@@ -282,7 +312,8 @@ public final class MatchTracker extends Service {
     private void poll() {
         int start=latestStart;
         Fixtures fixtures=new Fixtures(this);
-        if (!ready(this) || fixtures.active.isEmpty()) {
+        boolean test=System.currentTimeMillis()<testing;
+        if (!ready(this) || (fixtures.active.isEmpty() && !test)) {
             if (fixtures.active.isEmpty()) plan(this);
             stopSelf(start);
             return;
@@ -340,7 +371,7 @@ public final class MatchTracker extends Service {
                 scores.put(entry.getKey(),board);
             }
         }
-        String text=status.toString();
+        String text=status.length()==0?"Sending three test alerts":status.toString();
         if (clock.isShutdown() || text.equals(display)) return;
         display=text;
         try { getSystemService(NotificationManager.class).notify(NOTICE,notice(text,scores)); }
@@ -349,6 +380,9 @@ public final class MatchTracker extends Service {
 
     @Override public synchronized void onDestroy() {
         running=false;
+        testing=0L;
+        MatchAlerts.store(this).edit().putBoolean(TRACKING,false).apply();
+        MatchAlerts.note(this,"Tracking stopped");
         clock.shutdownNow();
         reads.shutdownNow();
         if (awake!=null && awake.isHeld()) awake.release();

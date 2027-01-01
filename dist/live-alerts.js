@@ -148,7 +148,8 @@ function trackerControl() {
     '<button type="button" class="small-btn" data-tracker="'+(state==='ready'?'off':'on')+'">'+
     (state==='ready'?'Turn off':state==='off'?'Turn on':'Finish setup')+'</button>'+
     (state==='off' || state==='ready'?'':'<button type="button" data-tracker="off">Turn off</button>')+
-    (on?'<button type="button" data-locked-test>Test with the phone locked</button>':'');
+    (on?'<button type="button" data-locked-test>Test with the phone locked</button>':'')+
+    '<button type="button" data-alert-log>Alert history</button>';
 }
 
 // Someone who already follows matches hears once that a setting is missing. After that it stays in the panel.
@@ -159,6 +160,14 @@ function offerTrackerSetup() {
     localStorage.setItem(alertKey+'-setup','offered');
   } catch { return; }
   announce('Finish setting up alerts','Tap to get them with the phone locked too.',()=>nativeAlert({type:'tracker',enabled:true}));
+}
+
+// What the phone really did, so a missing alert can be explained. Nothing leaves the phone.
+function showAlertLog({rows,phone,battery,saver}) {
+  const time=new Intl.DateTimeFormat('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  openDialog('Alert history','<section class="alert-log"><p>'+[phone,'Battery use: '+battery,saver && 'Battery saver is on'].filter(Boolean)
+    .map(escapeText).join('<br>')+'</p>'+(rows.length?'<ol>'+[...rows].reverse().map(({at,text})=>
+      '<li><time>'+time.format(new Date(at))+'</time><span>'+escapeText(text)+'</span></li>').join('')+'</ol>':'<p>No alerts yet.</p>')+'</section>');
 }
 
 function teamAlertPanel() {
@@ -1034,7 +1043,11 @@ function bindLiveAlerts() {
     }
     if (event.target.closest('[data-locked-test]')) {
       nativeAlert({type:'locked-test'});
-      announce('Lock your phone now','A test alert arrives in ten seconds.');
+      announce('Lock your phone now','Three test alerts arrive: after ten seconds, one minute and three minutes.');
+      return;
+    }
+    if (event.target.closest('[data-alert-log]')) {
+      nativeAlert({type:'alert-log'});
       return;
     }
     const team=event.target.closest('[data-follow]');
@@ -1057,6 +1070,10 @@ function bindLiveAlerts() {
     window.TouchlineAlerts.onmessage=e=>{
       if (typeof e.data==='string' && e.data.startsWith('sheet:')) {
         acceptTrackerSheet(e.data.slice(6));
+        return;
+      }
+      if (typeof e.data==='string' && e.data.startsWith('log:')) {
+        showAlertLog(JSON.parse(e.data.slice(4)));
         return;
       }
       const result=/^preview:(\d+):(done|silent|muted|error)$/.exec(e.data);
