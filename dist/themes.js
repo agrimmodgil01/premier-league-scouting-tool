@@ -15,7 +15,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:London_Emirates_Stadium_arsenal.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "aston-villa",
@@ -33,7 +34,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Birmingham_aston_villa_park_stadium.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "bournemouth",
@@ -51,7 +53,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
       "source": "https://commons.wikimedia.org/wiki/File:Deancourt_14092013_vblackpool.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "brentford",
@@ -69,7 +72,8 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Brentford_Community_Stadium_2020.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "brighton",
@@ -87,7 +91,8 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Amex_Community_Stadium.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "chelsea",
@@ -105,7 +110,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:London_Stamford_Bridge.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "coventry-city",
@@ -123,7 +129,8 @@ const teamThemes = [
       "license": "CC BY-SA 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Coventry_Derby_October_2021_-_2.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "crystal-palace",
@@ -141,7 +148,8 @@ const teamThemes = [
       "license": "CC BY-SA 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:2023_09_09_arne_mueseler_17_18_07_00743-Verbessert-RR_(53283239217).jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "everton",
@@ -159,7 +167,8 @@ const teamThemes = [
       "license": "CC BY-SA 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Hill_Dickinson_Stadium,_Liverpool_Waterfront_-_geograph.org.uk_-_8170881.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "fulham",
@@ -177,7 +186,8 @@ const teamThemes = [
       "license": "CC BY 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:Craven_Cottage_(Fulham).jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "hull-city",
@@ -195,7 +205,8 @@ const teamThemes = [
       "license": "CC BY-SA 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Match_day_at_the_KC_Stadium_-_geograph.org.uk_-_1497910.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "ipswich-town",
@@ -213,7 +224,8 @@ const teamThemes = [
       "license": "CC BY 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Portman_Road_aerial_(cropped).jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "leeds-united",
@@ -231,7 +243,8 @@ const teamThemes = [
       "license": "CC BY 2.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
       "source": "https://commons.wikimedia.org/wiki/File:Leeds_United_-_31559864360.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "liverpool",
@@ -249,7 +262,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Liverpool_anfield_road_stadium.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "manchester-city",
@@ -267,7 +281,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:City_of_Manchester_Stadium_2023_cropped.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "manchester-united",
@@ -280,7 +295,8 @@ const teamThemes = [
     "kitDeep": "#7a0a1c",
     "crest": "team-assets/1.png",
     "photo": "old-trafford-panorama.jpg",
-    "splash": "old-trafford-stands.jpg"
+    "splash": "old-trafford-stands.jpg",
+    "league": "premier-league"
   },
   {
     "id": "newcastle-united",
@@ -298,7 +314,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Newcastle_st-james-park_stadium.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "nottingham-forest",
@@ -316,7 +333,8 @@ const teamThemes = [
       "license": "CC BY 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
       "source": "https://commons.wikimedia.org/wiki/File:CityGroundFromAboveTrentBridgeCricketGround.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "sunderland",
@@ -334,7 +352,8 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:Sunderland_stadium_of_light.jpg"
-    }
+    },
+    "league": "premier-league"
   },
   {
     "id": "tottenham-hotspur",
@@ -352,6 +371,931 @@ const teamThemes = [
       "license": "CC BY-SA 3.0 de",
       "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
       "source": "https://commons.wikimedia.org/wiki/File:London_Tottenham_Hotspur_Stadium.jpg"
-    }
+    },
+    "league": "premier-league"
+  },
+  {
+    "id": "athletic-club",
+    "code": 8315,
+    "name": "Athletic Club",
+    "ground": "San Mamés",
+    "accent": "#ff5f63",
+    "secondary": "#f4f0ea",
+    "kit": "#d8141f",
+    "kitDeep": "#7e0b12",
+    "crest": "team-assets/8315.png",
+    "league": "laliga",
+    "also": "Bilbao"
+  },
+  {
+    "id": "atletico-madrid",
+    "code": 9906,
+    "name": "Atlético Madrid",
+    "ground": "Riyadh Air Metropolitano",
+    "accent": "#ff6b66",
+    "secondary": "#2a3f8f",
+    "kit": "#cb3524",
+    "kitDeep": "#272e61",
+    "crest": "team-assets/9906.png",
+    "league": "laliga"
+  },
+  {
+    "id": "barcelona",
+    "code": 8634,
+    "name": "Barcelona",
+    "ground": "Spotify Camp Nou",
+    "accent": "#ffc94d",
+    "secondary": "#a50044",
+    "kit": "#a50044",
+    "kitDeep": "#004d98",
+    "crest": "team-assets/8634.png",
+    "league": "laliga"
+  },
+  {
+    "id": "celta-vigo",
+    "code": 9910,
+    "name": "Celta Vigo",
+    "ground": "Balaídos",
+    "accent": "#9dd3f5",
+    "secondary": "#e5254e",
+    "kit": "#8ac3ee",
+    "kitDeep": "#2f74a8",
+    "crest": "team-assets/9910.png",
+    "league": "laliga"
+  },
+  {
+    "id": "deportivo-a-coruna",
+    "code": 9783,
+    "name": "Deportivo A Coruña",
+    "ground": "Riazor",
+    "accent": "#6fb1ff",
+    "secondary": "#f4f6fb",
+    "kit": "#1c5fc0",
+    "kitDeep": "#0a3478",
+    "crest": "team-assets/9783.png",
+    "league": "laliga",
+    "also": "La Coruña"
+  },
+  {
+    "id": "deportivo-alaves",
+    "code": 9866,
+    "name": "Deportivo Alavés",
+    "ground": "Mendizorroza",
+    "accent": "#78a6ff",
+    "secondary": "#f2f5fb",
+    "kit": "#0a3fa4",
+    "kitDeep": "#062461",
+    "crest": "team-assets/9866.png",
+    "league": "laliga"
+  },
+  {
+    "id": "elche",
+    "code": 10268,
+    "name": "Elche",
+    "ground": "Estadio Martínez Valero",
+    "accent": "#4fd18b",
+    "secondary": "#f3f5f1",
+    "kit": "#0a7a3d",
+    "kitDeep": "#04401f",
+    "crest": "team-assets/10268.png",
+    "league": "laliga"
+  },
+  {
+    "id": "espanyol",
+    "code": 8558,
+    "name": "Espanyol",
+    "ground": "RCDE Stadium",
+    "accent": "#74aeff",
+    "secondary": "#f3f6fb",
+    "kit": "#1673c9",
+    "kitDeep": "#0a3f78",
+    "crest": "team-assets/8558.png",
+    "league": "laliga"
+  },
+  {
+    "id": "getafe",
+    "code": 8305,
+    "name": "Getafe",
+    "ground": "Coliseum",
+    "accent": "#6c9dff",
+    "secondary": "#e04a55",
+    "kit": "#0a4bb3",
+    "kitDeep": "#062b6b",
+    "crest": "team-assets/8305.png",
+    "league": "laliga"
+  },
+  {
+    "id": "levante",
+    "code": 8581,
+    "name": "Levante",
+    "ground": "Ciutat de València",
+    "accent": "#ff7396",
+    "secondary": "#21479b",
+    "kit": "#b4053f",
+    "kitDeep": "#15377f",
+    "crest": "team-assets/8581.png",
+    "league": "laliga"
+  },
+  {
+    "id": "malaga",
+    "code": 9864,
+    "name": "Málaga",
+    "ground": "La Rosaleda",
+    "accent": "#7cc4ff",
+    "secondary": "#f3f7fb",
+    "kit": "#3f8fd6",
+    "kitDeep": "#174f86",
+    "crest": "team-assets/9864.png",
+    "league": "laliga"
+  },
+  {
+    "id": "osasuna",
+    "code": 8371,
+    "name": "Osasuna",
+    "ground": "El Sadar",
+    "accent": "#ff6672",
+    "secondary": "#1d2b52",
+    "kit": "#c8102e",
+    "kitDeep": "#0f1c3f",
+    "crest": "team-assets/8371.png",
+    "league": "laliga"
+  },
+  {
+    "id": "racing-santander",
+    "code": 8696,
+    "name": "Racing Santander",
+    "ground": "El Sardinero",
+    "accent": "#58cf7f",
+    "secondary": "#f2f4ef",
+    "kit": "#16803a",
+    "kitDeep": "#0a4520",
+    "crest": "team-assets/8696.png",
+    "league": "laliga"
+  },
+  {
+    "id": "rayo-vallecano",
+    "code": 8370,
+    "name": "Rayo Vallecano",
+    "ground": "Estadio de Vallecas",
+    "accent": "#ff6668",
+    "secondary": "#f5f2ec",
+    "kit": "#d9222a",
+    "kitDeep": "#7c0f14",
+    "crest": "team-assets/8370.png",
+    "league": "laliga"
+  },
+  {
+    "id": "real-betis",
+    "code": 8603,
+    "name": "Real Betis",
+    "ground": "La Cartuja",
+    "accent": "#3fd08a",
+    "secondary": "#f4f3ea",
+    "kit": "#0a9650",
+    "kitDeep": "#045a2e",
+    "crest": "team-assets/8603.png",
+    "league": "laliga",
+    "also": "Seville"
+  },
+  {
+    "id": "real-madrid",
+    "code": 8633,
+    "name": "Real Madrid",
+    "ground": "Santiago Bernabéu",
+    "accent": "#f3d58a",
+    "secondary": "#e9edf7",
+    "kit": "#31407f",
+    "kitDeep": "#141b3f",
+    "crest": "team-assets/8633.png",
+    "league": "laliga"
+  },
+  {
+    "id": "real-sociedad",
+    "code": 8560,
+    "name": "Real Sociedad",
+    "ground": "Anoeta",
+    "accent": "#78b0ff",
+    "secondary": "#f3f6fb",
+    "kit": "#0a5ab4",
+    "kitDeep": "#053269",
+    "crest": "team-assets/8560.png",
+    "league": "laliga"
+  },
+  {
+    "id": "sevilla",
+    "code": 8302,
+    "name": "Sevilla",
+    "ground": "Ramón Sánchez-Pizjuán",
+    "accent": "#ff6a6f",
+    "secondary": "#f6f1ea",
+    "kit": "#d4121c",
+    "kitDeep": "#750a10",
+    "crest": "team-assets/8302.png",
+    "league": "laliga",
+    "also": "Seville"
+  },
+  {
+    "id": "valencia",
+    "code": 10267,
+    "name": "Valencia",
+    "ground": "Mestalla",
+    "accent": "#ffa04a",
+    "secondary": "#23201d",
+    "kit": "#ee7d16",
+    "kitDeep": "#9a4c05",
+    "crest": "team-assets/10267.png",
+    "league": "laliga"
+  },
+  {
+    "id": "villarreal",
+    "code": 10205,
+    "name": "Villarreal",
+    "ground": "Estadio de la Cerámica",
+    "accent": "#ffe14a",
+    "secondary": "#1c5ba8",
+    "kit": "#ffd900",
+    "kitDeep": "#a88400",
+    "crest": "team-assets/10205.png",
+    "league": "laliga"
+  },
+  {
+    "id": "koln",
+    "code": 8722,
+    "name": "1. FC Köln",
+    "ground": "RheinEnergieStadion",
+    "accent": "#ff6a6c",
+    "secondary": "#f5f2ee",
+    "kit": "#dc1a22",
+    "kitDeep": "#7a0d12",
+    "crest": "team-assets/8722.png",
+    "league": "bundesliga",
+    "also": "Cologne"
+  },
+  {
+    "id": "augsburg",
+    "code": 8406,
+    "name": "Augsburg",
+    "ground": "WWK Arena",
+    "accent": "#ff7a70",
+    "secondary": "#46a35e",
+    "kit": "#ba3733",
+    "kitDeep": "#6e1f1c",
+    "crest": "team-assets/8406.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "bayer-leverkusen",
+    "code": 8178,
+    "name": "Bayer Leverkusen",
+    "ground": "BayArena",
+    "accent": "#ff6a62",
+    "secondary": "#1b1a1c",
+    "kit": "#e32221",
+    "kitDeep": "#1a1113",
+    "crest": "team-assets/8178.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "bayern-munchen",
+    "code": 9823,
+    "name": "Bayern München",
+    "ground": "Allianz Arena",
+    "accent": "#ff6580",
+    "secondary": "#2a6db8",
+    "kit": "#dc052d",
+    "kitDeep": "#7b0620",
+    "crest": "team-assets/9823.png",
+    "league": "bundesliga",
+    "also": "Munich"
+  },
+  {
+    "id": "borussia-dortmund",
+    "code": 9789,
+    "name": "Borussia Dortmund",
+    "ground": "Signal Iduna Park",
+    "accent": "#ffe43d",
+    "secondary": "#1c1b17",
+    "kit": "#fde100",
+    "kitDeep": "#a68f00",
+    "crest": "team-assets/9789.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "borussia-monchengladbach",
+    "code": 9788,
+    "name": "Borussia Mönchengladbach",
+    "ground": "Borussia-Park",
+    "accent": "#5fd89b",
+    "secondary": "#f1f3f1",
+    "kit": "#1d8a55",
+    "kitDeep": "#0c0f0d",
+    "crest": "team-assets/9788.png",
+    "league": "bundesliga",
+    "also": "Gladbach"
+  },
+  {
+    "id": "eintracht-frankfurt",
+    "code": 9810,
+    "name": "Eintracht Frankfurt",
+    "ground": "Deutsche Bank Park",
+    "accent": "#ff6b6b",
+    "secondary": "#eef0f2",
+    "kit": "#c61421",
+    "kitDeep": "#17090b",
+    "crest": "team-assets/9810.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "elversberg",
+    "code": 8232,
+    "name": "Elversberg",
+    "ground": "Ursapharm-Arena",
+    "accent": "#e6eaee",
+    "secondary": "#2b2d31",
+    "kit": "#3c4046",
+    "kitDeep": "#0f1012",
+    "crest": "team-assets/8232.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "freiburg",
+    "code": 8358,
+    "name": "Freiburg",
+    "ground": "Europa-Park Stadion",
+    "accent": "#ff6a70",
+    "secondary": "#f1efeb",
+    "kit": "#c4161f",
+    "kitDeep": "#1b0b0d",
+    "crest": "team-assets/8358.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "hamburger-sv",
+    "code": 9790,
+    "name": "Hamburger SV",
+    "ground": "Volksparkstadion",
+    "accent": "#78b2ff",
+    "secondary": "#f5f7fa",
+    "kit": "#1259a8",
+    "kitDeep": "#0a2f5e",
+    "crest": "team-assets/9790.png",
+    "league": "bundesliga",
+    "also": "Hamburg"
+  },
+  {
+    "id": "hoffenheim",
+    "code": 8226,
+    "name": "Hoffenheim",
+    "ground": "SNP Arena",
+    "accent": "#6fb2ff",
+    "secondary": "#f4f7fb",
+    "kit": "#1c63b7",
+    "kitDeep": "#0c3768",
+    "crest": "team-assets/8226.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "mainz-05",
+    "code": 9905,
+    "name": "Mainz 05",
+    "ground": "Mewa Arena",
+    "accent": "#ff6b72",
+    "secondary": "#f5f1ee",
+    "kit": "#c3141e",
+    "kitDeep": "#700b12",
+    "crest": "team-assets/9905.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "paderborn",
+    "code": 8460,
+    "name": "Paderborn",
+    "ground": "Home Deluxe Arena",
+    "accent": "#74aaff",
+    "secondary": "#171a20",
+    "kit": "#0f55ad",
+    "kitDeep": "#0a1c38",
+    "crest": "team-assets/8460.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "rb-leipzig",
+    "code": 178475,
+    "name": "RB Leipzig",
+    "ground": "Red Bull Arena",
+    "accent": "#ff5f72",
+    "secondary": "#f4f5f8",
+    "kit": "#d3113a",
+    "kitDeep": "#0c2044",
+    "crest": "team-assets/178475.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "schalke-04",
+    "code": 10189,
+    "name": "Schalke 04",
+    "ground": "Veltins-Arena",
+    "accent": "#6fa4ff",
+    "secondary": "#f3f6fc",
+    "kit": "#0b4fae",
+    "kitDeep": "#062c66",
+    "crest": "team-assets/10189.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "union-berlin",
+    "code": 8149,
+    "name": "Union Berlin",
+    "ground": "An der Alten Försterei",
+    "accent": "#ff6a5c",
+    "secondary": "#f7d23e",
+    "kit": "#e1121a",
+    "kitDeep": "#7f0a0f",
+    "crest": "team-assets/8149.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "vfb-stuttgart",
+    "code": 10269,
+    "name": "VfB Stuttgart",
+    "ground": "MHPArena",
+    "accent": "#ff6464",
+    "secondary": "#f7d94c",
+    "kit": "#e32219",
+    "kitDeep": "#7d120d",
+    "crest": "team-assets/10269.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "werder-bremen",
+    "code": 8697,
+    "name": "Werder Bremen",
+    "ground": "Weserstadion",
+    "accent": "#3ed495",
+    "secondary": "#f3f6f2",
+    "kit": "#0f9253",
+    "kitDeep": "#07522e",
+    "crest": "team-assets/8697.png",
+    "league": "bundesliga"
+  },
+  {
+    "id": "atalanta",
+    "code": 8524,
+    "name": "Atalanta",
+    "ground": "New Balance Arena",
+    "accent": "#73aeff",
+    "secondary": "#17191d",
+    "kit": "#1f6bbd",
+    "kitDeep": "#0d1420",
+    "crest": "team-assets/8524.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "bologna",
+    "code": 9857,
+    "name": "Bologna",
+    "ground": "Stadio Renato Dall’Ara",
+    "accent": "#ff7072",
+    "secondary": "#26407e",
+    "kit": "#a51f2f",
+    "kitDeep": "#1a2c5c",
+    "crest": "team-assets/9857.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "cagliari",
+    "code": 8529,
+    "name": "Cagliari",
+    "ground": "Unipol Domus",
+    "accent": "#ff7078",
+    "secondary": "#24417c",
+    "kit": "#b01f33",
+    "kitDeep": "#152a55",
+    "crest": "team-assets/8529.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "como",
+    "code": 10171,
+    "name": "Como",
+    "ground": "Stadio Giuseppe Sinigaglia",
+    "accent": "#6fbaff",
+    "secondary": "#f1f5f9",
+    "kit": "#1566b5",
+    "kitDeep": "#0a3766",
+    "crest": "team-assets/10171.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "fiorentina",
+    "code": 8535,
+    "name": "Fiorentina",
+    "ground": "Stadio Artemio Franchi",
+    "accent": "#b79bff",
+    "secondary": "#e6394a",
+    "kit": "#5b2b91",
+    "kitDeep": "#32154f",
+    "crest": "team-assets/8535.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "frosinone",
+    "code": 9891,
+    "name": "Frosinone",
+    "ground": "Stadio Benito Stirpe",
+    "accent": "#ffd64a",
+    "secondary": "#2463ad",
+    "kit": "#f5c400",
+    "kitDeep": "#a47f00",
+    "crest": "team-assets/9891.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "genoa",
+    "code": 10233,
+    "name": "Genoa",
+    "ground": "Stadio Luigi Ferraris",
+    "accent": "#ff7373",
+    "secondary": "#1b2d55",
+    "kit": "#b0182a",
+    "kitDeep": "#12213f",
+    "crest": "team-assets/10233.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "inter",
+    "code": 8636,
+    "name": "Inter",
+    "ground": "San Siro",
+    "accent": "#6ca3ff",
+    "secondary": "#15171c",
+    "kit": "#0f57c4",
+    "kitDeep": "#0a1020",
+    "crest": "team-assets/8636.png",
+    "league": "serie-a",
+    "also": "Internazionale Milan"
+  },
+  {
+    "id": "juventus",
+    "code": 9885,
+    "name": "Juventus",
+    "ground": "Allianz Stadium",
+    "accent": "#f1f1ee",
+    "secondary": "#1b1c1f",
+    "kit": "#35373c",
+    "kitDeep": "#0c0d0f",
+    "crest": "team-assets/9885.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "lazio",
+    "code": 8543,
+    "name": "Lazio",
+    "ground": "Stadio Olimpico",
+    "accent": "#9ed9f7",
+    "secondary": "#f0d36b",
+    "kit": "#7cc0e8",
+    "kitDeep": "#2e7bab",
+    "crest": "team-assets/8543.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "lecce",
+    "code": 9888,
+    "name": "Lecce",
+    "ground": "Via del Mare",
+    "accent": "#ffd84a",
+    "secondary": "#d3202c",
+    "kit": "#d51f2b",
+    "kitDeep": "#7c1017",
+    "crest": "team-assets/9888.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "milan",
+    "code": 8564,
+    "name": "Milan",
+    "ground": "San Siro",
+    "accent": "#ff6259",
+    "secondary": "#1a1718",
+    "kit": "#c9101e",
+    "kitDeep": "#190a0c",
+    "crest": "team-assets/8564.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "monza",
+    "code": 6504,
+    "name": "Monza",
+    "ground": "U-Power Stadium",
+    "accent": "#ff6876",
+    "secondary": "#f4f4f4",
+    "kit": "#dc0f2e",
+    "kitDeep": "#7d091b",
+    "crest": "team-assets/6504.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "napoli",
+    "code": 9875,
+    "name": "Napoli",
+    "ground": "Stadio Diego Armando Maradona",
+    "accent": "#62c6ff",
+    "secondary": "#f3f8fb",
+    "kit": "#0f8fd6",
+    "kitDeep": "#08527e",
+    "crest": "team-assets/9875.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "parma",
+    "code": 10167,
+    "name": "Parma",
+    "ground": "Stadio Ennio Tardini",
+    "accent": "#ffd95a",
+    "secondary": "#2a4fa1",
+    "kit": "#22449a",
+    "kitDeep": "#10245a",
+    "crest": "team-assets/10167.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "roma",
+    "code": 8686,
+    "name": "Roma",
+    "ground": "Stadio Olimpico",
+    "accent": "#ffb84a",
+    "secondary": "#8e1f2f",
+    "kit": "#8e1f2f",
+    "kitDeep": "#4f0d18",
+    "crest": "team-assets/8686.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "sassuolo",
+    "code": 7943,
+    "name": "Sassuolo",
+    "ground": "Mapei Stadium",
+    "accent": "#46d685",
+    "secondary": "#15181a",
+    "kit": "#0d9048",
+    "kitDeep": "#0b1a12",
+    "crest": "team-assets/7943.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "torino",
+    "code": 9804,
+    "name": "Torino",
+    "ground": "Stadio Olimpico Grande Torino",
+    "accent": "#ff8c82",
+    "secondary": "#f0e6d8",
+    "kit": "#8a2432",
+    "kitDeep": "#470f19",
+    "crest": "team-assets/9804.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "udinese",
+    "code": 8600,
+    "name": "Udinese",
+    "ground": "Bluenergy Stadium",
+    "accent": "#dfe5ea",
+    "secondary": "#1a1b1e",
+    "kit": "#3b3f46",
+    "kitDeep": "#101215",
+    "crest": "team-assets/8600.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "venezia",
+    "code": 7881,
+    "name": "Venezia",
+    "ground": "Stadio Pier Luigi Penzo",
+    "accent": "#ff9a4d",
+    "secondary": "#1c6b43",
+    "kit": "#12623b",
+    "kitDeep": "#0c2a1b",
+    "crest": "team-assets/7881.png",
+    "league": "serie-a"
+  },
+  {
+    "id": "angers",
+    "code": 8121,
+    "name": "Angers",
+    "ground": "Stade Raymond Kopa",
+    "accent": "#e7dcc0",
+    "secondary": "#222326",
+    "kit": "#33363b",
+    "kitDeep": "#0c0d0f",
+    "crest": "team-assets/8121.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "auxerre",
+    "code": 8583,
+    "name": "Auxerre",
+    "ground": "Stade de l’Abbé-Deschamps",
+    "accent": "#7db4ff",
+    "secondary": "#f4f6f8",
+    "kit": "#1c63b4",
+    "kitDeep": "#0b3566",
+    "crest": "team-assets/8583.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "brest",
+    "code": 8521,
+    "name": "Brest",
+    "ground": "Stade Francis-Le Blé",
+    "accent": "#ff686b",
+    "secondary": "#f5f1ec",
+    "kit": "#dd1620",
+    "kitDeep": "#7b0b11",
+    "crest": "team-assets/8521.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "le-havre",
+    "code": 9746,
+    "name": "Le Havre",
+    "ground": "Stade Océane",
+    "accent": "#8fd0f5",
+    "secondary": "#17365e",
+    "kit": "#63b1e2",
+    "kitDeep": "#14365f",
+    "crest": "team-assets/9746.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "le-mans",
+    "code": 8682,
+    "name": "Le Mans",
+    "ground": "Stade Marie-Marvingt",
+    "accent": "#ff7070",
+    "secondary": "#f7cf45",
+    "kit": "#cf1a1f",
+    "kitDeep": "#6f0b0f",
+    "crest": "team-assets/8682.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "lens",
+    "code": 8588,
+    "name": "Lens",
+    "ground": "Stade Bollaert-Delelis",
+    "accent": "#ffd93d",
+    "secondary": "#d9202b",
+    "kit": "#e2202c",
+    "kitDeep": "#8a0f17",
+    "crest": "team-assets/8588.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "lille",
+    "code": 8639,
+    "name": "Lille",
+    "ground": "Decathlon Arena",
+    "accent": "#ff6f68",
+    "secondary": "#1f2d5c",
+    "kit": "#df1b22",
+    "kitDeep": "#1b2548",
+    "crest": "team-assets/8639.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "lorient",
+    "code": 8689,
+    "name": "Lorient",
+    "ground": "Stade du Moustoir",
+    "accent": "#ff9457",
+    "secondary": "#1c1b1c",
+    "kit": "#f1662a",
+    "kitDeep": "#8f3510",
+    "crest": "team-assets/8689.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "lyon",
+    "code": 9748,
+    "name": "Lyon",
+    "ground": "Groupama Stadium",
+    "accent": "#8aa9ff",
+    "secondary": "#e3344a",
+    "kit": "#1b449c",
+    "kitDeep": "#a41527",
+    "crest": "team-assets/9748.png",
+    "league": "ligue-1",
+    "also": "Olympique Lyonnais"
+  },
+  {
+    "id": "marseille",
+    "code": 8592,
+    "name": "Marseille",
+    "ground": "Stade Vélodrome",
+    "accent": "#7fd4f7",
+    "secondary": "#f3f8fb",
+    "kit": "#2faee0",
+    "kitDeep": "#0f6a94",
+    "crest": "team-assets/8592.png",
+    "league": "ligue-1",
+    "also": "Olympique"
+  },
+  {
+    "id": "monaco",
+    "code": 9829,
+    "name": "Monaco",
+    "ground": "Stade Louis II",
+    "accent": "#ff6872",
+    "secondary": "#f6f2ee",
+    "kit": "#d8121f",
+    "kitDeep": "#7d0a13",
+    "crest": "team-assets/9829.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "nice",
+    "code": 9831,
+    "name": "Nice",
+    "ground": "Allianz Riviera",
+    "accent": "#ff7168",
+    "secondary": "#1a1718",
+    "kit": "#c8141f",
+    "kitDeep": "#160a0b",
+    "crest": "team-assets/9831.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "paris-fc",
+    "code": 6379,
+    "name": "Paris FC",
+    "ground": "Stade Jean-Bouin",
+    "accent": "#8db2ff",
+    "secondary": "#8fd2f0",
+    "kit": "#17336f",
+    "kitDeep": "#0a1838",
+    "crest": "team-assets/6379.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "paris-saint-germain",
+    "code": 9847,
+    "name": "Paris Saint-Germain",
+    "ground": "Parc des Princes",
+    "accent": "#ff667a",
+    "secondary": "#12305f",
+    "kit": "#12356b",
+    "kitDeep": "#071a38",
+    "crest": "team-assets/9847.png",
+    "league": "ligue-1",
+    "also": "PSG"
+  },
+  {
+    "id": "rennes",
+    "code": 9851,
+    "name": "Rennes",
+    "ground": "Roazhon Park",
+    "accent": "#ff6a68",
+    "secondary": "#171616",
+    "kit": "#d9151c",
+    "kitDeep": "#170909",
+    "crest": "team-assets/9851.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "strasbourg",
+    "code": 9848,
+    "name": "Strasbourg",
+    "ground": "Stade de la Meinau",
+    "accent": "#6fb6ff",
+    "secondary": "#f3f7fb",
+    "kit": "#0f6fc6",
+    "kitDeep": "#083d70",
+    "crest": "team-assets/9848.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "toulouse",
+    "code": 9941,
+    "name": "Toulouse",
+    "ground": "Stadium de Toulouse",
+    "accent": "#bb9cff",
+    "secondary": "#f3f0f8",
+    "kit": "#5d3a8e",
+    "kitDeep": "#2f1b4c",
+    "crest": "team-assets/9941.png",
+    "league": "ligue-1"
+  },
+  {
+    "id": "troyes",
+    "code": 10242,
+    "name": "Troyes",
+    "ground": "Stade de l’Aube",
+    "accent": "#76a8ff",
+    "secondary": "#f3f6fb",
+    "kit": "#144fa8",
+    "kitDeep": "#0a2b5e",
+    "crest": "team-assets/10242.png",
+    "league": "ligue-1"
   }
 ];

@@ -28,7 +28,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 - `season.js`: every season-specific date, ID and source link. Python (`season.py`), the Worker build and Gradle also parse it, so keep it as strict JSON
 - `leagues.js`: the league on screen, its switcher, and live data for leagues outside England. `pagePulse`, `pageSheets`, `pageCommentary` and `pageFixtures` turn a FotMob page into the shapes of the Premier League feeds, so the other scripts need no second version
-- `themes.js`, `theme-appearance.js`: club themes. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
+- `themes.js`, `theme-appearance.js`: themes for all 96 clubs, each with its `league` and, in `also`, other names to search by. The picker shows one league at a time. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
 - `fulltime.js`: final results, projected and historical tables, player totals after full time
 - `live-alerts.js`: one-second live polling, clocks, follows, notifications and sounds
 - `fixtures.js`: schedule and results page

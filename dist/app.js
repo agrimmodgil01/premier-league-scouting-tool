@@ -51,8 +51,8 @@ function syncThemeIcon() {
 }
 syncThemeIcon();
 function clubThemeMatches(club, query) {
-  const name = club.name.toLowerCase().replace(/&/g, 'and');
-  const words = query.toLowerCase().replace(/&/g, 'and').replace(/\butd\b/g, 'united').trim().split(/\s+/);
+  const name = normalized(club.name + ' ' + (club.also || '')).replace(/&/g, 'and');
+  const words = normalized(query).replace(/&/g, 'and').replace(/\butd\b/g, 'united').trim().split(/\s+/);
   return words.every(word => name.includes(word));
 }
 
@@ -61,10 +61,13 @@ function setupThemePicker() {
   const search = $('themeSearch');
   const grid = $('themeClubs');
   const empty = $('themeEmpty');
+  // One league at a time. A search looks through all of them.
   function filterClubs() {
+    const query = search.value.trim(), shown = $('themeLeague').value;
     let count = 0;
     for (const button of grid.children) {
-      button.hidden = !clubThemeMatches(themesById.get(button.dataset.themeChoice), search.value);
+      const club = themesById.get(button.dataset.themeChoice);
+      button.hidden = query ? !clubThemeMatches(club, query) : club.league !== shown;
       if (!button.hidden) count++;
     }
     empty.hidden = count > 0;
@@ -83,6 +86,9 @@ function setupThemePicker() {
         grid.append(button);
       }
     }
+    $('themeTools').firstElementChild.innerHTML = picker('themeLeague', 'League', leagues.map(l => [l.id, l.name]),
+      themesById.get(themeSelect.value)?.league || league.id);
+    $('themeLeague').onchange = () => { search.value = ''; filterClubs(); };
     search.value = '';
     filterClubs();
     for (const button of dialog.querySelectorAll('[data-theme-choice]')) {

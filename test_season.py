@@ -39,10 +39,21 @@ class SeasonTests(unittest.TestCase):
                             .removeprefix("const teamThemes = ").removesuffix(";"))
         venues = (BASE / "dist/preview.js").read_text(encoding="utf-8").split("const venueData={")[1].split("};")[0]
         codes = sorted(SEASON["teamCodes"])
-        self.assertEqual(sorted(t["code"] for t in themes), codes)
+        self.assertEqual(sorted(t["code"] for t in themes if t["league"] == "premier-league"), codes)
+        for league in SEASON["leagues"][1:]:
+            feed = json.loads((BASE / "static/leagues" / league["id"] / "clubs-v1.json").read_text(encoding="utf-8"))
+            self.assertEqual({t["code"]: t["name"] for t in themes if t["league"] == league["id"]},
+                             {c["code"]: c["name"] for c in feed["clubs"]})
+        self.assertEqual(len({t["id"] for t in themes}), len(themes))
         self.assertEqual(sorted(map(int, re.findall(r"^\s*(\d+)\s*:", venues, re.M))), codes)
         for theme in themes:
-            for image in (theme["crest"], theme["photo"]):
+            images = [theme["crest"]]
+            if theme["code"] != 1:  # The stylesheet and the page supply Manchester United's images.
+                images.append(f"team-assets/{theme['code']}.svg")
+            if theme["league"] == "premier-league" or "photo" in theme:
+                images.append(theme["photo"])
+                self.assertTrue(theme["code"] == 1 or theme["credit"]["source"].startswith("https://commons.wikimedia.org/wiki/File:"))
+            for image in images:
                 self.assertTrue((BASE / "static" / image).is_file() or (BASE / "dist" / image).is_file(), image)
 
     def test_no_season_is_hardcoded_elsewhere(self):

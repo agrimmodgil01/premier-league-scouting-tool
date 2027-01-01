@@ -17,6 +17,8 @@ Edit `dist/season.js`. It is strict JSON after `const seasonConfig = `, because 
 ## 2. Promoted and relegated clubs
 
 - [ ] `dist/themes.js`: colours, ground, photo and credit for each club. `kit` and `kitDeep` colour player cards and match backgrounds.
+      Do this for every league: `test_season.py` compares the themes with each league's clubs. `accent` must be light enough to read on black.
+      Photos come from Wikimedia Commons under a licence that allows reuse. Shrink them to 1280 pixels wide. Outside England `photo` is optional: without one, the theme keeps the default stadium.
 - [ ] `static/team-assets/<code>.png`, `.svg` and `.webp`: crest, icon and stadium images. Crests are 320×320 with a white outline. Render them from `resources.premierleague.com/premierleague/badges/rb/t<code>.svg`.
 - [ ] `venueData` in `dist/preview.js`: capacity and coordinates. Update the guide link in `README.md` and recheck every ground.
 - [ ] `CLUB_NAMES` in `refresh_data.py`: only for clubs whose FPL name is shortened.

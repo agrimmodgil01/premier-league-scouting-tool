@@ -173,7 +173,7 @@ test('Pages build preserves dashboard scripts, themes and all four sounds',()=>{
     assert.ok(existsSync(file(path)),path);
   assert.equal(page.match(/<audio id="sound-/g).length,4);
   const themes=JSON.parse(readFileSync(file('themes.js'),'utf8').trim().slice('const teamThemes = '.length,-1));
-  assert.equal(themes.length,20);
+  assert.equal(themes.length,96);
   for (const club of themes) assert.ok(existsSync(file('static/'+club.crest)),club.crest);
   for (const club of themes.filter(t=>t.code!==1)) {
     for (const path of [club.photo,club.splash,'team-assets/'+club.code+'.svg'].filter(Boolean))

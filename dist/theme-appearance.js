@@ -20,7 +20,8 @@ function applyClubTheme(id) {
   root.style.setProperty('--club-secondary', club.secondary);
   root.style.setProperty('--crest-image', themeImage(club.crest));
   // Old Trafford's two existing images are supplied by the stylesheet.
-  if (club.code !== 1) {
+  // A club without a photo keeps the default stadium.
+  if (club.code !== 1 && club.photo) {
     root.style.setProperty('--stadium-image', themeImage(club.photo));
     root.style.setProperty('--splash-image', themeImage(club.splash || club.photo));
   }

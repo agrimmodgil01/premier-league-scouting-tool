@@ -32,21 +32,27 @@ vm.runInContext(fs.readFileSync(__dirname+'/dist/match-centre.js','utf8'),contex
 vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),context);
 const feed = {fplTeams:{1:54,2:94},clubs:[{code:54},{code:94}]};
 
-test('theme search covers the full league and supports common club abbreviations',()=>{
+test('theme search covers every league and supports common club abbreviations',()=>{
   const scope = createContext({});
   const clubs = vm.runInContext(fs.readFileSync(__dirname+'/dist/themes.js','utf8')+'\nteamThemes',scope);
   const source = fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  vm.runInContext(source.match(/^const normalized = .*$/m)[0],scope);
   vm.runInContext(source.slice(source.indexOf('function clubThemeMatches'),source.indexOf('function setupThemePicker')),scope);
   const results = query => Array.from(clubs).filter(club=>scope.clubThemeMatches(club,query)).map(club=>club.name);
-  assert.equal(results('  ').length,20);
+  assert.equal(results('  ').length,96);
   assert.deepEqual(results(' Man  UTD '),['Manchester United']);
   assert.deepEqual(results('man city'),['Manchester City']);
   assert.deepEqual(results('Brighton and Hove'),['Brighton & Hove Albion']);
+  assert.deepEqual(results('bayern munich'),['Bayern München']);
+  assert.deepEqual(results('koln'),['1. FC Köln']);
+  assert.deepEqual(results('inter milan'),['Inter']);
+  assert.deepEqual(results('psg'),['Paris Saint-Germain']);
   assert.deepEqual(results('no matching club'),[]);
   for (const club of clubs) {
-    assert.deepEqual(results(club.name),[club.name]);
+    assert.ok(results(club.name).includes(club.name),club.name);
     const crest = fs.readFileSync(__dirname+'/static/'+club.crest);
-    assert.ok(crest.readUInt32BE(16)>=320 && crest.readUInt32BE(20)>=320,club.name+' crest is too small');
+    const size=club.league==='premier-league'?320:250; // FotMob's largest crest is smaller for a few clubs.
+    assert.ok(crest.readUInt32BE(16)>=size && crest.readUInt32BE(20)>=size,club.name+' crest is too small');
   }
 });
 
@@ -54,7 +60,7 @@ test('all 20 home venues resolve, including league aliases and venue changes',()
   const app=createContext({});
   for (const name of ['themes','preview'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+name+'.js','utf8'),app);
-  const clubs=vm.runInContext('teamThemes',app);
+  const clubs=vm.runInContext("teamThemes.filter(t=>t.league==='premier-league')",app);
   assert.equal(clubs.length,20);
   for (const {ground,code} of clubs) {
     const venue=app.stadiumFor(code,ground+', City');
