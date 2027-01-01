@@ -368,6 +368,8 @@ button.pitch-player:hover .pitch-name{color:var(--accent)}
 #sideTable .league-table{margin:0}#sideTable .scroll{max-height:calc(100dvh - 250px);min-height:340px;scrollbar-width:thin;scrollbar-color:#ffffff3d transparent}
 #sideTable :is(td,th){padding:9px 8px;font-size:14px}#sideTable :is(td,th):first-child{padding-left:18px}#sideTable :is(td,th):last-child{position:static;padding-right:18px;background:none}
 #sideTable :is(td,th):is(:nth-child(n+4):nth-child(-n+8)){display:none}
+/* Long club names wrap so that the points stay in view. */
+#sideTable td:nth-child(2){white-space:normal;min-width:0}
 .side-links{display:flex;gap:8px;margin-top:10px}.side-links .small-btn{flex:1}
 .fixture-day+.fixture-day{margin-top:24px}
 .day-head{margin:0 6px 10px}.day-head .ico{display:none}.day-head small{color:#cbd6cf;font-size:13.5px}

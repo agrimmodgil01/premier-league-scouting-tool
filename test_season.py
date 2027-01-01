@@ -52,7 +52,11 @@ class SeasonTests(unittest.TestCase):
                 images.append(f"team-assets/{theme['code']}.svg")
             if theme["league"] == "premier-league" or "photo" in theme:
                 images.append(theme["photo"])
-                self.assertTrue(theme["code"] == 1 or theme["credit"]["source"].startswith("https://commons.wikimedia.org/wiki/File:"))
+                if theme["code"] != 1:
+                    credit = theme["credit"]
+                    self.assertTrue(credit["source"].startswith("https://commons.wikimedia.org/wiki/File:"))
+                    self.assertTrue(credit["licenseUrl"].startswith("https://creativecommons.org/"), theme["name"])
+                    self.assertTrue(credit["author"] and credit["license"], theme["name"])
             for image in images:
                 self.assertTrue((BASE / "static" / image).is_file() or (BASE / "dist" / image).is_file(), image)
 

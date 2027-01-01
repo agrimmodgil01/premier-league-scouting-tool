@@ -385,7 +385,14 @@ const teamThemes = [
     "kitDeep": "#7e0b12",
     "crest": "team-assets/8315.png",
     "league": "laliga",
-    "also": "Bilbao"
+    "also": "Bilbao",
+    "photo": "team-assets/8315.webp",
+    "credit": {
+      "author": "Marco Almbauer",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Panorama_im_San_Mam%C3%A9s_Stadion.jpg"
+    }
   },
   {
     "id": "atletico-madrid",
@@ -397,7 +404,14 @@ const teamThemes = [
     "kit": "#cb3524",
     "kitDeep": "#272e61",
     "crest": "team-assets/9906.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/9906.webp",
+    "credit": {
+      "author": "Elwin594",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:View_from_the_north_stand.jpg"
+    }
   },
   {
     "id": "barcelona",
@@ -409,7 +423,14 @@ const teamThemes = [
     "kit": "#a50044",
     "kitDeep": "#004d98",
     "crest": "team-assets/8634.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8634.webp",
+    "credit": {
+      "author": "IonutDragu",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Barcelona_-_panoramio_(432).jpg"
+    }
   },
   {
     "id": "celta-vigo",
@@ -421,7 +442,14 @@ const teamThemes = [
     "kit": "#8ac3ee",
     "kitDeep": "#2f74a8",
     "crest": "team-assets/9910.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/9910.webp",
+    "credit": {
+      "author": "Estevoaei",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadio_Abanca_Bala%C3%ADdos.jpg"
+    }
   },
   {
     "id": "deportivo-a-coruna",
@@ -434,7 +462,14 @@ const teamThemes = [
     "kitDeep": "#0a3478",
     "crest": "team-assets/9783.png",
     "league": "laliga",
-    "also": "La Coruña"
+    "also": "La Coruña",
+    "photo": "team-assets/9783.webp",
+    "credit": {
+      "author": "HausOf_Diegoo from Caracas, Venezuela",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadio_de_Riazor_-_2.jpg"
+    }
   },
   {
     "id": "deportivo-alaves",
@@ -446,7 +481,14 @@ const teamThemes = [
     "kit": "#0a3fa4",
     "kitDeep": "#062461",
     "crest": "team-assets/9866.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/9866.webp",
+    "credit": {
+      "author": "Aitorval",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Mendizorrotza.jpg"
+    }
   },
   {
     "id": "elche",
@@ -458,7 +500,14 @@ const teamThemes = [
     "kit": "#0a7a3d",
     "kitDeep": "#04401f",
     "crest": "team-assets/10268.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/10268.webp",
+    "credit": {
+      "author": "Magicloren",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Vista_interior_del_estadio_Mart%C3%ADnez_Valero.jpg"
+    }
   },
   {
     "id": "espanyol",
@@ -470,7 +519,14 @@ const teamThemes = [
     "kit": "#1673c9",
     "kitDeep": "#0a3f78",
     "crest": "team-assets/8558.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8558.webp",
+    "credit": {
+      "author": "RCD Espanyol de Barcelona",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stage_Front_Stadium.jpg"
+    }
   },
   {
     "id": "getafe",
@@ -482,7 +538,14 @@ const teamThemes = [
     "kit": "#0a4bb3",
     "kitDeep": "#062b6b",
     "crest": "team-assets/8305.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8305.webp",
+    "credit": {
+      "author": "Vincenzo.togni",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Coliseum_Alfonso_P%C3%A9rez_in_2018.jpg"
+    }
   },
   {
     "id": "levante",
@@ -494,7 +557,14 @@ const teamThemes = [
     "kit": "#b4053f",
     "kitDeep": "#15377f",
     "crest": "team-assets/8581.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8581.webp",
+    "credit": {
+      "author": "Francesc Fort",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadi_Ciutat_de_Val%C3%A8ncia_interior_2.jpg"
+    }
   },
   {
     "id": "malaga",
@@ -506,7 +576,14 @@ const teamThemes = [
     "kit": "#3f8fd6",
     "kitDeep": "#174f86",
     "crest": "team-assets/9864.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/9864.webp",
+    "credit": {
+      "author": "Leo Hidalgo (@yompyHERE)",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:La_Rosaleda_2014.jpg"
+    }
   },
   {
     "id": "osasuna",
@@ -518,7 +595,14 @@ const teamThemes = [
     "kit": "#c8102e",
     "kitDeep": "#0f1c3f",
     "crest": "team-assets/8371.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8371.webp",
+    "credit": {
+      "author": "Visma17",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadio_El_Sadar.jpg"
+    }
   },
   {
     "id": "racing-santander",
@@ -530,7 +614,14 @@ const teamThemes = [
     "kit": "#16803a",
     "kitDeep": "#0a4520",
     "crest": "team-assets/8696.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8696.webp",
+    "credit": {
+      "author": "Edubermu99",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Fotograf%C3%ADa_Eduardo_Berm%C3%BAdez_para_los_Campos_de_Sport_de_El_Sardinero.jpg"
+    }
   },
   {
     "id": "rayo-vallecano",
@@ -542,7 +633,14 @@ const teamThemes = [
     "kit": "#d9222a",
     "kitDeep": "#7c0f14",
     "crest": "team-assets/8370.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8370.webp",
+    "credit": {
+      "author": "4theliberty",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadio_de_Vallecas_18_de_febrero_de_2025.jpg"
+    }
   },
   {
     "id": "real-betis",
@@ -555,7 +653,14 @@ const teamThemes = [
     "kitDeep": "#045a2e",
     "crest": "team-assets/8603.png",
     "league": "laliga",
-    "also": "Seville"
+    "also": "Seville",
+    "photo": "team-assets/8603.webp",
+    "credit": {
+      "author": "Junta de Andalucía",
+      "license": "CC BY-SA 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:2022_04_23_Final_Copa_del_Rey_-_52029693108.jpg"
+    }
   },
   {
     "id": "real-madrid",
@@ -567,7 +672,14 @@ const teamThemes = [
     "kit": "#31407f",
     "kitDeep": "#141b3f",
     "crest": "team-assets/8633.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8633.webp",
+    "credit": {
+      "author": "Badefa",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadio_Santiago_Bernab%C3%A9u_%E2%80%94_Real_Madrid_Juvenil_A_-_Santiago_Wanderers_Sub-20_(Intercontinental_Sub-20_2026)_%E2%80%94_R%C3%A9cord_de_asistencia_en_un_partido_de_juveniles.jpg"
+    }
   },
   {
     "id": "real-sociedad",
@@ -579,7 +691,14 @@ const teamThemes = [
     "kit": "#0a5ab4",
     "kitDeep": "#053269",
     "crest": "team-assets/8560.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/8560.webp",
+    "credit": {
+      "author": "Bhgh543bgf",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Anoeta_estadioa_10,_Donostia,_Gipuzkoa,_Euskal_Herria.jpg"
+    }
   },
   {
     "id": "sevilla",
@@ -592,7 +711,14 @@ const teamThemes = [
     "kitDeep": "#750a10",
     "crest": "team-assets/8302.png",
     "league": "laliga",
-    "also": "Seville"
+    "also": "Seville",
+    "photo": "team-assets/8302.webp",
+    "credit": {
+      "author": "CarlosVdeHabsburgo",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Estadio_Ram%C3%B3n_S%C3%A1nchez-Pizju%C3%A1n_01.jpg"
+    }
   },
   {
     "id": "valencia",
@@ -604,7 +730,14 @@ const teamThemes = [
     "kit": "#ee7d16",
     "kitDeep": "#9a4c05",
     "crest": "team-assets/10267.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/10267.webp",
+    "credit": {
+      "author": "Anidae",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Panorama_del_Mestalla_antes_del_partido_Valencia-Barcelona_LaLiga_2023-2024.jpg"
+    }
   },
   {
     "id": "villarreal",
@@ -616,7 +749,14 @@ const teamThemes = [
     "kit": "#ffd900",
     "kitDeep": "#a88400",
     "crest": "team-assets/10205.png",
-    "league": "laliga"
+    "league": "laliga",
+    "photo": "team-assets/10205.webp",
+    "credit": {
+      "author": "Frank94Rock",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:ESTADIO3.jpg"
+    }
   },
   {
     "id": "koln",
@@ -629,7 +769,14 @@ const teamThemes = [
     "kitDeep": "#7a0d12",
     "crest": "team-assets/8722.png",
     "league": "bundesliga",
-    "also": "Cologne"
+    "also": "Cologne",
+    "photo": "team-assets/8722.webp",
+    "credit": {
+      "author": "CEphoto, Uwe Aranas",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Cologne-Germany_RheinEnergieStadion-02.jpg"
+    }
   },
   {
     "id": "augsburg",
@@ -641,7 +788,14 @@ const teamThemes = [
     "kit": "#ba3733",
     "kitDeep": "#6e1f1c",
     "crest": "team-assets/8406.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8406.webp",
+    "credit": {
+      "author": "Arne Müseler",
+      "license": "CC BY-SA 3.0 de",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Germany_augsburg_stadium_wwk_arena.jpg"
+    }
   },
   {
     "id": "bayer-leverkusen",
@@ -653,7 +807,14 @@ const teamThemes = [
     "kit": "#e32221",
     "kitDeep": "#1a1113",
     "crest": "team-assets/8178.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8178.webp",
+    "credit": {
+      "author": "Partonez",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:BayArena_from_Grass_Level.jpg"
+    }
   },
   {
     "id": "bayern-munchen",
@@ -666,7 +827,14 @@ const teamThemes = [
     "kitDeep": "#7b0620",
     "crest": "team-assets/9823.png",
     "league": "bundesliga",
-    "also": "Munich"
+    "also": "Munich",
+    "photo": "team-assets/9823.webp",
+    "credit": {
+      "author": "Franci Ravnikar",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+      "source": "https://commons.wikimedia.org/wiki/File:Allianz_Arena_inside,_2008.jpg"
+    }
   },
   {
     "id": "borussia-dortmund",
@@ -678,7 +846,14 @@ const teamThemes = [
     "kit": "#fde100",
     "kitDeep": "#a68f00",
     "crest": "team-assets/9789.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/9789.webp",
+    "credit": {
+      "author": "Marvin Ronsdorf",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Signal_Iduna_Park,_Dortmund,_Germany_(Unsplash).jpg"
+    }
   },
   {
     "id": "borussia-monchengladbach",
@@ -691,7 +866,14 @@ const teamThemes = [
     "kitDeep": "#0c0f0d",
     "crest": "team-assets/9788.png",
     "league": "bundesliga",
-    "also": "Gladbach"
+    "also": "Gladbach",
+    "photo": "team-assets/9788.webp",
+    "credit": {
+      "author": "Käthe u. Bernd Limburg, www.limburg-bernd.de",
+      "license": "CC BY-SA 3.0 de",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadion_im_Borussiapark_01.JPG"
+    }
   },
   {
     "id": "eintracht-frankfurt",
@@ -703,7 +885,14 @@ const teamThemes = [
     "kit": "#c61421",
     "kitDeep": "#17090b",
     "crest": "team-assets/9810.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/9810.webp",
+    "credit": {
+      "author": "Vasyatka1",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Aerial_view_of_Commerzbank-Arena.jpg"
+    }
   },
   {
     "id": "elversberg",
@@ -715,7 +904,14 @@ const teamThemes = [
     "kit": "#3c4046",
     "kitDeep": "#0f1012",
     "crest": "team-assets/8232.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8232.webp",
+    "credit": {
+      "author": "Simon Mannweiler",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:2024-10-26_SVE-HSV_(01).jpg"
+    }
   },
   {
     "id": "freiburg",
@@ -727,7 +923,14 @@ const teamThemes = [
     "kit": "#c4161f",
     "kitDeep": "#1b0b0d",
     "crest": "team-assets/8358.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8358.webp",
+    "credit": {
+      "author": "Andreas Schwarzkopf",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Europa_Park_Stadion_in_Freiburg_mit_Namen_und_Z%C3%A4pfleh%C3%BCtte.jpg"
+    }
   },
   {
     "id": "hamburger-sv",
@@ -740,7 +943,14 @@ const teamThemes = [
     "kitDeep": "#0a2f5e",
     "crest": "team-assets/9790.png",
     "league": "bundesliga",
-    "also": "Hamburg"
+    "also": "Hamburg",
+    "photo": "team-assets/9790.webp",
+    "credit": {
+      "author": "Arne Müseler",
+      "license": "CC BY-SA 3.0 de",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Germany_hamburg_volksparkstadion.jpg"
+    }
   },
   {
     "id": "hoffenheim",
@@ -752,7 +962,14 @@ const teamThemes = [
     "kit": "#1c63b7",
     "kitDeep": "#0c3768",
     "crest": "team-assets/8226.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8226.webp",
+    "credit": {
+      "author": "Lacu Schienred",
+      "license": "CC BY-SA 3.0 de",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/de/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Hoffenheim_CL.jpg"
+    }
   },
   {
     "id": "mainz-05",
@@ -764,7 +981,14 @@ const teamThemes = [
     "kit": "#c3141e",
     "kitDeep": "#700b12",
     "crest": "team-assets/9905.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/9905.webp",
+    "credit": {
+      "author": "Ungry Young Man from Vienna, Austria",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Coface-Arena_(8208664309).jpg"
+    }
   },
   {
     "id": "paderborn",
@@ -776,7 +1000,14 @@ const teamThemes = [
     "kit": "#0f55ad",
     "kitDeep": "#0a1c38",
     "crest": "team-assets/8460.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8460.webp",
+    "credit": {
+      "author": "SW1907",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Benteler-Arena_Paderborn_von_oben_2015.jpg"
+    }
   },
   {
     "id": "rb-leipzig",
@@ -788,7 +1019,14 @@ const teamThemes = [
     "kit": "#d3113a",
     "kitDeep": "#0c2044",
     "crest": "team-assets/178475.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/178475.webp",
+    "credit": {
+      "author": "Markus Unger",
+      "license": "CC BY 2.5",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.5",
+      "source": "https://commons.wikimedia.org/wiki/File:Red_Bull_Arena_Panorama_cropped.jpg"
+    }
   },
   {
     "id": "schalke-04",
@@ -800,7 +1038,14 @@ const teamThemes = [
     "kit": "#0b4fae",
     "kitDeep": "#062c66",
     "crest": "team-assets/10189.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/10189.webp",
+    "credit": {
+      "author": "Walter Koch",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Veltins-arena-2016.jpg"
+    }
   },
   {
     "id": "union-berlin",
@@ -812,7 +1057,14 @@ const teamThemes = [
     "kit": "#e1121a",
     "kitDeep": "#7f0a0f",
     "crest": "team-assets/8149.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8149.webp",
+    "credit": {
+      "author": "LR.127",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadion_An_der_Alten_F%C3%B6rsterei_stadium_in_Berlin,_Germany,_1_-_May_2025.jpg"
+    }
   },
   {
     "id": "vfb-stuttgart",
@@ -824,7 +1076,14 @@ const teamThemes = [
     "kit": "#e32219",
     "kitDeep": "#7d120d",
     "crest": "team-assets/10269.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/10269.webp",
+    "credit": {
+      "author": "w41di290",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:VfB_Stuttgart_-_Hannover_96_-_panoramio_(12).jpg"
+    }
   },
   {
     "id": "werder-bremen",
@@ -836,7 +1095,14 @@ const teamThemes = [
     "kit": "#0f9253",
     "kitDeep": "#07522e",
     "crest": "team-assets/8697.png",
-    "league": "bundesliga"
+    "league": "bundesliga",
+    "photo": "team-assets/8697.webp",
+    "credit": {
+      "author": "Vincenzo.togni",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Weser_Stadium_during_a_Bundesliga_match_between_Werder_Bremen_and_VfB_Stuttgart_(2022).jpg"
+    }
   },
   {
     "id": "atalanta",
@@ -848,7 +1114,14 @@ const teamThemes = [
     "kit": "#1f6bbd",
     "kitDeep": "#0d1420",
     "crest": "team-assets/8524.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8524.webp",
+    "credit": {
+      "author": "Vincenzo.togni",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Gewiss_Stadium_in_2020.jpg"
+    }
   },
   {
     "id": "bologna",
@@ -860,7 +1133,14 @@ const teamThemes = [
     "kit": "#a51f2f",
     "kitDeep": "#1a2c5c",
     "crest": "team-assets/9857.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/9857.webp",
+    "credit": {
+      "author": "Vincenzo.togni",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:The_Stadio_Renato_Dall%E2%80%98Ara_during_a_Serie_A_match_between_Bologna_FC_and_UC_Sampdoria.jpg"
+    }
   },
   {
     "id": "cagliari",
@@ -872,7 +1152,14 @@ const teamThemes = [
     "kit": "#b01f33",
     "kitDeep": "#152a55",
     "crest": "team-assets/8529.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8529.webp",
+    "credit": {
+      "author": "Sandrino 14",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Unipol_Domus_from_Distinti_2026.jpg"
+    }
   },
   {
     "id": "como",
@@ -884,7 +1171,14 @@ const teamThemes = [
     "kit": "#1566b5",
     "kitDeep": "#0a3766",
     "crest": "team-assets/10171.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/10171.webp",
+    "credit": {
+      "author": "Kaitu",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadium_Giuseppe_Sinigaglia_seen_from_Monte_Croce.jpg"
+    }
   },
   {
     "id": "fiorentina",
@@ -896,7 +1190,14 @@ const teamThemes = [
     "kit": "#5b2b91",
     "kitDeep": "#32154f",
     "crest": "team-assets/8535.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8535.webp",
+    "credit": {
+      "author": "Sailko",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Firenze,_stadio_artemio_franchi,_campo_da_gioco,_05.jpg"
+    }
   },
   {
     "id": "frosinone",
@@ -908,7 +1209,14 @@ const teamThemes = [
     "kit": "#f5c400",
     "kitDeep": "#a47f00",
     "crest": "team-assets/9891.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/9891.webp",
+    "credit": {
+      "author": "Antonio Ferentini",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Benito_stirpe_stadium_night_af.jpg"
+    }
   },
   {
     "id": "genoa",
@@ -920,7 +1228,14 @@ const teamThemes = [
     "kit": "#b0182a",
     "kitDeep": "#12213f",
     "crest": "team-assets/10233.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/10233.webp",
+    "credit": {
+      "author": "Gabriel Rinaldi",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadio_Luigi_Ferraris_di_Genova.jpg"
+    }
   },
   {
     "id": "inter",
@@ -933,7 +1248,14 @@ const teamThemes = [
     "kitDeep": "#0a1020",
     "crest": "team-assets/8636.png",
     "league": "serie-a",
-    "also": "Internazionale Milan"
+    "also": "Internazionale Milan",
+    "photo": "team-assets/8636.webp",
+    "credit": {
+      "author": "Zakarie Faibis",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:San_Siro_Stadium_01.jpg"
+    }
   },
   {
     "id": "juventus",
@@ -945,7 +1267,14 @@ const teamThemes = [
     "kit": "#35373c",
     "kitDeep": "#0c0d0f",
     "crest": "team-assets/9885.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/9885.webp",
+    "credit": {
+      "author": "Gabriele Barberis",
+      "license": "CC BY-SA 3.0 it",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/it/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Inside_Juventus_Stadium_(3).jpg"
+    }
   },
   {
     "id": "lazio",
@@ -957,7 +1286,14 @@ const teamThemes = [
     "kit": "#7cc0e8",
     "kitDeep": "#2e7bab",
     "crest": "team-assets/8543.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8543.webp",
+    "credit": {
+      "author": "filip bossuyt",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:2024_European_Athletics_Championships_%E2%80%93_Stadio_Olimpico.jpg"
+    }
   },
   {
     "id": "lecce",
@@ -969,7 +1305,14 @@ const teamThemes = [
     "kit": "#d51f2b",
     "kitDeep": "#7c1017",
     "crest": "team-assets/9888.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/9888.webp",
+    "credit": {
+      "author": "ParisTaras",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadio_Via_del_Mare_-_Lecce.jpg"
+    }
   },
   {
     "id": "milan",
@@ -981,7 +1324,14 @@ const teamThemes = [
     "kit": "#c9101e",
     "kitDeep": "#190a0c",
     "crest": "team-assets/8564.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8564.webp",
+    "credit": {
+      "author": "Zakarie Faibis",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:San_Siro_Stadium_10.jpg"
+    }
   },
   {
     "id": "monza",
@@ -993,7 +1343,14 @@ const teamThemes = [
     "kit": "#dc0f2e",
     "kitDeep": "#7d091b",
     "crest": "team-assets/6504.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/6504.webp",
+    "credit": {
+      "author": "Simonemb",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Tribuna_nuova_monza.jpg"
+    }
   },
   {
     "id": "napoli",
@@ -1005,7 +1362,14 @@ const teamThemes = [
     "kit": "#0f8fd6",
     "kitDeep": "#08527e",
     "crest": "team-assets/9875.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/9875.webp",
+    "credit": {
+      "author": "Joris",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadio_Diego_Armando_Maradona_(3).jpg"
+    }
   },
   {
     "id": "parma",
@@ -1017,7 +1381,14 @@ const teamThemes = [
     "kit": "#22449a",
     "kitDeep": "#10245a",
     "crest": "team-assets/10167.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/10167.webp",
+    "credit": {
+      "author": "Fra Casa",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:Parma-Lazio_1_dicembre_2024.jpg"
+    }
   },
   {
     "id": "roma",
@@ -1029,7 +1400,14 @@ const teamThemes = [
     "kit": "#8e1f2f",
     "kitDeep": "#4f0d18",
     "crest": "team-assets/8686.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8686.webp",
+    "credit": {
+      "author": "DoubleJack92",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Panoramica_dello_Stadio_Olimpico_(Roma).jpg"
+    }
   },
   {
     "id": "sassuolo",
@@ -1041,7 +1419,14 @@ const teamThemes = [
     "kit": "#0d9048",
     "kitDeep": "#0b1a12",
     "crest": "team-assets/7943.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/7943.webp",
+    "credit": {
+      "author": "Paskwiki",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Sassuolo-Napoli_2014-2015.JPG"
+    }
   },
   {
     "id": "torino",
@@ -1053,7 +1438,14 @@ const teamThemes = [
     "kit": "#8a2432",
     "kitDeep": "#470f19",
     "crest": "team-assets/9804.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/9804.webp",
+    "credit": {
+      "author": "Asgaw, cropped by Blackcat",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadio_Olimpico_Torino_2017_cropped.jpg"
+    }
   },
   {
     "id": "udinese",
@@ -1065,7 +1457,14 @@ const teamThemes = [
     "kit": "#3b3f46",
     "kitDeep": "#101215",
     "crest": "team-assets/8600.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/8600.webp",
+    "credit": {
+      "author": "Matteo.favi",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:DaciArena.jpg"
+    }
   },
   {
     "id": "venezia",
@@ -1077,7 +1476,14 @@ const teamThemes = [
     "kit": "#12623b",
     "kitDeep": "#0c2a1b",
     "crest": "team-assets/7881.png",
-    "league": "serie-a"
+    "league": "serie-a",
+    "photo": "team-assets/7881.webp",
+    "credit": {
+      "author": "kallerna",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Venezia_-_Empoli_Serie_A_04012025_Stadio_Pier_Luigi_Penzo_17.jpg"
+    }
   },
   {
     "id": "angers",
@@ -1089,7 +1495,14 @@ const teamThemes = [
     "kit": "#33363b",
     "kitDeep": "#0c0d0f",
     "crest": "team-assets/8121.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8121.webp",
+    "credit": {
+      "author": "M. Mouchoir",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:SCOHAC.JPG"
+    }
   },
   {
     "id": "auxerre",
@@ -1101,7 +1514,14 @@ const teamThemes = [
     "kit": "#1c63b4",
     "kitDeep": "#0b3566",
     "crest": "team-assets/8583.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8583.webp",
+    "credit": {
+      "author": "Zakarie Faibis",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_de_l'Abb%C3%A9_Deschamps.jpg"
+    }
   },
   {
     "id": "brest",
@@ -1113,7 +1533,14 @@ const teamThemes = [
     "kit": "#dd1620",
     "kitDeep": "#7b0b11",
     "crest": "team-assets/8521.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8521.webp",
+    "credit": {
+      "author": "El Funcionario",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_Francis-Le_Bl%C3%A9.JPG"
+    }
   },
   {
     "id": "le-havre",
@@ -1125,7 +1552,14 @@ const teamThemes = [
     "kit": "#63b1e2",
     "kitDeep": "#14365f",
     "crest": "team-assets/9746.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/9746.webp",
+    "credit": {
+      "author": "AxelCFC",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Br%C3%A9sil_Ghana_au_Havre.jpg"
+    }
   },
   {
     "id": "le-mans",
@@ -1137,7 +1571,14 @@ const teamThemes = [
     "kit": "#cf1a1f",
     "kitDeep": "#6f0b0f",
     "crest": "team-assets/8682.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8682.webp",
+    "credit": {
+      "author": "Broken72",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Le_mans_fc_laval.jpg"
+    }
   },
   {
     "id": "lens",
@@ -1149,7 +1590,14 @@ const teamThemes = [
     "kit": "#e2202c",
     "kitDeep": "#8a0f17",
     "crest": "team-assets/8588.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8588.webp",
+    "credit": {
+      "author": "Giåm",
+      "license": "CC BY 2.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Tribune_Marek.jpg"
+    }
   },
   {
     "id": "lille",
@@ -1161,7 +1609,14 @@ const teamThemes = [
     "kit": "#df1b22",
     "kitDeep": "#1b2548",
     "crest": "team-assets/8639.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8639.webp",
+    "credit": {
+      "author": "Liondartois",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Lille_vs_PSG_2019_-_Stade_Pierre_Mauroy.jpg"
+    }
   },
   {
     "id": "lorient",
@@ -1173,7 +1628,14 @@ const teamThemes = [
     "kit": "#f1662a",
     "kitDeep": "#8f3510",
     "crest": "team-assets/8689.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/8689.webp",
+    "credit": {
+      "author": "NORMOTE",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_du_Moustoir.jpg"
+    }
   },
   {
     "id": "lyon",
@@ -1186,7 +1648,14 @@ const teamThemes = [
     "kitDeep": "#a41527",
     "crest": "team-assets/9748.png",
     "league": "ligue-1",
-    "also": "Olympique Lyonnais"
+    "also": "Olympique Lyonnais",
+    "photo": "team-assets/9748.webp",
+    "credit": {
+      "author": "Alexis Klein",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Int%C3%A9rieur_POL.JPG"
+    }
   },
   {
     "id": "marseille",
@@ -1199,7 +1668,14 @@ const teamThemes = [
     "kitDeep": "#0f6a94",
     "crest": "team-assets/8592.png",
     "league": "ligue-1",
-    "also": "Olympique"
+    "also": "Olympique",
+    "photo": "team-assets/8592.webp",
+    "credit": {
+      "author": "Hombrey",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_V%C3%A9lodrome_(20150405).jpg"
+    }
   },
   {
     "id": "monaco",
@@ -1211,7 +1687,14 @@ const teamThemes = [
     "kit": "#d8121f",
     "kitDeep": "#7d0a13",
     "crest": "team-assets/9829.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/9829.webp",
+    "credit": {
+      "author": "Ing-renault06",
+      "license": "CC0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+      "source": "https://commons.wikimedia.org/wiki/File:StadeLouisII-MonacoNice.jpg"
+    }
   },
   {
     "id": "nice",
@@ -1223,7 +1706,14 @@ const teamThemes = [
     "kit": "#c8141f",
     "kitDeep": "#160a0b",
     "crest": "team-assets/9831.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/9831.webp",
+    "credit": {
+      "author": "Mirasol",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Allianzcoupdenvoi.jpg"
+    }
   },
   {
     "id": "paris-fc",
@@ -1235,7 +1725,14 @@ const teamThemes = [
     "kit": "#17336f",
     "kitDeep": "#0a1838",
     "crest": "team-assets/6379.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/6379.webp",
+    "credit": {
+      "author": "Mickael Denet",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Abords_du_Stade_Jean-Bouin_avant_les_finales_de_la_Coupe_du_Monde_2014.jpg"
+    }
   },
   {
     "id": "paris-saint-germain",
@@ -1248,7 +1745,14 @@ const teamThemes = [
     "kitDeep": "#071a38",
     "crest": "team-assets/9847.png",
     "league": "ligue-1",
-    "also": "PSG"
+    "also": "PSG",
+    "photo": "team-assets/9847.webp",
+    "credit": {
+      "author": "Zakarie Faibis",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Parc_des_Princes_depuis_le_parcage_visiteurs_06.jpg"
+    }
   },
   {
     "id": "rennes",
@@ -1260,7 +1764,14 @@ const teamThemes = [
     "kit": "#d9151c",
     "kitDeep": "#170909",
     "crest": "team-assets/9851.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/9851.webp",
+    "credit": {
+      "author": "S. Plaine",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_RDL_Trib_VdRennes.JPG"
+    }
   },
   {
     "id": "strasbourg",
@@ -1272,7 +1783,14 @@ const teamThemes = [
     "kit": "#0f6fc6",
     "kitDeep": "#083d70",
     "crest": "team-assets/9848.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/9848.webp",
+    "credit": {
+      "author": "Gzen92",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_de_la_Meinau_-_Vue_g%C3%A9n%C3%A9rale_du_stade.jpg"
+    }
   },
   {
     "id": "toulouse",
@@ -1284,7 +1802,14 @@ const teamThemes = [
     "kit": "#5d3a8e",
     "kitDeep": "#2f1b4c",
     "crest": "team-assets/9941.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/9941.webp",
+    "credit": {
+      "author": "Fantafluflu",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stadium_TFC_LOSC_mai2013.JPG"
+    }
   },
   {
     "id": "troyes",
@@ -1296,6 +1821,13 @@ const teamThemes = [
     "kit": "#144fa8",
     "kitDeep": "#0a2b5e",
     "crest": "team-assets/10242.png",
-    "league": "ligue-1"
+    "league": "ligue-1",
+    "photo": "team-assets/10242.webp",
+    "credit": {
+      "author": "User:GodOfKittens",
+      "license": "CC BY-SA 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Stade_de_L'Aube.jpeg"
+    }
   }
 ];
