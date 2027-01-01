@@ -104,6 +104,10 @@ The club refresh retains completed reports as the season progresses. To rebuild 
 
 ## Android APK
 
+Download the latest version from [Releases](https://github.com/agrimmodgil01/premier-league-scouting-tool/releases). Merging a new `versionName` to `main` publishes a release automatically.
+
+Every APK must be signed with the same key, or phones refuse the update. Save that keystore, encoded as Base64, in the repository secret `ANDROID_KEYSTORE_BASE64`. An Android Studio `debug.keystore` needs nothing else. For any other keystore, also set `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and, if it differs, `ANDROID_KEY_PASSWORD`. Without the first secret, releases are published without an APK. Add the secret and run the [Android release workflow](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/release.yml) to attach it.
+
 Open the android folder in Android Studio, or use the Gradle wrapper with JDK 21 and Android SDK Platform 36.1 installed. On Windows, run the following from the android folder.
 
 ```powershell
