@@ -75,4 +75,3 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 Remove each entry once it is fixed.
 
 1. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.
-2. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
