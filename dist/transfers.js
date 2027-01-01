@@ -1,6 +1,7 @@
 // Transfers page: what the press reports, every done deal, and both club by club.
 // The Worker reads the sources, for the app and Streamlit too. Outlets are listed there with their addresses.
 const outlets=[
+  {id:'romano',name:'Fabrizio Romano',video:true},
   {id:'ornstein',name:'The Athletic'},
   {id:'athletic',name:'The Athletic'},
   {id:'espn',name:'ESPN'},
@@ -21,26 +22,34 @@ const leagueOutlets=source=>outlets.filter(o=>!o.league || o.league===source.id)
 const plainName=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 // Names that contain one of our clubs but belong to another side.
 const otherClubs=['Inter Miami','Bayern II','Barcelona SC','Everton de Vina','Union Saint-Gilloise','Union SG','Racing Club','Paris FC Women'];
-let clubWords;
-function storyClubs(text) {
-  if (!clubWords) {
-    const names=new Map(otherClubs.map(name=>[name,null]));
-    for (const club of teamThemes) for (const name of [club.name,...club.press || []]) names.set(plainName(name),club);
+// Video titles are in capitals and shorten the biggest clubs further. "NICE" there is more often the word than the club.
+const shortClubs={'UNITED':'Manchester United','UTD':'Manchester United','CITY':'Manchester City','REAL':'Real Madrid'};
+const clubWords={};
+function storyClubs(text,capitals=false) {
+  if (!clubWords[capitals]) {
+    const style=name=>capitals?name.toUpperCase():name;
+    const names=new Map(otherClubs.map(name=>[style(name),null]));
+    for (const club of teamThemes) for (const name of [club.name,...club.press || []]) names.set(style(plainName(name)),club);
+    if (capitals) {
+      names.delete('NICE');
+      for (const [short,name] of Object.entries(shortClubs)) names.set(short,teamThemes.find(t=>t.name===name));
+    }
     // The longest name that fits wins, so "Real Sociedad" is never read as another club.
     const list=[...names.keys()].sort((a,b)=>b.length-a.length).map(name=>name.replaceAll('.','\\.'));
-    clubWords={names,find:new RegExp('(^|[^\\p{L}\\p{N}])('+list.join('|')+')(?![\\p{L}\\p{N}])','gu')};
+    clubWords[capitals]={names,find:new RegExp('(^|[^\\p{L}\\p{N}])('+list.join('|')+')(?![\\p{L}\\p{N}])','gu')};
   }
   const found=new Set();
-  for (const match of plainName(text).matchAll(clubWords.find)) found.add(clubWords.names.get(match[2]));
+  for (const match of plainName(text).matchAll(clubWords[capitals].find)) found.add(clubWords[capitals].names.get(match[2]));
   found.delete(null);
   return [...found];
 }
 // A story belongs to a league when it names one of its clubs or the league itself. One about the whole market follows in every league.
+const titleClubs=story=>storyClubs(story.title,!!story.outlet.video);
 function storyScope(story,source) {
-  const clubs=storyClubs(story.title+' . '+story.text);
+  const clubs=story.outlet.video?titleClubs(story):storyClubs(story.title+' . '+story.text);
   if (clubs.length) return clubs.some(club=>club.league===source.id)?'league':null;
   const named=leagues.filter(l=>story.title.includes(l.name));
-  return named.includes(source)?'league':!named.length && /\btransfer/i.test(story.title)?'europe':null;
+  return named.includes(source)?'league':!named.length && (story.outlet.video || /\btransfer/i.test(story.title))?'europe':null;
 }
 // Only a full name, or a surname that fits one player at a club in the headline, brings up a photo.
 function storyPlayer(title,clubs) {
@@ -56,7 +65,7 @@ function storyPlayer(title,clubs) {
 }
 function leagueStories(source=league) {
   const seen=new Set();
-  return leagueOutlets(source).flatMap(outlet=>(stories.get(outlet.id) || []).map(story=>({...story,outlet,scope:storyScope(story,source)})))
+  return leagueOutlets(source).flatMap(outlet=>(stories.get(outlet.id) || []).map(story=>({...story,outlet})).map(story=>({...story,scope:storyScope(story,source)})))
     .filter(story=>story.scope && !seen.has(story.title) && seen.add(story.title))
     .sort((a,b)=>(a.scope==='europe')-(b.scope==='europe') || b.at-a.at);
 }
@@ -109,14 +118,17 @@ const feeTag=deal=>'<span class="fee-tag'+(deal.loan?' loan':deal.fee?' paid':''
 const dealPhoto=deal=>playerAvatar({name:deal.name,fotmob:deal.id,league:'fotmob'});
 
 /* The page */
-const readMore=story=>'Read on '+escapeText(story.outlet.name)+(story.outlet.lang?' <small>in '+story.outlet.lang+'</small>':'')+
+// YouTube's own small icon, unchanged as its rules ask. It opens the video with the rest of the row.
+const videoMark='<svg class="video-mark" viewBox="0 0 22.84 16" width="20" height="14" aria-hidden="true"><path fill="#f03" d="M2.5,15.52c-.98-.27-1.75-1.05-2.04-2.02-.47-1.79-.47-5.51-.47-5.51,0,0,0-3.72.47-5.49C.75,1.52,1.52.75,2.5.48c1.77-.48,8.91-.48,8.91-.48,0,0,7.16,0,8.93.48,1,.27,1.75,1.03,2.02,2.02.48,1.77.48,5.49.48,5.49,0,0,0,3.72-.48,5.51-.27.97-1.02,1.75-2.02,2.02-1.77.48-8.93.48-8.93.48,0,0-7.14,0-8.91-.48ZM9.14,11.43l5.92-3.44-5.92-3.42v6.86Z"/><path fill="#fff" d="M9.14 11.43 15.07 7.99 9.14 4.57z"/></svg>';
+const videoTerms=' Videos come from YouTube. By using them you agree to its <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Terms of Service</a> and the <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.';
+const readMore=story=>(story.outlet.video?'Watch on YouTube':'Read on '+escapeText(story.outlet.name))+(story.outlet.lang?' <small>in '+story.outlet.lang+'</small>':'')+
   '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>';
 function storyRow(story) {
-  const clubs=storyClubs(story.title), player=storyPlayer(story.title,clubs);
+  const clubs=titleClubs(story), player=storyPlayer(story.title,clubs);
   const badge=clubs.find(club=>club.league===league.id) || clubs[0] || storyClubs(story.text).find(club=>club.league===league.id);
   return '<a class="story" href="'+escapeText(story.url)+'" target="_blank" rel="noopener noreferrer">'+
     (player?playerAvatar(player):'<span class="story-badge'+(badge?'':' league-disc')+'" aria-hidden="true">'+'<img alt="" decoding="async" src="'+(badge?crestUrl(badge.code,'small/'):leagueLogo(league))+'" onerror="this.hidden=true"></span>')+
-    '<span class="story-text"><span class="story-source"><b>'+escapeText(story.outlet.name)+'</b>'+(story.by?'<span>'+escapeText(story.by)+'</span>':'')+
+    '<span class="story-text"><span class="story-source"><b>'+escapeText(story.outlet.name)+'</b>'+(story.outlet.video?videoMark+'<span>YouTube</span>':story.by?'<span>'+escapeText(story.by)+'</span>':'')+
     '<time datetime="'+new Date(story.at).toISOString()+'">'+storyAge(story.at)+'</time></span>'+
     '<strong'+(story.outlet.lang?' lang="'+(story.outlet.lang==='German'?'de':'es')+'"':'')+'>'+escapeText(story.title)+'</strong>'+
     (clubs.length?'<span class="story-clubs">'+clubs.slice(0,3).map(club=>clubLabel(club.name,club.code)).join('')+'</span>':'')+
@@ -169,7 +181,7 @@ const dealRow=deal=>'<li class="deal">'+dealPhoto(deal)+'<div><div class="deal-t
 
 // Each club's signings, departures and stories since this window's first deals. The busiest clubs come first.
 function clubBusiness() {
-  const since=transferWindow()?.since ?? 0, done=(deals.get(league.id) || []).filter(d=>Date.parse(d.date)>=since), talk=leagueStories().map(story=>({story,clubs:storyClubs(story.title)}));
+  const since=transferWindow()?.since ?? 0, done=(deals.get(league.id) || []).filter(d=>Date.parse(d.date)>=since), talk=leagueStories().map(story=>({story,clubs:titleClubs(story)}));
   return teamThemes.filter(t=>t.league===league.id).map(club=>({club,
     joined:done.filter(d=>dealClub(d.to.id)===club),left:done.filter(d=>dealClub(d.from.id)===club),
     talk:talk.filter(t=>t.clubs.includes(club)).map(t=>t.story)}))
@@ -237,7 +249,7 @@ function drawTransfers() {
   const rows=transferView==='rumours'?shown.map((story,i)=>(story.scope==='europe' && list[i-1]?.scope!=='europe'?'<h2 class="stories-head">Across Europe</h2>':'')+storyRow(story)):
     transferView==='clubs'?[]:shown.map(transferView==='confirmed'?dealCard:dealRow);
   const last=drawnTransfers, next={view:transferView,rows,
-    foot:rows.length?foot(transferView==='rumours'?'Headlines belong to the outlets named. Tap one to read the full story.':
+    foot:rows.length?foot(transferView==='rumours'?'Headlines belong to the outlets named. Tap one for the full story.'+(shown.some(story=>story.outlet.video)?videoTerms:''):
       'Deals from <a href="https://www.fotmob.com/leagues/'+league.fotmob+'/transfers" target="_blank" rel="noopener">FotMob</a>'):'',
     html:rows.length?'':transferView==='clubs' && (deals.has(league.id) || leagueStories().length)?clubBoard():transferState()};
   drawnTransfers=next;

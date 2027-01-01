@@ -64,9 +64,12 @@ function transferPage(html,id) {
 
 // Transfer stories from outlets that let an app show their headlines. ESPN publishes a feed for it, on the terms that the
 // headline stays as written, links to ESPN's page and names ESPN. The others post theirs from verified accounts on Bluesky,
-// whose public posts any app may show. Only the headline is shown, always with its outlet and a link to the story.
+// whose public posts any app may show. Fabrizio Romano has no verified account there, so his videos come from YouTube's own
+// service, which needs the free key YOUTUBE_KEY. Only the headline is shown, always with its outlet and a link to the story.
 const bluesky='https://public.api.bsky.app/xrpc/app.bsky.feed.getAuthorFeed?filter=posts_no_replies&limit=100&actor=';
 export const outlets={
+  // His uploads list on youtube.com/@FabrizioRomanoYT. He posts several round-ups a day, which date quickly.
+  romano:{uploads:'UUX1em-uaFMS02Rrk_Bowyng',days:4},
   ornstein:{account:'david-ornstein.bsky.social',by:'David Ornstein'},
   athletic:{account:'theathleticfc.bsky.social'},
   espn:{feed:'https://www.espn.com/espn/rss/soccer/news'},
@@ -108,11 +111,25 @@ function postStories({feed}) {
     return {title:plainText(card?.title),text:plainText(card?.description),url:card?.uri,at:post.record.createdAt};
   });
 }
+const youtube='https://www.googleapis.com/youtube/v3/';
+const readYouTube=(path,env)=>fetch(youtube+path,{headers:{'X-goog-api-key':env.YOUTUBE_KEY},signal:AbortSignal.timeout(15000)});
+// Full videos only: his short clips are mostly fun and adverts, and the list does not give a length.
+async function videoStories({items},env) {
+  if (!Array.isArray(items)) throw Error('Missing videos');
+  const ids=items.map(item=>item.contentDetails.videoId).filter(id=>/^[\w-]{11}$/.test(id));
+  if (!ids.length) return [];
+  const response=await readYouTube('videos?part=snippet,contentDetails&maxResults=50&id='+ids.join(','),env);
+  if (!response.ok) throw Error('Upstream '+response.status);
+  return (await response.json()).items.filter(({contentDetails})=>{
+    const [,hours,minutes]=contentDetails.duration?.match(/^PT(?:(\d+)H)?(?:(\d+)M)?/) || [];
+    return hours || minutes>3;
+  }).map(({id,snippet})=>({title:snippet.title,text:'',url:'https://www.youtube.com/watch?v='+id,at:snippet.publishedAt}));
+}
 // The newest of each headline from the last three weeks. An outlet often posts a story twice.
-function transferStories(rows,{lang,by},now=Date.now()) {
+function transferStories(rows,{lang,by,uploads,days=21},now=Date.now()) {
   const seen=new Set();
-  return {at:now,items:rows.map(row=>({...row,at:Date.parse(row.at)})).filter(row=>/^https?:\/\//.test(row.url) && row.at>now-21*24*hour && row.at<now+hour)
-    .sort((a,b)=>b.at-a.at).filter(({title,text})=>title && isTransfer(title,text,lang) && !seen.has(title) && seen.add(title))
+  return {at:now,items:rows.map(row=>({...row,at:Date.parse(row.at)})).filter(row=>/^https?:\/\//.test(row.url) && row.at>now-days*24*hour && row.at<now+hour)
+    .sort((a,b)=>b.at-a.at).filter(({title,text})=>title && (uploads || isTransfer(title,text,lang)) && !seen.has(title) && seen.add(title))
     .map(({title,text,url,at,by:author})=>({title,text:text.slice(0,300),url,at,...((by || author) && {by:by || author})}))};
 }
 
@@ -207,7 +224,7 @@ async function readScores(source,season,env,now=Date.now()) {
 export function createWorker(sources,season) {
   const reading=new Map(); // Requests at the same moment share one check.
   const reports=new Set(Object.values(sources).map(String)), others=(season.leagues || []).map(l=>l.fotmob);
-  function route(path) {
+  function route(path,env) {
     if (path==='/live/fixtures') return [fantasy+'/fixtures/',25,async r=>schedule(await r.json())];
     if (path==='/live/table') return [league+'/v5/competitions/8/seasons/'+season.id+'/standings?live=false',25];
     if (path==='/live/players') return [fantasy+'/bootstrap-static/',25,async r=>roster(await r.json(),season)];
@@ -222,6 +239,9 @@ export function createWorker(sources,season) {
       return ['https://www.fotmob.com/leagues/'+name+'/transfers',300,async r=>transferPage(await r.text(),Number(name))];
     if (part==='rumours' && Object.hasOwn(outlets,name)) {
       const outlet=outlets[name];
+      // Without a key the list is simply empty, so the other outlets show as usual.
+      if (outlet.uploads) return [env.YOUTUBE_KEY && youtube+'playlistItems?part=contentDetails&maxResults=50&playlistId='+outlet.uploads,600,
+        async r=>transferStories(r?await videoStories(await r.json(),env):[],outlet),{'X-goog-api-key':env.YOUTUBE_KEY}];
       return [outlet.feed || bluesky+outlet.account,300,async r=>transferStories(outlet.feed?feedStories(await r.text()):postStories(await r.json()),outlet)];
     }
     // New matches appear between deployments, so other leagues are checked by the league named on the page.
@@ -234,7 +254,7 @@ export function createWorker(sources,season) {
       if (!url.pathname.startsWith('/live/')) return env.ASSETS.fetch(request);
       if (request.method!=='GET') return new Response(null,{status:405,headers:{Allow:'GET'}});
       const quick=(season.leagues || []).find(l=>l.scores && url.pathname==='/live/scores/'+l.fotmob);
-      const endpoint=route(url.pathname);
+      const endpoint=route(url.pathname,env);
       if (!(endpoint || quick) || url.search) return new Response(null,{status:404});
       const cache=caches.default;
       const key=new Request(url.href);
@@ -252,16 +272,16 @@ export function createWorker(sources,season) {
         ctx.waitUntil(cache.put(key,result.clone()));
         return result;
       }
-      const [src,ttl,parse=r=>r.json()]=endpoint;
+      const [src,ttl,parse=r=>r.json(),headers]=endpoint;
       try {
-        const response=await fetch(src,{headers:{'User-Agent':'Touchline-Scouting/1.7'},
-          signal:AbortSignal.timeout(15000)});
-        if (!response.ok) throw Error('Upstream '+response.status);
+        const response=src?await fetch(src,{headers:{'User-Agent':'Touchline-Scouting/1.7',...headers},
+          signal:AbortSignal.timeout(15000)}):null;
+        if (response && !response.ok) throw Error('Upstream '+response.status);
         const data=await parse(response);
         // Other leagues' pages stay the same until FotMob renews them, so keep each copy until then.
         const paged=others.length && (/^\/live\/(league|transfers)\//.test(url.pathname) ||
           others.includes(Number(data.general?.leagueId)));
-        const life=paged?pageLife(response.headers):0;
+        const life=paged && response?pageLife(response.headers):0;
         const result=Response.json(data,{headers:{'Cache-Control':'public, max-age='+Math.max(ttl,life),
           ...(life && {'X-Fresh-Until':String(Date.now()+life*1000)}),'X-Content-Type-Options':'nosniff'}});
         ctx.waitUntil(cache.put(key,result.clone()));

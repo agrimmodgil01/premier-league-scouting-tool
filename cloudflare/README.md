@@ -17,7 +17,16 @@ Connect the GitHub repository to Pages with these settings.
 
 ### Transfers
 
-`/live/transfers/<league>` returns a league's latest deals from FotMob. `/live/rumours/<outlet>` returns transfer headlines from one of the `outlets` in `worker.mjs`, which needs no key. Each outlet has its own address, so a failure never affects the others.
+`/live/transfers/<league>` returns a league's latest deals from FotMob. `/live/rumours/<outlet>` returns transfer headlines from one of the `outlets` in `worker.mjs`, and only Fabrizio Romano's videos need a key. Each outlet has its own address, so a failure never affects the others.
+
+His videos come from the YouTube Data API. Each check costs 2 of the 10,000 free units a day, and one answer is kept for ten minutes. Without a key, his list is empty.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project, open **APIs & Services → Library** and enable **YouTube Data API v3**. It needs no billing account.
+2. Under **APIs & Services → Credentials**, choose **Create credentials → API key**. Restrict the key to **YouTube Data API v3**. Leave application restrictions at **None**, because the Worker has no fixed address.
+3. Add it to the `touchline-pl` project as `YOUTUBE_KEY` with type **Secret**, for both Production and Preview, and deploy again.
+4. Open `/live/rumours/romano` on the new deployment. `items` holds the videos.
+
+Google's [developer policies](https://developers.google.com/youtube/terms/developer-policies) ask for unchanged titles, YouTube's icon beside each video, a link to its terms and a privacy policy. Before offering the app to the public, add a full privacy policy that people accept first.
 
 ### Quicker scores for LaLiga, Serie A and Ligue 1
 

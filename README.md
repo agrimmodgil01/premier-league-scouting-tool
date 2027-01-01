@@ -58,6 +58,7 @@ Open **Transfers** for the league on screen. A card above the tabs counts down t
 | --- | --- |
 | [ESPN](https://www.espn.com/espn/news/story?page=rssinfo) | Its public news feed |
 | The Athletic, with David Ornstein | Verified Bluesky accounts |
+| Fabrizio Romano | His [verified YouTube channel](https://www.youtube.com/@FabrizioRomanoYT), full videos of the last four days |
 | The Guardian | Verified Bluesky account |
 | kicker (German) | Verified Bluesky account, for the Bundesliga |
 | Diario AS (Spanish) | Verified Bluesky account, for LaLiga |

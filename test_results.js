@@ -2468,3 +2468,15 @@ test('a deal for a player without an ID still shows in every view',()=>{
     assert.match(scope.row({...deal,id:5}),/playerimages\/5\.png/);
   }
 });
+test('video titles in capitals find their clubs and are credited to YouTube',()=>{
+  const scope=transferScope(), at=Date.now(), clubs=text=>Array.from(scope.storyClubs(text,true),c=>c.name).sort();
+  assert.deepEqual(clubs('UNITED-REAL CALL! BARÇA, NICE MOVE'),['Barcelona','Manchester United','Real Madrid']);
+  assert.deepEqual(clubs('REAL SOCIEDAD BID! LEEDS UNITED, RIO TO BAYERN'),['Bayern München','Leeds United','Real Sociedad']);
+  assert.deepEqual(clubs('REALLY UNITEDLY'),[]);
+  scope.rows=[{title:'🚨💣 LAZIO: <DEAL> ON!',text:'',url:'https://www.youtube.com/watch?v=a',at:at-5},{title:'🚨💣 SURPRISE!',text:'',url:'https://www.youtube.com/watch?v=b',at},{title:'🚨💣 UTD PLAN!',text:'',url:'https://www.youtube.com/watch?v=c',at}];
+  vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='serie-a');stories.set('romano',rows)",scope);
+  const list=Array.from(scope.leagueStories());
+  assert.deepEqual(list.map(s=>[s.title,s.scope]),[['🚨💣 LAZIO: <DEAL> ON!','league'],['🚨💣 SURPRISE!','europe']]);
+  const html=scope.storyRow(list[0]);
+  for (const text of ['<b>Fabrizio Romano</b>','class="video-mark"','<span>YouTube</span>','Watch on YouTube','🚨💣 LAZIO: &lt;DEAL&gt; ON!']) assert.ok(html.includes(text),text);
+});
