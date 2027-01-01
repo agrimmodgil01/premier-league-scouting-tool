@@ -37,6 +37,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
 - `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it
 - `menus.js`: every drop-down. Use `picker` or `namedPicker` instead of `<select>`, whose list ignores the theme on phones. The button holds `value` and fires `change`
+- `touch.js`: the glow on every tappable element. While it runs, `<touch-glow>` is the element's last child, so style its content by class or `:last-of-type` instead of `:last-child`
 - `app.js`: routing (`render`), switching leagues (`setLeague`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend

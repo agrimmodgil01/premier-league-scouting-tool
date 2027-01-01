@@ -1950,3 +1950,26 @@ test('drop-downs use the app\'s own menu and report choices like a select',()=>{
   scope.chooseFromMenu({dataset:{choice:'0'}});
   assert.deepEqual([button.value,button.textContent,button['aria-label'],fired.join()],['0','All & clubs','Club: All & clubs','change']);
 });
+
+test('a tap lights up its button once and a scroll does not',()=>{
+  const listeners={}, timers=[], lit=[];
+  const classes=new Set(), host={closest:()=>host,matches:()=>false,classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)}};
+  const scope=vm.createContext({window:{matchMedia:()=>({matches:false})},Math,
+    document:{addEventListener:(type,run)=>{listeners[type]=run;}},
+    setTimeout:run=>timers.push(run),clearTimeout:id=>{if (id) timers[id-1]=()=>{};}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/touch.js','utf8'),scope);
+  scope.lightUp=(...args)=>lit.push(args.slice(1).join());
+  const at=(x,y)=>({target:{closest:selector=>selector.startsWith('input')?null:host},isPrimary:true,button:0,pointerType:'touch',clientX:x,clientY:y});
+  const settle=()=>{while (timers.length) timers.shift()();};
+  listeners.pointerdown(at(5,6)); listeners.pointerup(); settle();
+  assert.deepEqual(lit,['5,6']); // Quick tap
+  listeners.pointerdown(at(7,8)); timers.at(-1)();
+  assert.ok(classes.has('pressed'));
+  listeners.pointerup(); settle();
+  assert.deepEqual(lit,['5,6','7,8']); // Held
+  assert.equal(classes.size,0);
+  timers.length=0;
+  listeners.pointerdown(at(5,5)); listeners.pointermove(at(5,30)); listeners.pointerup(); settle();
+  listeners.pointerdown(at(5,5)); listeners.pointercancel(); settle();
+  assert.equal(lit.length,2);
+});
