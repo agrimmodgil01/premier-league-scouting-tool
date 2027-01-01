@@ -46,8 +46,8 @@ android {
         applicationId 'com.agrimmodgil.touchline'
         minSdk 26
         targetSdk 36
-        versionCode 57
-        versionName '1.32.0'
+        versionCode 58
+        versionName '1.32.1'
         buildConfigField 'String', 'SEASON_ID', "\"${season.id}\""
     }
     buildFeatures { buildConfig = true }
