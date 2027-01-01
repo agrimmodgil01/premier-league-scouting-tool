@@ -14,7 +14,7 @@ const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHom
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
 // Display helpers from scripts a test may not load. A script that is loaded replaces its own.
 const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
-  lineupPhoto:()=>'',crestImage:()=>'',groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){},
+  lineupPhoto:()=>'',crestImage:()=>'',largeClubLabel:name=>name,groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){},
   // Movement is drawn after the page is in place, so most tests only need its plain result.
   skeleton:(shape,label='')=>label,turnPage:change=>change(),changeGround:(image,change)=>change(),drawScores:(host,draw)=>draw(),
   drawTable:(host,html)=>{host.innerHTML=html;},drawChart(){},drawBars(){},openWithPhoto(){},closeWithPhoto:()=>false,canMove:()=>false,
