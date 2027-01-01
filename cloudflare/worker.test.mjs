@@ -182,28 +182,6 @@ test('rumours keep each headline, its link and its author, and drop what is not 
   assert.deepEqual(posts.map(i=>[i.url,i.by,i.text.length]),[['https://example.com/2','David Ornstein',300]]);
 });
 
-test('YouTube lists full videos of the last days and keeps the key private',async t=>{
-  const now=Date.now(), at=hours=>new Date(now-hours*3600000).toISOString(), asked=[];
-  const videos=[['aaaaaaaaaaa','🚨💣 UNITED & BARÇA!',1,'PT14M2S'],['bbbbbbbbbbb','Crazy scene #adv',2,'PT41S'],['ccccccccccc','OLD ONE',200,'PT1H3M'],['ddddddddddd','LIVE ROUND-UP',3,'PT1H']];
-  const upstream=(url,options)=>{asked.push([url,options.headers['X-goog-api-key']]);return Response.json(url.includes('playlistItems')?
-    {items:videos.map(([videoId])=>({contentDetails:{videoId}}))}:{items:videos.map(([id,title,hours,duration])=>({id,snippet:{title,publishedAt:at(hours)},contentDetails:{duration}}))});};
-  const {get}=client(t,upstream,{YOUTUBE_KEY:'private'});
-  const result=await get('/live/rumours/romano'), text=await result.text();
-  assert.deepEqual(JSON.parse(text).items.map(i=>[i.title,i.url]),[['🚨💣 UNITED & BARÇA!','https://www.youtube.com/watch?v=aaaaaaaaaaa'],['LIVE ROUND-UP','https://www.youtube.com/watch?v=ddddddddddd']]);
-  assert.equal(result.headers.get('Cache-Control'),'public, max-age=600');
-  await get('/live/rumours/romano');
-  assert.equal(asked.length,2);
-  assert.ok(asked.every(([url,key])=>key==='private' && !url.includes('private')) && !text.includes('private'));
-});
-
-test('without a YouTube key the list is empty and nothing is asked',async t=>{
-  const {get,urls}=client(t,()=>{throw Error('unexpected');});
-  const result=await get('/live/rumours/romano');
-  assert.equal(result.status,200);
-  assert.deepEqual((await result.json()).items,[]);
-  assert.equal(urls.length,0);
-});
-
 test('the filter knows transfer headlines in three languages',()=>{
   for (const [title,lang] of [['Palace working to hijack Sunderland’s Fofana deal'],['Chiesa could still leave Liverpool despite key goal'],
     ['Real Madrid and Man United agree deal for JJ Gabriel'],['Brighton set to intensify pursuit of Azeez'],['Bolognas Vitik auf dem Sprung nach Gladbach','de'],

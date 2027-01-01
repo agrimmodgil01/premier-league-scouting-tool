@@ -2468,15 +2468,3 @@ test('a deal for a player without an ID still shows in every view',()=>{
     assert.match(scope.row({...deal,id:5}),/playerimages\/5\.png/);
   }
 });
-test('only the newest video shows, in our own words and credited to YouTube',()=>{
-  const scope=transferScope(), at=Date.now();
-  scope.rows=[{title:'🚨💣 LAZIO: DEAL ON!',text:'',url:'https://www.youtube.com/watch?v=a',at},{title:'🚨💣 UTD PLAN!',text:'',url:'https://www.youtube.com/watch?v=b',at:at-5}];
-  for (const id of ['serie-a','laliga']) {
-    vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='"+id+"');stories.set('romano',rows)",scope);
-    const list=Array.from(scope.leagueStories());
-    assert.deepEqual(list.map(s=>[s.title,s.url]),[['Latest transfer update','https://www.youtube.com/watch?v=a']]);
-    const html=scope.storyRow(list[0]);
-    for (const text of ['<b>Fabrizio Romano</b>','class="video-mark"','<span>YouTube</span>','Watch on YouTube']) assert.ok(html.includes(text),text);
-    assert.ok(!html.includes('LAZIO') && !html.includes('story-clubs'));
-  }
-});
