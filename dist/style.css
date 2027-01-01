@@ -697,3 +697,30 @@ dialog::backdrop{touch-action:none}
   .bar nav a span[data-icon]{display:none}
 }
 @media(max-width:720px){.ideal-layout{grid-template-columns:minmax(0,1fr);gap:12px}.ideal-match,.ideal-controls,.ideal-help{padding-left:14px;padding-right:14px}}
+/* Table page: clubs or players */
+.table-switch{margin-top:18px}
+.leaders .controls{padding:16px 21px;gap:10px;align-items:end}
+.leaders .controls label{display:grid;gap:3px;font-size:12px;color:var(--soft)}
+.leaders td{padding-block:11px}
+.leaders td:first-child{width:52px;color:var(--soft)}
+.leaders .first td:first-child{color:var(--accent);font-weight:bold}
+.leaders th:nth-child(n+4),.leaders td:nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
+.leaders td:last-child{color:var(--accent);font-weight:bold;font-size:17px}
+.leaders abbr{text-decoration:none}
+.leaders tbody tr{cursor:pointer}
+.leaders tbody tr:hover{background:#202729}
+.leaders .pname{padding:0;text-align:left;font-size:15px}
+.leaders .sub{margin-top:3px}
+.leaders .list-foot{gap:16px}
+.leaders .list-foot .more{flex:none}
+@media(max-width:620px){
+  .leaders .controls{display:grid;grid-template-columns:1fr 1fr;padding:14px 16px}
+  .leaders .controls label{min-width:0}
+  .leaders .controls label:first-child{grid-column:1/-1}
+  .leaders .controls select{width:100%}
+  .leaders th:nth-child(3),.leaders td:nth-child(3){display:none}
+  .leaders th,.leaders td{padding-inline:8px}
+  .leaders td:first-child,.leaders th:first-child{width:34px;padding-left:16px}
+  .leaders td:nth-child(2),.leaders th:last-child{white-space:normal}
+  .leaders .pname{font-size:14px}
+}

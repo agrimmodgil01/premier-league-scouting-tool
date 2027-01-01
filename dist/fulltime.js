@@ -103,6 +103,8 @@ function projectedTable(feed,fixtures) {
   }))};
 }
 
+// Season totals in the feed under their FPL names. Zeros are left out.
+const totalKeys = ['expected_goals','expected_assists','clean_sheets','saves','tackles','recoveries'];
 const liveActions = {
   GK:['saves','goals_conceded','clean_sheets'],
   DF:['tackles',null,null,null,'recoveries'],
@@ -234,11 +236,15 @@ function playerUpdates(base, finals, codes, roster, week) {
         const total = add((p.stats[i] || 0)*p.minutes/90,Number(s[key]));
         stats[i] = Math.round(total*90000/minutes)/1000;
       });
+      const totals = p.totals && Object.fromEntries(totalKeys.map(key=>{
+        const before = p.totals[key] || 0, value = s[key]==null?NaN:Number(s[key]);
+        return [key,value>=0?Math.round(add(before,value)*100)/100:before];
+      }));
       const advanced = advancedRates(p,stats,minutes,games.slice(0,missing));
       const weightedMinutes = minutes+p.previousMinutes/2;
       const confidence = !p.percentiles?'Unrated':weightedMinutes<600?'Low sample':weightedMinutes<1200?'Moderate sample':'Larger sample';
       updates.set(p.id,{minutes,weightedMinutes,confidence,advanced,starts:add(p.starts,s.starts),
-        goals:add(p.goals,s.goals_scored),assists:add(p.assists,s.assists),stats,liveDate:last.kickoff_time.slice(0,10)});
+        goals:add(p.goals,s.goals_scored),assists:add(p.assists,s.assists),...(totals && {totals}),stats,liveDate:last.kickoff_time.slice(0,10)});
     }
   }
   return updates;
