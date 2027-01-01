@@ -46,6 +46,10 @@ jobs:
             # Open dashboards read the feeds from GitHub, so this commit needs no new website build.
             git diff --cached --quiet || git commit -m "[CF-Pages-Skip] Refresh $league data"
           done
+          # Every league's fixtures and results in one small feed.
+          python build_schedule.py || failed=1
+          git add -- static/leagues/schedule-v1.json
+          git diff --cached --quiet || git commit -m "[CF-Pages-Skip] Refresh the schedule of all leagues"
           # Playing styles for all five leagues, from the matches saved above and the Premier League's own.
           python refresh_similarity.py || failed=1
           git add -- leagues/premier-league static/leagues/similarity-v1.json

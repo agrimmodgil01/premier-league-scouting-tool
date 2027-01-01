@@ -54,7 +54,7 @@ async function livePage(path) {
     page=data?JSON.parse(data[1]).props.pageProps:null;
   }
   if (page && until>Date.now()) pageCopies.set(path,{page,until});
-  if (pageCopies.size>12) pageCopies.delete(pageCopies.keys().next().value);
+  if (pageCopies.size>30) pageCopies.delete(pageCopies.keys().next().value);
   return page;
 }
 function receivePage({path,page}) {
@@ -70,7 +70,7 @@ function newestPage(id,page) {
   if (saved && at<saved.at) return saved.page;
   newestPages.delete(id);
   newestPages.set(id,{page,at});
-  if (newestPages.size>12) newestPages.delete(newestPages.keys().next().value);
+  if (newestPages.size>30) newestPages.delete(newestPages.keys().next().value);
   return page;
 }
 
@@ -84,7 +84,7 @@ function matchPage(id,maxAge=pageInterval) {
     String(page?.general?.matchId)===id && Number(page.general.leagueId)===source?.fotmob?newestPage(id,page):null).catch(()=>null);
   matchPages.delete(id);
   matchPages.set(id,{at:Date.now(),request});
-  if (matchPages.size>12) matchPages.delete(matchPages.keys().next().value);
+  if (matchPages.size>30) matchPages.delete(matchPages.keys().next().value);
   return request;
 }
 
@@ -122,18 +122,21 @@ function pageTime(page) {
 }
 
 // A league can have a second source that only carries scores, but sooner than FotMob's pages. The Worker reads it
-// while a match is on, for the league on screen. Each score counts from when it last changed, so a source that
+// while a match is on, for the leagues on screen. Each score counts from when it last changed, so a source that
 // has stopped cannot hide a newer FotMob page.
-let scoresDue=0;
-function pollScores(fixtures,now) {
-  if (!league.scores || now<scoresDue) return;
+const scoreReads=new Map();
+// Leagues sharing one daily allowance take turns: with three of them, each waits three times as long.
+function pollScores(fixtures,now,source=league,sharing=1) {
+  if (!source.scores) return;
+  const last=scoreReads.get(source.id), wait=last?.until-last?.at;
+  if (last && now<(wait<300000?Math.max(last.until,last.at+wait*sharing):last.until)) return;
   if (!fixtures.some(f=>!isFinal(f) && now>=Date.parse(f.kickoff_time) && now<Date.parse(f.kickoff_time)+3*3600000)) return;
-  scoresDue=now+60000; // Also the wait after a failed request.
-  const source=league;
+  scoreReads.set(source.id,{at:now,until:now+60000}); // Also the wait after a failed request.
   livePage('scores/'+source.fotmob).then(data=>{
-    if (source!==league || !Array.isArray(data?.matches)) return;
+    if ((source!==league && !onAllLeagues()) || !Array.isArray(data?.matches)) return;
     // Ask again when the Worker will have something newer, and never wait over an hour for a wrong clock.
-    scoresDue=Math.max(Date.now()+3000,Math.min(Number(data.until) || 0,Date.now()+3600000));
+    const read=Date.now(), until=Math.max(read+3000,Math.min(Number(data.until) || 0,read+3600000));
+    scoreReads.set(source.id,{at:Math.min(Number(data.at) || read,read),until});
     for (const row of data.matches) {
       const f=fixtures.find(f=>f.team_h===row.home && f.team_a===row.away);
       if (f && !isFinal(f)) receiveScore(f,row,Number(data.at));
@@ -301,22 +304,27 @@ function pageTable(page,fixtures,source=league) {
 
 // The button in the header and the sheet it opens.
 function paintLeague() {
-  const button=$('leaguePick'), root=document.documentElement;
-  root.dataset.league=league.id;
-  button.querySelector('img').src=leagueLogo(league);
-  button.querySelector('span:not(.league-disc)').textContent=league.name;
-  button.setAttribute('aria-label','League: '+league.name+'. Change league');
+  const button=$('leaguePick'), root=document.documentElement, all=onAllLeagues(), name=all?'All leagues':league.name;
+  root.dataset.league=all?'all':league.id;
+  const disc=button.querySelector('.league-disc');
+  if (disc.dataset.shown!==root.dataset.league) {
+    disc.outerHTML=leagueDisc(all?null:league);
+    button.querySelector('.league-disc').dataset.shown=root.dataset.league;
+  }
+  button.querySelector('.league-disc+span').textContent=name;
+  button.setAttribute('aria-label','League: '+name+'. Change league');
   // A club theme keeps its own colour in every league.
   if (!root.hasAttribute('data-club-theme')) {
-    if (atHome()) root.style.removeProperty('--accent');
+    if (all || atHome()) root.style.removeProperty('--accent');
     else root.style.setProperty('--accent',league.accent);
   }
-  document.title='Touchline · '+league.name;
-  $('footLeague').textContent=league.name;
-  $('scoreCredit').innerHTML=league.scores?.openligadb?' <b>/</b> Live scores include data from <a href="https://www.openligadb.de/" target="_blank" rel="noopener">OpenLigaDB</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>)':'';
+  document.title='Touchline · '+name;
+  $('footLeague').textContent=name;
+  $('scoreCredit').innerHTML=(all?leagues:[league]).some(l=>l.scores?.openligadb)?' <b>/</b> Live scores include data from <a href="https://www.openligadb.de/" target="_blank" rel="noopener">OpenLigaDB</a> (<a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noopener">ODbL</a>)':'';
   $('registerNav').lastElementChild.textContent=atHome()?'Register':'Players';
 }
-const leagueDisc=source=>'<span class="league-disc"><img alt="" decoding="async" src="'+leagueLogo(source)+'"></span>';
+const leagueDisc=source=>source?'<span class="league-disc"><img alt="" decoding="async" src="'+leagueLogo(source)+'"></span>':
+  '<span class="league-disc all-disc" aria-hidden="true"><span class="mark"><i></i><i></i><i></i><i></i><i></i></span></span>';
 const nextKickoffs=new Map();
 function noteNextKickoff(fixtures,source=league) {
   const now=Date.now(), live=fixtures.filter(f=>f.started && !isFinal(f)).length;
@@ -346,7 +354,9 @@ async function readKickoff(source) {
   if ($('leagueDialog').open) drawLeagues();
 }
 function drawLeagues() {
-  $('leagueList').innerHTML=leagues.map(l=>'<button type="button" class="league-row" data-league="'+l.id+'" aria-pressed="'+(l===league)+
+  const row='<button type="button" class="league-row" data-league="';
+  $('leagueList').innerHTML=row+'all" aria-pressed="'+onAllLeagues()+'" style="--league:var(--brand-lime)">'+leagueDisc(null)+
+    '<span><b>All leagues</b><small>Every match, day by day</small></span></button>'+leagues.map(l=>row+l.id+'" aria-pressed="'+(l===league && !onAllLeagues())+
     '" style="--league:'+l.accent+'">'+leagueDisc(l)+'<span><b>'+escapeText(l.name)+'</b><small>'+escapeText(l.country)+
     (nextKickoffs.get(l.id)?.week?' · Matchweek '+nextKickoffs.get(l.id).week:'')+'</small></span>'+kickoffHint(l)+'</button>').join('');
 }
@@ -363,7 +373,7 @@ function bindLeagues() {
   dialog.addEventListener('close',()=>$('leaguePick').setAttribute('aria-expanded','false'));
   $('leagueList').onclick=event=>{
     const id=event.target.closest('[data-league]')?.dataset.league;
-    if (id) dismissDialog(dialog,()=>setLeague(id));
+    if (id) dismissDialog(dialog,()=>chooseLeague(id));
   };
   paintLeague();
   const checkBells=()=>{

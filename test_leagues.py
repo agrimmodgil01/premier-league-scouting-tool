@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+import build_schedule
 import refresh_league as leagues
 from match_reports import build_report
 from season import SEASON
@@ -56,6 +57,19 @@ def league_page(league):
 
 
 class LeagueTests(unittest.TestCase):
+    def test_the_schedule_of_all_leagues_matches_every_club_feed(self):
+        built = build_schedule.schedule(build_schedule.saved)
+        self.assertEqual([entry["id"] for entry in built["leagues"]], [league["id"] for league in SEASON["leagues"]])
+        for entry, league in zip(built["leagues"], SEASON["leagues"]):
+            clubs = {code for code, _ in entry["clubs"]}
+            self.assertEqual(len(clubs), league["clubs"])
+            self.assertEqual(len({m[0] for m in entry["matches"]}), league["clubs"] * (league["clubs"] - 1))
+            self.assertTrue(all({m[2], m[3]} <= clubs and len(m) in (6, 8) for m in entry["matches"]))
+
+        def older(league):
+            return dict(build_schedule.saved(league), season="1999/00")
+        self.assertRaises(ValueError, build_schedule.schedule, older)
+
     def test_one_row_per_player_with_goals_against_while_on_the_pitch(self):
         rows = {r["name"]: r for r in leagues.appearances(match_page(), GAME)}
         self.assertEqual(sum(r["start"] for r in rows.values()), 22)

@@ -9,7 +9,8 @@ const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').
   id:'2026',firstMonth:'2026-08',endMonth:'2099-01',matchPrefix:'26-27-prem-'};
 // The Premier League is the league on screen unless a test opens another one.
 const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHome:()=>true,leagueOf:()=>season.leagues[0],pagedMatches:new Map(),pollScores(){},
-  pulseLife:()=>30000,pageQuiet:()=>false,rememberMatches(){},noteNextKickoff(){},setLeague(){}};
+  pulseLife:()=>30000,pageQuiet:()=>false,rememberMatches(){},noteNextKickoff(){},setLeague(){},
+  onAllLeagues:()=>false,pollAllLeagues(){}};
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
 // Display helpers from scripts a test may not load. A script that is loaded replaces its own.
 const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
@@ -2049,6 +2050,83 @@ test('quick scores are asked for only while a match of the league on screen is o
   const home=leagueScope('premier-league');
   home.livePage=()=>assert.fail('England keeps its own feeds');
   home.pollScores([match],now);
+});
+
+// The page that lists every league, with a small made-up schedule around the time given.
+function allLeaguesScope(now) {
+  const saved={'touchline-all-leagues':'on'}, scope=leagueScope('premier-league');
+  Object.assign(scope,{localStorage:{getItem:key=>saved[key] ?? null,setItem:(key,value)=>{saved[key]=value;}},
+    document:{hidden:false,querySelectorAll:()=>[]},navigator:{onLine:true},currentView:()=>scope.view || '#fixtures',$:()=>null});
+  for (const file of ['fulltime','live-alerts','fixtures','all-leagues']) vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),scope);
+  Object.assign(scope,{clubFeed:null,saveWatches(){},nativeAlert:()=>true,announce(){},requestWebAlerts(){}});
+  const clubs=ids=>ids.map(id=>[id,'Club '+id]);
+  const at=hours=>new Date(now+hours*3600000).toISOString().replace('.000Z','Z');
+  const feed={schema:1,season:season.label,published:at(-1),leagues:[
+    {id:'premier-league',clubs:clubs([3,7]),matches:[[2645380,19,3,7,at(-1),0],[2645381,18,7,3,at(-72),0,2,1]]},
+    {id:'laliga',clubs:clubs([8370,9906]),matches:[[5868187,18,8370,9906,at(-.5),0],[5868188,19,9906,8370,at(24),1]]},
+    {id:'serie-a',clubs:clubs([8529,10233]),matches:[[5749802,17,8529,10233,at(-.5),0]]}]};
+  return {scope,feed,run:code=>vm.runInContext(code,scope)};
+}
+
+test('the list of all leagues groups matches by day and keeps a late match on today',()=>{
+  const now=new Date(2027,0,3,0,20).getTime(), {scope,feed,run}=allLeaguesScope(now);
+  assert.equal(scope.acceptSchedule({...feed,season:'1999/00'}),false);
+  assert.equal(scope.acceptSchedule({...feed,leagues:[{...feed.leagues[0],matches:[['x']]}]}),false);
+  assert.equal(scope.acceptSchedule(feed),true);
+  assert.equal(scope.acceptSchedule(feed),false,'the same copy again');
+  assert.equal(run('pagedMatches').has('5868187'),true);
+  assert.equal(run('pagedMatches').has('2645380'),false,'England keeps its own feeds');
+  run('scoreFeeds').set('2645380',{period:'SecondHalf',minute:60,scores:[1,0],checked:Date.now()});
+  const strip=Array.from(scope.dayStrip(scope.matchesByDay(now),now),d=>[new Date(d.time).getDate(),d.count,d.live]);
+  assert.deepEqual(strip,[[31,1,0],[2,2,0],[3,1,1],[4,1,0]]);
+});
+
+test('a full-time score stays in the list of all leagues until the schedule has it',()=>{
+  const now=Date.now(), {scope,feed,run}=allLeaguesScope(now);
+  scope.acceptSchedule(feed);
+  const score=()=>{const f=scope.findMatch('2645380');return [f.started,f.finished,f.team_h_score,f.team_a_score];};
+  assert.deepEqual(score(),[false,false,null,null]);
+  run('scoreFeeds').set('2645380',{period:'FullTime',minute:90,scores:[2,2],checked:now});
+  assert.deepEqual(score(),[true,true,2,2]);
+  run('scoreFeeds').get('2645380').checked=now-3600000;
+  assert.deepEqual(score(),[true,true,2,2]);
+  const published=structuredClone(feed);
+  published.published=new Date(now).toISOString();
+  published.leagues[0].matches[0].push(2,1);
+  assert.equal(scope.acceptSchedule(published),true);
+  assert.deepEqual(score(),[true,true,2,1],'a correction in the schedule wins');
+});
+
+test('all leagues are followed live, and leagues with a shared allowance take turns',async()=>{
+  const now=Date.now(), {scope,feed,run}=allLeaguesScope(now), pulses=[], asked=[];
+  scope.acceptSchedule(feed);
+  run('scheduleChecked='+(now+3600000));
+  Object.assign(scope,{drawAllLeagues(){},checkPulse:f=>pulses.push([f.code,...f.codes]),
+    livePage:async path=>{asked.push(path);return {at:now,until:now+95000,matches:[]};}});
+  scope.pollAllLeagues(now);
+  assert.deepEqual(pulses,[[2645380,3,7],[5868187,8370,9906],[5749802,8529,10233]]);
+  assert.deepEqual(asked,['scores/87','scores/55']);
+  await new Promise(setImmediate);
+  scope.pollAllLeagues(now+100000);
+  assert.equal(asked.length,2,'two leagues each wait twice as long');
+  scope.pollAllLeagues(now+190000);
+  assert.equal(asked.length,4);
+  await new Promise(setImmediate);
+  pulses.length=0;
+  scope.view='#table';
+  scope.pollAllLeagues(now+900000);
+  assert.deepEqual([pulses.length,asked.length],[0,4],'nothing is read from another tab');
+});
+
+test('a bell in the list of all leagues belongs to the league of its match',()=>{
+  const {scope,feed,run}=allLeaguesScope(Date.now());
+  scope.acceptSchedule(feed);
+  Object.assign(scope,{drawAllLeagues(){},pollLive(){},openGame:null,document:{querySelectorAll:()=>[],activeElement:null}});
+  scope.toggleBell('5868188');
+  const watch=run('subscriptions').get('5868188');
+  assert.deepEqual([watch.league,watch.title,...watch.codes,watch[9906],watch.manual],['laliga','Club 9906 vs Club 8370',9906,8370,'Club 9906',true]);
+  scope.toggleBell('5868188');
+  assert.equal(run('subscriptions').size,0);
 });
 
 test('scores outside England come from match pages and wait for the whistle',()=>{

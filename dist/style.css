@@ -78,6 +78,8 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
 .league-pick:hover,.league-pick[aria-expanded=true]{background:var(--field)}
 .league-disc{--disc:32px;display:inline-grid;place-items:center;flex:none;width:var(--disc);height:var(--disc);border-radius:50%;background:#fff;box-shadow:0 2px 6px #0005;overflow:hidden}
 .league-disc img{width:70%;height:70%;object-fit:contain}
+.all-disc{background:var(--brand-lime)}.all-disc .mark{height:calc(var(--disc)*.4);gap:calc(var(--disc)*.05);margin:0}
+.all-disc .mark i{width:calc(var(--disc)*.085);background:#0c1610}
 #leagueDialog{width:min(440px,94%);padding:18px 14px 16px}
 #leagueDialog .theme-heading{margin:0 6px 8px 10px}#leagueTitle{font-size:23px;letter-spacing:-.035em;outline:none}
 .league-row{display:flex;align-items:center;gap:13px;width:100%;margin-top:4px;padding:10px 14px 10px 12px;border-radius:26px;color:var(--white);text-align:left}
@@ -1030,3 +1032,23 @@ dialog::backdrop{touch-action:none}
   .style-filters{display:grid;grid-template-columns:1fr 1fr}.style-filters label:first-child{grid-column:1/-1}.style-filters .picker{width:100%;min-width:0}
 }
 @media(min-width:621px) and (max-width:1400px){[data-view=similarity] .results .track{display:none}[data-view=similarity] .results :is(td,th){padding-inline:10px}}
+
+/* Every league's fixtures on one page */
+.day-strip{display:flex;gap:8px;margin:18px -4px 0;padding:4px;overflow-x:auto;scrollbar-width:none;scroll-padding-left:4px}
+.day-strip::-webkit-scrollbar{display:none}
+.day-strip button{position:relative;flex:0 0 65px;display:grid;justify-items:center;gap:3px;padding:10px 0 11px;border:1px solid var(--edge);border-radius:22px;background:var(--glass);box-shadow:var(--shine);color:var(--white)}
+.day-strip small{font-size:13px;color:#dfe7e1}.day-strip b{font-size:20px;font-weight:700;line-height:1.2}
+.day-strip button[aria-pressed=true]{background:#f1f6f1;color:#0c1610}.day-strip [aria-pressed=true] small{color:#3d4a42}
+.day-strip .has-live::after{content:"";position:absolute;bottom:20px;right:10px;width:7px;height:7px;border-radius:50%;background:#ff5a52}
+.all-status{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 14px;margin:18px 6px 16px}
+.all-status strong{font-size:15px;font-weight:600}.all-status small{color:#e3ebe6;font-size:13px}
+.all-status .is-live::before{content:"";display:inline-block;width:8px;height:8px;margin-right:9px;border-radius:50%;background:#ff645d;box-shadow:0 0 0 4px #ff645d33}
+.league-day .day-head button{display:flex;align-items:center;gap:11px;min-width:0;min-height:44px;margin:-4px 0 -4px -6px;padding:4px 14px 4px 6px;border-radius:24px;color:var(--white)}
+.league-day .day-head h2{font-size:18px}.league-day .day-head .live-text{color:#ffaba5;font-weight:600}
+/* Results sit between matches with a bell here, so they keep the same columns. */
+.league-day .panel>*+*{border-top:1px solid #ffffff17}.league-day .panel>.finished{padding-inline:34px 52px}
+@media(max-width:620px){.league-day .panel>.finished{padding-inline:8px 38px}}
+.fixture-row.opening{animation:opening 1s ease-in-out 12}@keyframes opening{50%{opacity:.45}}
+@media(min-width:1021px){#allBoard{columns:2;column-gap:22px}#allBoard .fixture-day{break-inside:avoid;margin:0 0 24px}#allBoard .empty{column-span:all}}
+@media(prefers-reduced-motion:reduce){.fixture-row.opening{animation:none;opacity:.6}}
+@media(max-width:620px){.day-strip{margin-inline:-16px;padding-inline:16px;scroll-padding-left:16px}}

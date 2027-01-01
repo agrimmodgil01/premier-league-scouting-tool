@@ -61,9 +61,10 @@ Then build the similarity finder's feed once, for every league together. Delete 
 ```sh
 python calibrate_similarity.py .calibration    # last season's playing styles, in similarity/history.csv
 python refresh_similarity.py --reports 400 --every 0
+python build_schedule.py                     # static/leagues/schedule-v1.json, for All leagues
 ```
 
-- [ ] Run both again in winter, once every league has played 90 matches. Only then can the script learn how to compare
+- [ ] Run the first two again in winter, once every league has played 90 matches. Only then can the script learn how to compare
       players, measure the strength of each league and test itself. Until then it keeps the saved `similarity/model.json`.
 
 ### Adding a league

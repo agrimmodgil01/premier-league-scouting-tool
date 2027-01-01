@@ -763,6 +763,7 @@ function renderIdeal() {
 let renderedView=null;
 function render(){
   const view = currentView();
+  if (everyLeague && view!=='#fixtures' && league!==chosenLeague) {setLeague(chosenLeague.id);return;}
   if (view!=='#fixtures') stopSoundTest();
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';
   $('heading').textContent=clubs?'Current squads':register?atHome()?'Squad register':'Squad lists':value?'Transfer value estimator':'Player similarity finder';
@@ -771,7 +772,7 @@ function render(){
   const fixtures = view === '#fixtures';
   if (fixtures) {
     $('heading').textContent='Fixtures';
-    $('subtitle').textContent='Follow live '+league.name+' matches and see who plays next.';
+    $('subtitle').textContent=everyLeague?'Every match in Europe’s top five leagues.':'Follow live '+league.name+' matches and see who plays next.';
   }
   const ideal = view === '#ideal';
   if (ideal) {
@@ -791,6 +792,10 @@ function render(){
   if(fixtures) renderFixtures();
   else if(!players.length && !clubs && !standings)content.innerHTML='<p class="empty">Loading '+escapeText(league.name)+' players…</p>';
   else if(ideal)renderIdeal();else if(standings)renderTablePage();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
+  if (everyLeague && renderedView!==view) {
+    paintLeague();
+    if (!fixtures && clubFeed) showLiveCount(scoredSchedule().filter(f=>f.started && !isFinal(f)).length);
+  }
   if (renderedView && renderedView!==view) revealPanel(content);
   renderedView=view;
 }
@@ -993,11 +998,15 @@ function setLeague(id) {
   openedLeagues.set(league.id,{clubs:clubFeed,season:{schema:1,season:seasonConfig.label,league:league.id,
     players:modelPlayers,registry,published,stability,detailKeys}});
   league=next;
-  try { localStorage.setItem(leagueKey,league.id); } catch { /* This session only. */ }
+  const listed=onAllLeagues();
+  if (!listed) {
+    chosenLeague=league;
+    try { localStorage.setItem(leagueKey,league.id); } catch { /* This session only. */ }
+  }
   const saved=openedLeagues.get(league.id);
 
   clubFeed=null; liveForm=new Map(); liveStandings=null; selectedClub=3; selectedMatch='';
-  scoresDue=0;
+  scoreReads.clear();
   resultsRequest=0; resultsChecked=0; fixtureRequestStarted=0; clubsChecked=0;
   clearTimeout(resultsTimer); resultsTimer=null;
   fixtureList=null; fixtureChecked=0; fixtureValidUntil=0; fixtureClub=0; fixtureRound=0; fixtureLimit=12;
@@ -1006,7 +1015,7 @@ function setLeague(id) {
     if (league===next) fixtureWaiting=false;
     if (onFixturePage() && !fixtureChecked) drawSchedule();
   },20000);
-  $('liveCount').hidden=true;
+  if (!listed) $('liveCount').hidden=true;
   $('nextMatch').replaceChildren();
   document.documentElement.removeAttribute('data-stage');
 
@@ -1023,10 +1032,12 @@ function setLeague(id) {
   render();
   Promise.resolve(saved?.clubs?acceptClubs(saved.clubs):loadClubs()).then(()=>{
     if (league!==next) return;
+    if (pendingFixture) showPendingFixture(Date.now());
     checkResults(true);
     refreshClubFeed(true);
     if (atHome()) {lastCheck=0;checkSeason();} else openLeagueData();
   });
+  if (listed) return;
   window.scrollTo(0,0);
   revealPanel(content);
 }

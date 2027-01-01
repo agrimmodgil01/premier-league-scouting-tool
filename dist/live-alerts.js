@@ -2,7 +2,7 @@
 const scoreFeeds=new Map(), subscriptions=new Map(), pulsePending=new Map();
 const alertKey='touchline-match-alerts-'+seasonConfig.key;
 const followedClubs=new Set(), mutedGames=new Set();
-let pendingFixture='', pendingUntil=0, pendingTab='';
+let pendingFixture='', pendingUntil=0, pendingTab='', pendingKnown=false;
 const leagueRoot='https://sdp-prem-prod.premier-league-prod.pulselive.com/api/';
 const alertNames={
   FIRST_HALF_START:'Kickoff',FIRST_HALF_END:'Half time',SECOND_HALF_START:'Second half',
@@ -187,10 +187,9 @@ function nativeAlert(data) {
 }
 
 function makeWatch(f,manual) {
-  const name=team=>clubFeed.clubs.find(c=>c.code===clubFeed.fplTeams[team])?.name;
-  const title=name(f.team_h)+' vs '+name(f.team_a);
-  return {title,manual,league:league.id,codes:teamCodes(f),since:Date.now(),kickoff:Date.parse(f.kickoff_time)||0,seen:[],
-    [clubFeed.fplTeams[f.team_h]]:name(f.team_h),[clubFeed.fplTeams[f.team_a]]:name(f.team_a)};
+  const codes=teamCodes(f), [home,away]=codes.map(code=>f.names?f.names.get(code):clubFeed.clubs.find(c=>c.code===code)?.name);
+  return {title:home+' vs '+away,manual,league:f.league || league.id,codes,since:Date.now(),kickoff:Date.parse(f.kickoff_time)||0,seen:[],
+    [codes[0]]:home,[codes[1]]:away};
 }
 
 // A watched match can belong to a league that is not on screen, so it carries its own club codes.
@@ -199,7 +198,7 @@ function teamCodes(f) {
 }
 
 function followsMatch(f) {
-  return [f.team_h,f.team_a].some(t=>followedClubs.has(clubFeed.fplTeams[t]));
+  return teamCodes(f).some(code=>followedClubs.has(code));
 }
 
 const alertSounds={
@@ -409,7 +408,7 @@ function toggleTeam(code) {
 }
 
 function toggleBell(id) {
-  const f=(fixtureList || clubFeed.upcoming).find(f=>String(f.code)===id);
+  const f=onAllLeagues()?findMatch(id):(fixtureList || clubFeed.upcoming).find(f=>String(f.code)===id);
   if (!f || isFinal(f)) return;
   const watch=makeWatch(f,!followsMatch(f)),title=watch.title;
   const staged=document.activeElement?.closest?.('#nextMatch');
@@ -662,7 +661,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   scoreFeeds.set(id,feed);
   handleIncidents(id,feed);
   const stale=Date.now()>=fixtureValidUntil;
-  if (!pagedMatches.has(id)) fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
+  if (!pagedMatches.has(id) && atHome()) fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
   if (changed || stale || manual) {
     // The first pulse can beat the full season request on a cold start.
     const current=scoredSchedule();
@@ -670,9 +669,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
     syncOpenMatch(current);
     if (onFixturePage()) drawSchedule();
     if (onTablePage()) renderLeagueTable();
-    const count=current.filter(m=>m.started && !isFinal(m)).length;
-    $('liveCount').hidden=!count;
-    $('liveCount').textContent=count?count+' live':'';
+    if (!onAllLeagues()) showLiveCount(current.filter(m=>m.started && !isFinal(m)).length);
   }
   if ((statsChanged || eventsChanged) && openGame?.game.id===id) paintMatch();
   return true;
@@ -775,12 +772,14 @@ function openAlertFixture(detail) {
   if (owner && owner!==league.id) setLeague(owner);
   pendingFixture=id;
   pendingTab=detail?.lineup===true?'Lineup':detail?.preview===true?'Preview':'';
+  // A match picked from a list opens from the saved schedule. An alert waits for the latest one.
+  pendingKnown=detail?.known===true;
   pendingUntil=Date.now()+60000;
   if (embedded && !onFixturePage()) {
     embeddedView='#fixtures';
     render();
   } else if (!embedded) location.hash='#fixtures';
-  window.scrollTo(0,0);
+  if (!onAllLeagues()) window.scrollTo(0,0);
   checkResults(true);
   pollLive();
 }
@@ -788,7 +787,7 @@ function openAlertFixture(detail) {
 function showPendingFixture(now) {
   if (!pendingFixture || !clubFeed) return;
   if (now>pendingUntil) {pendingFixture='';return;}
-  const fixtures=fixtureList || (pendingTab?[...(clubFeed.upcoming || []),...(clubFeed.completed || [])]:[]);
+  const fixtures=pendingKnown?scoredSchedule():fixtureList || (pendingTab?[...(clubFeed.upcoming || []),...(clubFeed.completed || [])]:[]);
   const games=splitFixtures(fixtures,clubFeed.fplTeams,now);
   const played=[...games.live,...games.finished].find(g=>g.id===pendingFixture);
   const next=pendingTab && games.upcoming.find(g=>g.id===pendingFixture);
@@ -833,6 +832,7 @@ function pollOtherLeagues(now,offline) {
 
 function pollLive() {
   if (pendingFixture && !document.hidden) showPendingFixture(Date.now());
+  pollAllLeagues(Date.now());
   if (!clubFeed) return;
   const offline=navigator.onLine===false;
   const now=Date.now();
@@ -857,7 +857,7 @@ function pollLive() {
       checkPulse(f,selected || watched);
     }
   }
-  if (!offline && (visible || (!document.hidden && openGame?.game.live))) pollScores(fixtureList || clubFeed.upcoming || [],now);
+  if (!offline && ((visible && !onAllLeagues()) || (!document.hidden && openGame?.game.live))) pollScores(fixtureList || clubFeed.upcoming || [],now);
   const elsewhere=pollOtherLeagues(now,offline);
   if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS'))
     pollLineupAlerts([...(fixtureList || clubFeed.upcoming || []),...elsewhere],now);

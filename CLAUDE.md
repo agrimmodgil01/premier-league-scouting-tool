@@ -21,6 +21,7 @@ Despite the name, edit it by hand. There is no bundler, framework or npm install
 - `similarity/history.csv`, `similarity/model.json`: `calibrate_similarity.py`
 - `clubs-v1.json`: `refresh_clubs.py`
 - `h2h.js`: `build_h2h.py`
+- `static/leagues/schedule-v1.json`: `build_schedule.py`
 - `static/leagues/<id>/*.json` and `leagues/<id>/*.csv`: `refresh_league.py`
 
 Scripts are classic scripts sharing one global scope, loaded in the order in `index.html`:
@@ -31,6 +32,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `fulltime.js`: final results, projected and historical tables, player totals after full time
 - `live-alerts.js`: one-second live polling, clocks, follows, notifications and sounds
 - `fixtures.js`: schedule and results page
+- `all-leagues.js`: the All leagues choice on the fixtures page, `everyLeague`. It needs only `schedule-v1.json` and the live sources. `onAllLeagues()` says whether it is on screen. Opening a match borrows its league through `openAlertFixture`; other tabs return to `chosenLeague`
 - `commentary.js`, `match-centre.js`: live and finished match dialog
 - `preview.js`: upcoming match dialog, weather, head-to-head, predicted lineups
 - `clubs.js`: squads page, league table, club feed and result polling
@@ -46,6 +48,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 - `refresh_data.py` writes `season.csv` and `registrations.json`. If the squad register page is refused or offline, it keeps the saved register and prints a workflow warning. It raises `AwaitingMatchData` while a match is live or a report is missing. Forwards' dribbles come from the league API because the match reports lack them; if it is offline, each player keeps their last published rate. After a transfer within the league, a player keeps their dated market value but not the old contract.
 - `build_data.py` fits profiles, style clusters and value estimates from `season.csv` and `profile_history.json`.
+- `build_schedule.py` writes `schedule-v1.json`, a small list of every league's fixtures and results, whenever a club feed changes.
 - `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
 - `refresh_league.py <league>` builds everything for a league outside England from public FotMob pages. Never use FotMob's `/api/`: its robots.txt forbids it. Each finished match is read once into `leagues/<id>/appearances.csv`; `leagues/<id>/names.json` maps openfootball club names for head-to-head.
 - `similarity.py` holds the playing-style calculations, `refresh_similarity.py` builds the feed after new matches and `calibrate_similarity.py` learns the comparison and tests it. Check any change to the calculations against the `tests` it prints. Players are joined across leagues and seasons by FotMob ID; `opta` links them to the Premier League's own data.
@@ -71,7 +74,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
 - **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both. The same goes for `pageTimeline` in `leagues.js` and `LeaguePage.java`, which are tested against the same saved page.
 - **FotMob page age:** FotMob renews a match page every 10 to 13 minutes and a league page about hourly, and no allowed page is faster. Live scores outside England therefore come from match pages. `X-Fresh-Until` (Worker, `ScoutingActivity`) says when to read again, and `pageQuiet`/`LeaguePage.quiet` skip reads around kickoff so that a "not started" copy is not kept. Change both sides together.
-- **Two score sources:** outside England, `/live/scores/<league>` (the Worker's `quickScores`) carries scores sooner than FotMob. The app and Streamlit read it from the website, because Highlightly's key is the Cloudflare secret `HIGHLIGHTLY_KEY` and allows 100 requests a day: keep its 95 seconds. `latestScore` shows whichever source changed last; `newestPage` and `LeaguePage.written` drop older copies of a page. Never label a score as delayed.
+- **Two score sources:** outside England, `/live/scores/<league>` (the Worker's `quickScores`) carries scores sooner than FotMob. The app and Streamlit read it from the website, because Highlightly's key is the Cloudflare secret `HIGHLIGHTLY_KEY` and allows 100 requests a day: keep its 95 seconds. On the All leagues page its leagues take turns (`sharing` in `pollScores`), so the page uses no more of that allowance than one league does. `latestScore` shows whichever source changed last; `newestPage` and `LeaguePage.written` drop older copies of a page. Never label a score as delayed.
 - **League code:** use `atHome()` for anything only the Premier League has. `setLeague` swaps state without a reload, so reset any new league-specific global there and check `league` again after every `await`. Bells carry their own league and club codes in `watch`.
 - **Adding a league:** follow "Adding a league" in `NEW_SEASON.md`.
 - **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.

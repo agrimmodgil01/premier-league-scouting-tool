@@ -5,7 +5,7 @@ import subprocess
 GRADLE = "android/app/build.gradle"
 # The app bundles dist/ and static/. Scheduled jobs regenerate these data files, and installed apps download them.
 DATA = {"dist/season-v1.json", "dist/clubs-v1.json", "dist/players.js", "dist/h2h.js"}
-LEAGUE_DATA = re.compile(r"static/leagues/[^/]+/(season-v1|clubs-v1|h2h)\.json")
+LEAGUE_DATA = re.compile(r"static/leagues/([^/]+/(season-v1|clubs-v1|h2h)|similarity-v1|schedule-v1)\.json")
 
 
 def git(*args):
