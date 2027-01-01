@@ -238,10 +238,10 @@ function playerPanel() {
     '<div class="player"><span class="player-portrait"><img alt="" src="'+picture+'"'+fallback+' onerror="if(this.dataset.fallback){this.className=\'head-only\';this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}"></span><span class="position">'+role[p.pos]+'</span><h3>'+escapeText(p.name)+'</h3><span class="club">'+clubLabel(p.club)+'<span class="playing-style">'+escapeText(p.style || (p.status==='u' ? 'Unavailable in FPL' : 'Season squad'))+'</span></span></div>'+
     '<div class="facts"><div><small>Age</small><strong>'+ageText(p)+'</strong></div><div><small>Market value</small><strong>'+money(p.value)+'</strong></div><div><small>Sample</small>'+sampleSummary(p)+'</div></div></section>';
 }
-function playerAvatar(player) {
+function playerAvatar(player,photo=portraitUrl(player)) {
   const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
     .map(word => word[0]).join('');
-  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" decoding="async" src="'+portraitUrl(player)+'" onerror="this.hidden=true"></span>';
+  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(player.fotmob?'':'kit-avatar')+'" alt="" decoding="async" src="'+photo+'" onerror="this.hidden=true"></span>';
 }
 function chartLegend(other) {
   function entry(player, label) {

@@ -707,8 +707,15 @@ dialog::backdrop{touch-action:none}
 .leaders th:nth-child(n+4),.leaders td:nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
 .leaders td:last-child{color:var(--accent);font-weight:bold;font-size:17px}
 .leaders abbr{text-decoration:none}
+.leaders td:nth-child(2),.leaders th:last-child{white-space:normal}
 .leaders tbody tr{cursor:pointer}
 .leaders tbody tr:hover{background:#202729}
+.leader{display:flex;align-items:center;gap:12px}
+.leader>div{min-width:0}
+.leader .series-avatar{width:42px;height:42px;overflow:hidden;--series-color:var(--soft)}
+/* League photos show head to waist. Enlarge them so the face fills the circle. */
+.leader .series-avatar img{inset:-1px auto auto 50%;width:185%;height:auto;max-width:none;border-radius:0;transform:translateX(-50%)}
+.leader .series-avatar::after{display:none}
 .leaders .pname{padding:0;text-align:left;font-size:15px}
 .leaders .sub{margin-top:3px}
 .leaders .list-foot{gap:16px}
@@ -721,6 +728,14 @@ dialog::backdrop{touch-action:none}
   .leaders th:nth-child(3),.leaders td:nth-child(3){display:none}
   .leaders th,.leaders td{padding-inline:8px}
   .leaders td:first-child,.leaders th:first-child{width:34px;padding-left:16px}
-  .leaders td:nth-child(2),.leaders th:last-child{white-space:normal}
+  .leaders th:last-child{letter-spacing:0;font-size:11px}
   .leaders .pname{font-size:14px}
+  .leader{gap:10px}
+  .leader .series-avatar{width:38px;height:38px}
+}
+/* The narrowest phones have no room for the photo, minutes and the longest stat name. */
+@media(max-width:374px){
+  .leaders th:nth-child(4),.leaders td:nth-child(4){display:none}
+  .leader{gap:8px}
+  .leader .series-avatar{width:34px;height:34px}
 }
