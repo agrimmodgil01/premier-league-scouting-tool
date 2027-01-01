@@ -1,7 +1,8 @@
+import csv
 import json
 import unittest
 
-from build_data import BASE, METRICS, adjusted_rate, load_players
+from build_data import BASE, METRICS, TOTALS, adjusted_rate, load_players
 from refresh_data import AwaitingMatchData, completed_games
 
 
@@ -43,6 +44,13 @@ class ScoutingTests(unittest.TestCase):
             self.assertIsNone(p["estimate"])
             self.assertIsNone(p["percentiles"])
         self.assertTrue(any(0 < p["minutes"] < 900 and any(v is not None for v in p["stats"]) for p in self.players))
+
+    def test_published_totals_match_the_season_data(self):
+        with (BASE / "season.csv").open(encoding="utf-8-sig", newline="") as source:
+            rows = {row["id"].split("-")[0]: row for row in csv.DictReader(source)}
+        for player in self.players:
+            for key in TOTALS:
+                self.assertAlmostEqual(player["totals"].get(key, 0), float(rows[player["id"]][key] or 0), places=2)
 
     def test_pooled_rates_and_missing_history(self):
         self.assertAlmostEqual(adjusted_rate(4, 600, 2, 1500, 1, 300), (600*4+750*2+300)/1650)

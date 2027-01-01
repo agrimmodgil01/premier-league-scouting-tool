@@ -31,6 +31,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `preview.js`: upcoming match dialog, weather, head-to-head, predicted lineups
 - `clubs.js`: squads page, league table, club feed and result polling
 - `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`
+- `leaders.js`: Clubs and Players switch on the table page, player leader rankings
 - `app.js`: routing (`render`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend

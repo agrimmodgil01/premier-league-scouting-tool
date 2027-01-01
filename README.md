@@ -22,6 +22,10 @@ The **Squad register** contains all 1,576 entries from the league’s published 
 
 Market values are available for 539 players and contract expiry dates for 516. Dates and values are independent observations. Missing values display as a dash or “Unknown”. A player who moves between league clubs keeps their last dated market value, while the contract stays unknown until the source lists the new one. Fantasy prices are never used for transfer valuations. Club, age and availability reflect their respective sources.
 
+## Player leaders
+
+Open **Table** and choose **Players** to rank players by goals, assists, expected goals, expected assists, clean sheets, saves, tackles or ball recoveries. Filter by club or position, and select a player for their details. Equal totals share a rank. Every total uses the official FPL count, so assists can differ from other sources, and a clean sheet needs at least 60 minutes. Totals update after full time.
+
 ## Minutes, confidence and stabilization
 
 Both scouting views share a 300–1,800 weighted-minute slider, initially 900. Rankings require a current appearance and complete current position-specific rates. Past Premier League minutes contribute at half weight only when the stable Opta player code and FPL position group match. For example, 600 current minutes and 1,500 last season give 1,350 weighted minutes. Players with no comparable history use current data alone. The badges describe sample size: below 600 weighted minutes is low, 600 to below 1,200 is moderate, and 1,200 or more is larger. Unranked players remain available through the full roster.

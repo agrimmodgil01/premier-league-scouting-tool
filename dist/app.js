@@ -638,9 +638,6 @@ function render(){
     $('heading').textContent = 'Find your ideal player';
     $('subtitle').textContent = 'Choose a position and shape a profile to find the closest Premier League players.';
   }
-  if (league) {
-    $('heading').textContent='Premier League table';
-  }
   $('tableNav').setAttribute('aria-current',league?'page':'false');
   $('fixturesNav').setAttribute('aria-current',fixtures?'page':'false');
   $('idealNav').setAttribute('aria-current',ideal?'page':'false');
@@ -649,7 +646,7 @@ function render(){
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
   if(fixtures) renderFixtures();
-  else if(ideal)renderIdeal();else if(league)renderLeagueTable();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
+  else if(ideal)renderIdeal();else if(league)renderTablePage();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
   if (renderedView && renderedView!==view) revealPanel(content);
   renderedView=view;
 }
@@ -756,6 +753,7 @@ function displayPlayers() {
       if (cursor!=null && input.setSelectionRange) input.setSelectionRange(cursor,cursor);
     }
   }
+  if (view==='#table') drawLeaders();
   const dialog = $('dialog');
   if (dialog.open && players.some(p=>p.id===dialog.dataset.playerId)) showPlayerDetails(dialog.dataset.playerId);
 }

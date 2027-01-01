@@ -283,7 +283,7 @@ test('simultaneous live results re-rank teams from scratch and settle once, incl
 test('the table polls unfollowed games and updates scores, preview highlights and stale indicators',()=>{
   const data=tableSeason(),content={querySelector:()=>null},polled=[];
   const app=notificationApp({data,content,currentView:()=>'#table',document:{hidden:false,querySelectorAll:()=>[]},
-    navigator:{onLine:true},$:()=>({}),table:(_,rows)=>rows,escapeText:String,clubLabel:String,
+    navigator:{onLine:true},tableView:'clubs',$:id=>id==='tableBoard'?content:{},table:(_,rows)=>rows,escapeText:String,clubLabel:String,
     setTimeout(){},clearTimeout(){}});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8')+'\nclubFeed=data;',app);
   app.checkPulse=f=>polled.push(f.code);
@@ -521,6 +521,38 @@ test('valuation flags start at exactly 20% and need both values',()=>{
 test('ideal fit loses one point per percentile point of average difference',()=>{
   assert.equal(scouting.idealFit([.5,.5],[50,50]),100);
   assert.equal(scouting.idealFit([.4,.7],[50,50]),85);
+});
+
+const leaders=createContext({});
+vm.runInContext(fs.readFileSync(__dirname+'/dist/leaders.js','utf8'),leaders);
+
+test('player leaders share ranks on equal totals and rank within the chosen club and position',()=>{
+  const player=(name,club,pos,minutes,goals,saves)=>({name,club,pos,minutes,goals,assists:0,totals:saves?{saves}:{}});
+  const list=[player('Busy','A','FW',900,5),player('Quick','B','FW',300,5),player('Top','A','MF',800,9),
+    player('None','A','FW',900,0),player('Keeper','B','GK',900,1,40)];
+  const view=(...args)=>Array.from(leaders.rankLeaders(list,...args),r=>r.rank+' '+r.p.name);
+  assert.deepEqual(view('goals'),['1 Top','2 Quick','2 Busy','4 Keeper']);
+  assert.deepEqual(view('goals','A'),['1 Top','2 Busy']);
+  assert.deepEqual(view('goals',null,'FW'),['1 Quick','1 Busy']);
+  assert.deepEqual(view('saves'),['1 Keeper']);
+  // Feeds published before these totals existed still rank goals.
+  const old=list.map(({totals,...p})=>p);
+  assert.equal(leaders.rankLeaders(old,'goals').length,4);
+  assert.equal(leaders.rankLeaders(old,'saves').length,0);
+});
+
+test('every leader statistic is published',()=>{
+  const keys=vm.runInContext('leaderStats.map(s=>s[0])',leaders);
+  for (const key of keys) assert.ok(leaders.rankLeaders(roster,key).length,key);
+  assert.ok(roster.every(p=>p.totals && Object.values(p.totals).every(n=>Number.isFinite(n) && n>0)));
+});
+
+test('live table updates never replace the player leaders',()=>{
+  const board={innerHTML:'leaders',querySelector:()=>null};
+  const app=createContext({tableView:'players',$:()=>board,Intl});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
+  app.renderLeagueTable();
+  assert.equal(board.innerHTML,'leaders');
 });
 
 test('player picker pages through the full squad and searches beyond the visible slice',()=>{
@@ -1635,6 +1667,16 @@ test('only the completed teams update and repeated polling never adds the same m
     assert.equal(run().get('0').minutes,90);
     assert.equal(run().has('11'),false);
   }
+  // Leader totals start from the published figures, and a missing value keeps the old one.
+  Object.assign(base[0],{totals:{expected_goals:1.2,tackles:3}});
+  Object.assign(rows[0],{expected_goals:'0.45',saves:0,clean_sheets:1});
+  for (let i=0;i<2;i++) assert.deepEqual({...context.playerUpdates(base,finals,feed.fplTeams,null,week).get('0').totals},
+    {expected_goals:1.65,expected_assists:0,clean_sheets:1,saves:0,tackles:3,recoveries:0});
+  Object.assign(rows[0],{expected_goals:'1.65',tackles:4});
+  const settled=context.playerUpdates(base,finals,feed.fplTeams,{elements:rows},null).get('0').totals;
+  assert.equal(settled.expected_goals,1.65);
+  assert.equal(settled.tackles,4);
+  assert.equal(context.playerUpdates(base,finals,feed.fplTeams,null,week).get('1').totals,undefined);
   week.elements[0].explain.push({fixture:3});
   assert.equal(context.playerUpdates(base,finals,feed.fplTeams,null,week).size,0);
 });

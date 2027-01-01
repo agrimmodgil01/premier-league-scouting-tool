@@ -82,12 +82,14 @@ function displayStandings() {
 }
 
 function renderLeagueTable() {
+  const board=$('tableBoard');
+  if (!board || tableView!=='clubs') return;
   const standings=displayStandings();
   $('subtitle').textContent=standings?.liveCount?'Positions if every match ended now.':
     'Standings from completed matches in the '+seasonConfig.label+' season.';
-  const offset=content.querySelector('.league-table .scroll')?.scrollLeft;
-  content.innerHTML=leagueTableMarkup([],standings);
-  if (offset && standings) content.querySelector('.league-table .scroll').scrollLeft=offset;
+  const offset=board.querySelector('.league-table .scroll')?.scrollLeft;
+  board.innerHTML=leagueTableMarkup([],standings);
+  if (offset && standings) board.querySelector('.league-table .scroll').scrollLeft=offset;
 }
 
 const historyDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',
