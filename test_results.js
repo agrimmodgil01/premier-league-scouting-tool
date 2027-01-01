@@ -2468,17 +2468,15 @@ test('a deal for a player without an ID still shows in every view',()=>{
     assert.match(scope.row({...deal,id:5}),/playerimages\/5\.png/);
   }
 });
-test('video titles in capitals find their clubs and are credited to YouTube',()=>{
-  const scope=transferScope(), at=Date.now(), clubs=text=>Array.from(scope.storyClubs(text,true),c=>c.name).sort();
-  assert.deepEqual(clubs('UNITED-REAL CALL! BARÇA, NICE MOVE'),['Barcelona','Manchester United','Real Madrid']);
-  assert.deepEqual(clubs('REAL SOCIEDAD BID! LEEDS UNITED, RIO TO BAYERN'),['Bayern München','Leeds United','Real Sociedad']);
-  assert.deepEqual(clubs('REALLY UNITEDLY'),[]);
-  scope.rows=[{title:'🚨💣 LAZIO: <DEAL> ON!',text:'',url:'https://www.youtube.com/watch?v=a',at:at-5},{title:'🚨💣 SURPRISE!',text:'',url:'https://www.youtube.com/watch?v=b',at},{title:'🚨💣 UTD PLAN!',text:'',url:'https://www.youtube.com/watch?v=c',at}];
-  vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='serie-a');stories.set('romano',rows)",scope);
-  const list=Array.from(scope.leagueStories());
-  assert.deepEqual(list.map(s=>[s.title,s.scope]),[['🚨💣 LAZIO: <DEAL> ON!','league'],['🚨💣 SURPRISE!','europe']]);
-  const html=scope.storyRow(list[0]);
-  for (const text of ['<b>Fabrizio Romano</b>','class="video-mark"','<span>YouTube</span>','Watch on YouTube','🚨💣 LAZIO: &lt;DEAL&gt; ON!']) assert.ok(html.includes(text),text);
-  vm.runInContext("transferClub=teamThemes.find(t=>t.name==='Lazio').code",scope);
-  assert.match(scope.clubBoard(),/class="video-mark".*<\/svg>Fabrizio Romano</);
+test('only the newest video shows, in our own words and credited to YouTube',()=>{
+  const scope=transferScope(), at=Date.now();
+  scope.rows=[{title:'🚨💣 LAZIO: DEAL ON!',text:'',url:'https://www.youtube.com/watch?v=a',at},{title:'🚨💣 UTD PLAN!',text:'',url:'https://www.youtube.com/watch?v=b',at:at-5}];
+  for (const id of ['serie-a','laliga']) {
+    vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='"+id+"');stories.set('romano',rows)",scope);
+    const list=Array.from(scope.leagueStories());
+    assert.deepEqual(list.map(s=>[s.title,s.url]),[['Latest transfer update','https://www.youtube.com/watch?v=a']]);
+    const html=scope.storyRow(list[0]);
+    for (const text of ['<b>Fabrizio Romano</b>','class="video-mark"','<span>YouTube</span>','Watch on YouTube']) assert.ok(html.includes(text),text);
+    assert.ok(!html.includes('LAZIO') && !html.includes('story-clubs'));
+  }
 });

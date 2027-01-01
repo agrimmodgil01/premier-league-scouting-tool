@@ -26,7 +26,7 @@ His videos come from the YouTube Data API. Each check costs 2 of the 10,000 free
 3. Add it to the `touchline-pl` project as `YOUTUBE_KEY` with type **Secret**, for both Production and Preview, and deploy again.
 4. Open `/live/rumours/romano` on the new deployment. `items` holds the videos.
 
-Google's [developer policies](https://developers.google.com/youtube/terms/developer-policies) ask for unchanged titles, YouTube's icon beside each video, a link to its terms and a privacy policy. Before offering the app to the public, add a full privacy policy that people accept first.
+Google's [developer policies](https://developers.google.com/youtube/terms/developer-policies) forbid rewriting titles or deriving data from them, so the app shows its own neutral words instead. They ask for YouTube's icon beside each video, a link to its terms and a privacy policy. Before offering the app to the public, add a full privacy policy that people accept first.
 
 ### Quicker scores for LaLiga, Serie A and Ligue 1
 
