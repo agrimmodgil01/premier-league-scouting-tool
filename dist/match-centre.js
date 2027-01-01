@@ -115,7 +115,7 @@ function fixtureActions(game,timeline=[]) {
       else events.push({...event,detail:p.name+(entry.value>1?' × '+entry.value:'')});
     }
   }
-  return events.sort((a,b)=>(a.time?eventMinute(a):Infinity)-(b.time?eventMinute(b):Infinity) || 0);
+  return events;
 }
 
 function eventMinute(e) {
@@ -191,27 +191,61 @@ function creditGoals(sheet,goals) {
   }
 }
 
-function scoringSummary(game,report,timeline,roster,sheets=[]) {
-  const goals=(report?.events || []).filter(e=>['Goal','Own goal'].includes(e.kind));
+const isGoal=e=>e.kind==='Goal' || e.kind==='Own goal';
+// Goals in the league's timeline, which has them minutes before the match report. Own goals count for the other side, as in the report.
+function leagueGoals(game,timeline,roster) {
   const league=[];
   for (const e of timeline) {
     if (!['GOAL','OWN_GOAL','PENALTY_SCORED'].includes(e.eventType)) continue;
     const own=e.eventType==='OWN_GOAL',id=String(e.playerId);
     const name=roster.find(p=>String(p.opta)===id)?.name || players.find(p=>p.kit===id)?.name;
     if (!name || ![game.home,game.away].includes(Number(e.teamId))) continue;
-    league.push({home:(Number(e.teamId)===game.home)!==own,time:leagueMinute(e),opta:id,
+    league.push({home:(Number(e.teamId)===game.home)!==own,time:leagueMinute(e),opta:id,credited:true,
       kind:own?'Own goal':'Goal',detail:name+(e.eventType==='PENALTY_SCORED'?' · Penalty':'')});
   }
+  return league;
+}
+// The report's entry for each league goal, if it has one. The two sources can be a minute apart.
+function reportedGoals(latest,published,roster) {
+  const found=latest.map(()=>null);
+  const played=e=>String(e.time).split('+').reduce((sum,n)=>sum+Number(n),0);
+  for (const apart of [0,1]) latest.forEach((goal,i)=>{
+    const player=roster.find(p=>p.opta===goal.opta);
+    found[i]??=published.find(e=>!found.includes(e) && e.kind===goal.kind && Math.abs(played(e)-played(goal))<=apart &&
+      (e.player!=null?String(e.player)===player?.fotmob:e.detail.split(' · ')[0]===player?.name)) || null;
+  });
+  return found;
+}
+// The report's events, and at once any goal that it does not have yet.
+function timelineEvents(game,report,timeline,roster) {
+  const league=leagueGoals(game,timeline,roster), side=home=>league.filter(e=>e.home===home);
+  const totals=game.scores || report?.scores, complete=[true,false].map((home,i)=>side(home).length===totals?.[i]);
+  let events;
+  if (report?.events?.length) {
+    events=[...report.events];
+    [true,false].forEach((home,i)=>{
+      if (!complete[i]) return;
+      const latest=side(home), published=report.events.filter(e=>isGoal(e) && e.home===home), found=reportedGoals(latest,published,roster);
+      const added=latest.filter((_,j)=>!found[j]);
+      // Any other count means that the sources disagree about a goal, which the report then settles.
+      if (published.length+added.length===totals[i]) events.push(...added);
+    });
+  } else {
+    events=fixtureActions(game,timeline);
+    if (complete.every(Boolean)) events=[...events.filter(e=>!isGoal(e)),...league];
+  }
+  const minute=e=>e.time?eventMinute(e):Infinity;
+  return events.sort((a,b)=>minute(a)-minute(b) || 0);
+}
+
+function scoringSummary(game,report,timeline,roster,sheets=[]) {
+  const goals=(report?.events || []).filter(isGoal), league=leagueGoals(game,timeline,roster);
   return [true,false].map((home,i)=>{
     const total=(game.scores || report?.scores)?.[i];
     const published=goals.filter(e=>e.home===home),latest=league.filter(e=>e.home===home);
     // Avoid showing a rescinded goal while the two feeds catch up.
-    const list=published.length===total?published:latest.length===total?latest.map(goal=>{
-      // Keep published assists when a new goal reaches the league timeline first.
-      const player=roster.find(p=>p.opta===goal.opta);
-      return published.find(e=>e.time===goal.time && e.kind===goal.kind &&
-        (e.player!=null?String(e.player)===player?.fotmob:e.detail.split(' · ')[0]===player?.name)) || goal;
-    }):
+    // Keep published assists when a new goal reaches the league timeline first.
+    const list=published.length===total?published:latest.length===total?reportedGoals(latest,published,roster).map((e,j)=>e || latest[j]):
       published.length<total?published:[];
     creditGoals(sheets[i],list);
     return list.sort((a,b)=>eventMinute(a)-eventMinute(b)).map(e=>{
@@ -508,7 +542,7 @@ function paintMatch() {
       '<div id="playSeek" role="status" hidden></div>'+
       '<ol id="playList" aria-label="Match commentary, newest first"></ol></section>';
   } else if (tab==='events') {
-    const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g,scoreFeeds.get(g.id)?.timeline);
+    const events=timelineEvents(g,report,timeline,roster);
     openGame.timeline=events;
     html=events.length?'<ol class="match-log">'+events.map((e,i)=>timelineEntry(e,home,away,i)).join('')+'</ol>':
       pending?skeleton('lines','Checking events…'):'<p class="empty">No events reported yet.</p>';

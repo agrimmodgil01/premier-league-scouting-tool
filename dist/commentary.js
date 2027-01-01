@@ -138,7 +138,7 @@ function commentaryTarget(match,event) {
   });
   if (event.opta) ids[0]=String(event.opta);
   // An own goal is credited to the opposition in the report.
-  const home=kind==='own goal' && !event.opta?!event.home:event.home;
+  const home=kind==='own goal' && (!event.opta || event.credited)?!event.home:event.home;
   const team=event.home==null?'':String(home?game.home:game.away);
   const label=(event.time?event.time+'′ · ':'')+event.kind+' · '+event.detail;
   const fallback={key:'timeline',type:kind,title:event.kind,body:event.detail,fromTimeline:true,
