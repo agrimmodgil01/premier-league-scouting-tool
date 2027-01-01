@@ -2455,3 +2455,16 @@ test('showing more deals adds cards and leaves the ones on screen alone',()=>{
   assert.equal(added[2].match(/class="deal-card"/g).length,10);
   assert.ok(added[2].includes('P10') && !added[2].includes('P9<'));
 });
+test('a deal for a player without an ID still shows in every view',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8'), cut=(from,to)=>source.slice(source.indexOf(from),source.indexOf(to));
+  for (const home of [true,false]) {
+    const scope=transferScope();
+    scope.atHome=()=>home;
+    vm.runInContext(cut('const fromHome=','let clubCodes ')+cut('const largeHead=','function nextCardPhoto')+cut('function playerAvatar','function chartLegend'),scope);
+    const deal={id:0,name:'Milud Nordin',date:'2026-12-01T12:00:00Z',from:{id:1,name:'A'},to:{id:8581,name:'B'},loan:true,until:null};
+    vm.runInContext('row=dealRow;card=dealCard',scope);
+    assert.match(scope.row(deal),/<span>MN<\/span><\/span>/);
+    assert.match(scope.card(deal),/class="card-photo head-only" hidden/);
+    assert.match(scope.row({...deal,id:5}),/playerimages\/5\.png/);
+  }
+});

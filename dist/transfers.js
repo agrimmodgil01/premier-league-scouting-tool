@@ -146,7 +146,7 @@ function officialPhoto(deal) {
 // One card for each deal, in the colours of the club in this league.
 function dealCard(deal) {
   const ours=[deal.to,deal.from].map(side=>dealClub(side.id)).find(club=>club?.league===league.id);
-  const official=officialPhoto(deal), head=largeHead({fotmob:deal.id});
+  const official=officialPhoto(deal), head=deal.id?largeHead({fotmob:deal.id}):'';
   const crest=({id,name})=>{
     const club=dealClub(id), src=club?crestUrl(club.code,'small/'):id>2?'https://images.fotmob.com/image_resources/logo/teamlogo/'+Number(id)+'.png':'';
     return src?'<img decoding="async" loading="lazy" src="'+src+'" width="36" height="36" alt="" onerror="this.hidden=true">':'<span class="no-crest">'+icon('person')+'</span>';
@@ -156,7 +156,7 @@ function dealCard(deal) {
     ['Deal',deal.loan?until?'To '+(sameYear?windowDay:dealYear).format(until):'On loan':'Permanent']];
   const initials=deal.name.trim().split(/\s+/).filter((_,i,all)=>!i || i===all.length-1).map(word=>word[0]).join('');
   return '<li class="deal-card" style="'+(ours?kitStyle(ours.code):'')+'"><div class="deal-art">'+
-    '<img class="card-photo'+(official?'':' head-only')+'" alt="" decoding="async" loading="lazy" width="164" height="164" src="'+escapeText(official || head)+'"'+(official?' data-head="'+head+'"':'')+' onerror="nextCardPhoto(this)">'+
+    '<img class="card-photo'+(official?'':' head-only')+'"'+(official || head?'':' hidden')+' alt="" decoding="async" loading="lazy" width="164" height="164" src="'+escapeText(official || head)+'"'+(official && head?' data-head="'+head+'"':'')+' onerror="nextCardPhoto(this)">'+
     '<b class="deal-initials" aria-hidden="true">'+escapeText(initials)+'</b>'+
     '<div class="deal-title"><span>'+dealDay.format(Date.parse(deal.date))+'</span><h3>'+escapeText(deal.name)+'</h3>'+
     '<div class="deal-crests" aria-hidden="true">'+crest(deal.from)+moveArrow+crest(deal.to)+'</div>'+

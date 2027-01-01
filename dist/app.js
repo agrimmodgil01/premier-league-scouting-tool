@@ -257,9 +257,9 @@ function matches(profile) {
 }
 // A player from another league's list keeps that league's photos, and never borrows the one on screen.
 const fromHome=p=>p.league?p.league===homeLeague.id:atHome();
-// Only the Premier League publishes its own photos.
+// Only the Premier League publishes its own photos. FotMob lists a few players without an ID, who have none.
 function kitUrl(p) {
-  if (!fromHome(p)) return portraitUrl({fotmob:p.fotmob || p.kit});
+  if (!fromHome(p)) return p.fotmob || p.kit?portraitUrl({fotmob:p.fotmob || p.kit}):'';
   return 'https://resources.premierleague.com/premierleague25/photos/players/110x140/'+encodeURIComponent(p.kit)+'.png';
 }
 function portraitUrl(p) {
@@ -355,8 +355,8 @@ function playerAvatar(player) {
   const photo=portraitUrl(player), headshot=photo.includes('fotmob');
   const initials = player.name.trim().split(/\s+/).filter((_, i, names) => i === 0 || i === names.length - 1)
     .map(word => word[0]).join('');
-  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span><img class="'+(headshot?'':'kit-avatar')+'" alt="" decoding="async" src="'+photo+'"'+
-    (headshot && fromHome(player)?' data-kit="'+kitUrl(player)+'"':'')+' onerror="avatarFallback(this)"></span>';
+  return '<span class="series-avatar" aria-hidden="true"><span>'+escapeText(initials)+'</span>'+(photo?'<img class="'+(headshot?'':'kit-avatar')+'" alt="" decoding="async" src="'+photo+'"'+
+    (headshot && fromHome(player)?' data-kit="'+kitUrl(player)+'"':'')+' onerror="avatarFallback(this)">':'')+'</span>';
 }
 function chartLegend(other) {
   function entry(player, label) {
