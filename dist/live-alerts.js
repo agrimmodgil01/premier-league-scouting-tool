@@ -159,7 +159,7 @@ function announce(title,detail,action) {
   const tray=$('alertTray') || document.createElement('aside');
   tray.id='alertTray';
   tray.setAttribute('aria-live','polite');
-  ($('dialog').open?$('dialog'):document.body).appendChild(tray);
+  (document.querySelector('dialog[open]') || document.body).appendChild(tray);
   const card=document.createElement('button');
   card.className='alert-card';
   card.innerHTML='<strong>'+escapeText(title)+'</strong><span>'+escapeText(detail)+'</span>';

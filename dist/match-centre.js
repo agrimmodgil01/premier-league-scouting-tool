@@ -460,6 +460,8 @@ function paintMatch() {
   });
   const roster=sheets.flatMap(s=>s?[...s.rows.flat(),...s.bench]:[]);
   const scorers=scoringSummary(g,report,timeline,roster,sheets);
+  openGame.sheets=sheets;
+  paintPlayer();
   const standings=tab!=='table'?null:openGame.historical?
     historicalTable(clubFeed,scoredSchedule(),g,resultWhistle):displayStandings();
   const team=(name,i)=>'<div class="score-team">'+clubLabel(name)+

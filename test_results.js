@@ -240,7 +240,7 @@ test('official lineup alerts require both teams, honor mutes and send once per f
 
 function notificationApp(values={}) {
   const app=createContext({window:{},currentView:()=>'',...values});
-  for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview'])
+  for (const file of ['fulltime','live-alerts','fixtures','match-centre','preview','player'])
     vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),app);
   return app;
 }
@@ -553,6 +553,61 @@ test('live table updates never replace the player leaders',()=>{
   vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
   app.renderLeagueTable();
   assert.equal(board.innerHTML,'leaders');
+});
+
+const screen=createContext({});
+for (const file of ['fulltime','match-centre','preview','leaders','player'])
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/'+file+'.js','utf8'),screen);
+
+test('player screen stats use league definitions, saved totals first, and survive missing data',()=>{
+  const stats={totalShots:45,blockedShots:19,successfulShortPasses:186,successfulLongPasses:5,unsuccessfulLongPasses:1,
+    totalPasses:269,goals:11,savesMade:36,goalsConceded:16,aerialDuels:77,aerialDuelsWon:44};
+  const value=(pos,tab,label,p,s)=>screen.statGroups(pos)[tab].find(r=>r[0]===label)[1](p,s);
+  const p={id:'1',goals:10,totals:{}};
+  assert.equal(value('FW','Attack','Shots',p,stats),64);
+  assert.equal(value('FW','Attack','Goals',p,stats),10);
+  assert.equal(value('FW','Attack','Goals',{id:null},stats),11);
+  assert.equal(value('FW','Attack','Aerial duels won',p,stats),'44 / 77');
+  assert.equal(value('MF','Passing','Pass accuracy',p,stats),'71%');
+  assert.equal(value('GK','Goalkeeping','Shots saved',p,stats),'69%');
+  assert.equal(value('GK','Goalkeeping','Shots saved',p,{}),'–');
+  assert.equal(value('FW','Attack','Shots',p,undefined),null);
+  assert.equal(value('FW','Attack','Goals',p,undefined),10);
+  // Every comparison bar must name a real scouting metric for that position.
+  const source=fs.readFileSync(__dirname+'/dist/app.js','utf8');
+  const metrics=vm.runInNewContext('('+source.match(/const metrics = (\{[\s\S]*?\n\});?/)[1]+')');
+  const known=new Set(Object.values(metrics).flat());
+  for (const pos of ['GK','DF','MF','FW']) for (const rows of Object.values(screen.statGroups(pos)))
+    for (const [label,,metric] of rows) assert.ok(!metric || known.has(metric),label);
+});
+
+test('player appearances count starters and substitutes who came on, with goals and results from their side',()=>{
+  const sheet=(rows,bench)=>({formation:'1',rows:[rows],bench});
+  const me={name:'Ann',opta:'7',fotmob:'70',rating:8}, other={name:'Bob',opta:'8',fotmob:'80',rating:6};
+  const report=(home,away,events=[])=>({home,away,events});
+  const game=(code,day,h,a)=>({code,kickoff_time:'2026-09-0'+day+'T15:00:00Z',team_h:1,team_a:2,team_h_score:h,team_a_score:a});
+  const feed={fplTeams:{1:11,2:22},completed:[game(1,1,2,0),game(2,2,1,3),game(3,3,0,0),game(4,4,1,1)],matchReports:{
+    1:report(sheet([me],[]),sheet([other],[]),[{kind:'Goal',home:true,detail:'Ann',time:'5'},{kind:'Goal',home:true,detail:'Ann · Header',time:'9'}]),
+    2:report(sheet([other],[]),sheet([other],[{...me,rating:7}]),[{kind:'Substitution',home:false,detail:'Ann on · Cat off',time:'60'}]),
+    3:report(sheet([other],[me]),sheet([other],[]))}};
+  feed.matchReports[2].away.rows[0].push({name:'Cat',opta:'9'});
+  const games=screen.playerAppearances(feed,'7');
+  assert.deepEqual(Array.from(games,g=>[g.opponent,g.scores.join('-'),g.starter,g.player.goals]),[[11,'3-1',false,0],[22,'2-0',true,2]]);
+  assert.equal(screen.averageRating(games),7.5);
+  assert.equal(screen.averageRating([]),null);
+  assert.equal(feed.matchReports[1].home.rows[0][0].goals,undefined);
+  assert.equal(screen.playerAppearances(null,'7').length,0);
+});
+
+test('the match summary describes starters, substitutes and dismissals',()=>{
+  const text=screen.matchSummary;
+  assert.equal(text({goals:2},true,false),'Full match · 2 goals');
+  assert.equal(text({subOff:'83',assists:1},true,false),'Off 83′ · 1 assist');
+  assert.equal(text({subOn:'60'},false,true),'On 60′');
+  assert.equal(text({},false,false),'Unused substitute');
+  assert.equal(text({},true,true),'On the pitch');
+  assert.equal(text({card:'Red card'},true,false),'Sent off');
+  assert.deepEqual([1,2,3,4,11,12,13,21].map(vm.runInContext('ordinal',screen)),['1st','2nd','3rd','4th','11th','12th','13th','21st']);
 });
 
 test('player picker pages through the full squad and searches beyond the visible slice',()=>{

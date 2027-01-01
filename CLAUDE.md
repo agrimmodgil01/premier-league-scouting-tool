@@ -32,6 +32,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `clubs.js`: squads page, league table, club feed and result polling
 - `scouting.js`: pure similarity, valuation and ideal-fit rules, tested in `test_results.js`
 - `leaders.js`: Clubs and Players switch on the table page, player leader rankings
+- `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
 - `app.js`: routing (`render`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend
@@ -61,6 +62,7 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
 - **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both.
 - **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.
+- **Dialog order:** Android's back button closes the first open `dialog` in `index.html`, so keep `#playerDialog` ahead of `#dialog`.
 - **Never add a match to player totals twice.** Live totals always start from the fitted snapshot.
 - **Seasons:** never write a season, year or season ID outside `dist/season.js`; `test_season.py` fails if you do. Follow `NEW_SEASON.md` for the yearly changeover.
 - Escape feed text with `escapeText` before inserting HTML. Check `currentView()`, not `location.hash`, because Streamlit runs in an iframe.

@@ -26,6 +26,12 @@ Market values are available for 539 players and contract expiry dates for 516. D
 
 Open **Table** and choose **Players** to rank players by goals, assists, expected goals, expected assists, clean sheets, saves, tackles or ball recoveries. Filter by club or position, and select a player for their details. Equal totals share a rank. Every total uses the official FPL count, so assists can differ from other sources, and a clean sheet needs at least 60 minutes. Totals update after full time.
 
+## Player screen
+
+Select any player in a lineup, on the pitch or the bench, to see their season. This works on Squads, in match previews and in live or finished matches. The player tables open the same screen. Swipe, or use the arrows, to move through the same list, and use Back to return to where you were.
+
+Goals, assists, expected goals and assists, clean sheets, saves, tackles and recoveries match the player leaders. Other season stats come from the Premier League when the screen opens. Average ratings and recent appearances use the saved match reports. The bars compare adjusted per-90 rates with others in the same position.
+
 ## Minutes, confidence and stabilization
 
 Both scouting views share a 300–1,800 weighted-minute slider, initially 900. Rankings require a current appearance and complete current position-specific rates. Past Premier League minutes contribute at half weight only when the stable Opta player code and FPL position group match. For example, 600 current minutes and 1,500 last season give 1,350 weighted minutes. Players with no comparable history use current data alone. The badges describe sample size: below 600 weighted minutes is low, 600 to below 1,200 is moderate, and 1,200 or more is larger. Unranked players remain available through the full roster.

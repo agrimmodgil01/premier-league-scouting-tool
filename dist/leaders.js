@@ -68,7 +68,7 @@ function drawTableView() {
       return;
     }
     const id=event.target.closest('tr')?.querySelector('[data-leader]')?.dataset.leader;
-    if (id) showPlayerDetails(id);
+    if (id) showPlayerDetails(id,Array.from($('leaderRows').querySelectorAll('[data-leader]'),b=>b.dataset.leader),'Player leaders');
   };
   drawLeaders();
 }

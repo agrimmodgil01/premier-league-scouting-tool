@@ -348,7 +348,6 @@ function searchLabel(p) {
 }
 const contains = (p,q) => !q || searchLabel(p).includes(normalized(q.trim()));
 function openDialog(title,html,player) {
-  delete $('dialog').dataset.playerId;
   const heading = $('dialogTitle');
   heading.textContent = title;
   if (player) heading.insertAdjacentHTML('afterbegin', playerAvatar(player));
@@ -407,6 +406,7 @@ document.addEventListener('click',event=>{
   };
 });
 $('close').onclick=()=>dismissDialog($('dialog'));
+bindPlayerScreen();
 // Search the entire roster, but only build buttons as the user approaches them.
 let pickerSource, sortedPlayers;
 function pickPlayer() {
@@ -440,6 +440,10 @@ function pickPlayer() {
   input.focus();
   $('pickList').onclick=e=>{const btn=e.target.closest('[data-pick]');if(!btn)return;reference=players.find(p=>p.id===btn.dataset.pick);if(reference.value==null)onlyCheaper=false;selectedId=null;simPage=0;dismissDialog($('dialog'),()=>{renderSimilarity();$('change').focus({preventScroll:true});});};
 }
+function bindDetails(rows,back) {
+  const buttons=Array.from(rows.querySelectorAll('[data-detail]')), ids=buttons.map(b=>b.dataset.detail);
+  buttons.forEach(b=>b.onclick=()=>showPlayerDetails(b.dataset.detail,ids,back,true));
+}
 function renderValueTable(){
   const filtered=players.filter(p=>(fullRoster || (p.percentiles && p.weightedMinutes>=minuteFloor))&&(flagFilter==='All flags'||p.flag===flagFilter)&&(positionFilter==='All positions'||role[p.pos]===positionFilter)&&contains(p,query))
     .sort((a,b)=>Number(a.gap==null)-Number(b.gap==null) || (flagFilter==='Overvalued'?a.gap-b.gap:b.gap-a.gap) || a.name.localeCompare(b.name));
@@ -447,15 +451,7 @@ function renderValueTable(){
   const rows=filtered.slice(valPage*pageSize(),(valPage+1)*pageSize()).map(p=>'<tr><td><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club)+'</span></td><td><span class="role">'+p.pos+'</span></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+money(p.value)+'</td><td>'+money(p.estimate)+'</td><td>'+gapText(p.gap)+'</td><td class="'+(p.flag==='Undervalued'?'green':p.flag==='Overvalued'?'pink':'')+'">'+p.flag+'</td><td><button class="row-btn" data-detail="'+p.id+'">Details</button></td></tr>').join('');
   $('valRows').innerHTML=table(['Player','Position','Age','Minutes / sample','Market value','Model value','Difference','Flag','Profile'],rows)+(rows?'':'<p class="empty">No players match this search and filter combination.</p>')+pagination(valPage,filtered.length);
   setPagination(true);
-  $('valRows').querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>showPlayerDetails(b.dataset.detail));
-}
-function showPlayerDetails(id){
-    const p=players.find(x=>x.id===id);
-    const cells=[['FPL status',({a:'Available',u:'Unavailable',i:'Injured',s:'Suspended',d:'Doubtful'})[p.status]||'Unknown'],['Style profile',p.style||'Unrated'],['Starts',p.starts],['Goals',p.goals],['FPL assists',p.assists],['Value date / snapshot',p.marketDate||'Unknown'],['Contract expiry',p.contract||'Unknown'],['Market value',money(p.value)],['Model estimate',money(p.estimate)],['Model flag',p.flag],['Minutes this season',formatMinutes(p.minutes)],['Comparable '+seasonConfig.previousLabel+' minutes',formatMinutes(p.previousMinutes)],['Weighted minutes',formatMinutes(p.weightedMinutes)],['Sample',p.confidence],...metrics[p.pos].map((k,i)=>[k+' · current / adjusted',rateText(p.stats[i])+' / '+rateText(p.profileRates?.[i])])];
-    const timing = p.liveDate ? '<p class="source-line">Full-time totals · '+clubDate(p.liveDate)+' · '+
-      (p.advanced?'Adjusted rates':'Advanced actions and adjusted rates')+' through '+clubDate(snapshotDate)+'</p>' : '';
-    openDialog(p.name,'<p>'+clubLabel(p.club)+' · '+role[p.pos]+' · Age '+ageText(p)+'</p>'+timing+(p.news?'<p>'+escapeText(p.news)+'</p>':'')+'<div class="metric-grid">'+cells.map(([k,v])=>'<span>'+k+'</span><b>'+v+'</b>').join('')+'</div>');
-    $('dialog').dataset.playerId=p.id;
+  bindDetails($('valRows'),'Value estimator');
 }
 function renderValuation(){
   const cohort=fullRoster?players:players.filter(p=>p.percentiles && p.weightedMinutes>=minuteFloor);
@@ -499,7 +495,7 @@ function renderRegister() {
     $('regNext').disabled=start+size>=filtered.length;
     $('regPrev').onclick=()=>{registerPage--;rows();};
     $('regNext').onclick=()=>{registerPage++;rows();};
-    $('regRows').querySelectorAll('[data-detail]').forEach(b=>b.onclick=()=>showPlayerDetails(b.dataset.detail));
+    bindDetails($('regRows'),'Squad register');
   }
   $('regQuery').oninput=e=>{registerQuery=e.target.value;registerPage=0;rows();};
   $('regClub').onchange=e=>{registerClub=e.target.value;registerPage=0;rows();};
@@ -734,7 +730,7 @@ function enablePullToClose(dialog,allowDismiss=true) {
   },{capture:true,passive:false});
   dialog.addEventListener('touchcancel',()=>{if (pull) settle(false);});
 }
-if (android) document.querySelectorAll('dialog').forEach(enablePullToClose);
+if (android) document.querySelectorAll('dialog').forEach(dialog=>enablePullToClose(dialog));
 else enablePullToClose($('dialog'),false);
 
 function displayPlayers() {
@@ -754,8 +750,7 @@ function displayPlayers() {
     }
   }
   if (view==='#table') drawLeaders();
-  const dialog = $('dialog');
-  if (dialog.open && players.some(p=>p.id===dialog.dataset.playerId)) showPlayerDetails(dialog.dataset.playerId);
+  paintPlayer();
 }
 
 function refreshTotals(finals, roster, week, fetchReports=true) {
