@@ -2412,6 +2412,31 @@ test('a tapped tab leaves what is below the first screen until the page has sett
   assert.equal(during,false);
 });
 
+test('warming up waits for a quiet moment, takes one step at a time and survives a failing step',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/warm.js','utf8');
+  const idle=[], later=[], done=[], listeners={};
+  let now=10000, open=null;
+  const scope=createContext({performance:{now:()=>now},setTimeout:run=>later.push(run),loadTransfers(){},
+    document:{hidden:false,addEventListener:(type,run)=>{listeners[type]=run;},querySelector:()=>open}});
+  scope.window={requestIdleCallback:run=>idle.push(run)};
+  vm.runInContext(source,scope);
+  scope.warmUp([()=>done.push('a'),()=>{throw Error('broken');},()=>done.push('b')]);
+  assert.deepEqual(done,[]);
+  listeners.pointerdown();
+  idle.shift()(); // Someone is touching the screen.
+  assert.deepEqual(done,[]);
+  now+=1000;
+  open={};
+  later.shift()();idle.shift()(); // A menu is open.
+  assert.deepEqual(done,[]);
+  open=null;
+  later.shift()();idle.shift()();
+  assert.deepEqual(done,['a']);
+  assert.equal(idle.length,1);
+  while (idle.length) idle.shift()();
+  assert.deepEqual(done,['a','b']);
+});
+
 test('every loading shape is drawn and names what is loading',()=>{
   const scope=motionScope();
   for (const shape of vm.runInContext('Object.keys(boneShapes)',scope)) {

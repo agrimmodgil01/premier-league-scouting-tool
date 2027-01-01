@@ -59,10 +59,15 @@ const plainWords=text=>' '+plainName(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim(
 // Every player's name in the form headlines are compared in, built once for each new player list.
 let playerWords={};
 function storyPlayer(title,clubs) {
-  if (playerWords.list!==players) playerWords={list:players,names:players.map(p=>{
+  if (playerWords.list!==players) playerWords={list:players,found:new Map(),names:players.map(p=>{
     const surname=p.name.split(' ').at(-1);
     return {p,full:p.name.includes(' ')?plainWords(p.name):null,surname:surname.length>3?plainWords(surname):null};
   })};
+  const {found}=playerWords;
+  if (!found.has(title)) found.set(title,findPlayer(title,clubs));
+  return found.get(title);
+}
+function findPlayer(title,clubs) {
   const line=plainWords(title), {names}=playerWords;
   const full=names.filter(n=>n.full && line.includes(n.full));
   if (full.length) return full.length===1?full[0].p:null;
@@ -276,6 +281,7 @@ function drawTransfers() {
   }
 }
 // Each source arrives on its own, so a slow one never holds the others back.
+let warmingTransfers;
 function loadTransfers() {
   if (document.hidden) return;
   const source=league;
@@ -286,7 +292,10 @@ function loadTransfers() {
     livePage(path).catch(()=>null).then(data=>{
       const kept=!!data && keep(data);
       transferReads.set(path,{at:Date.now(),failed:!kept});
-      if (onTransfers() && source===league) drawTransfers();
+      if (source!==league) return;
+      if (onTransfers()) return drawTransfers();
+      clearTimeout(warmingTransfers);
+      warmingTransfers=setTimeout(()=>warmUp([warmTransfers]),300);
     });
   };
   read('transfers/'+source.fotmob,({deals:list})=>Array.isArray(list) && !!deals.set(source.id,list));

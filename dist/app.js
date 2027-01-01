@@ -73,7 +73,7 @@ function setupThemePicker() {
     empty.hidden = count > 0;
     grid.scrollTop = 0;
   }
-  themeSelect.onclick = () => {
+  function prepare() {
     if (!grid.childElementCount) {
       for (const club of teamThemes) {
         const button = document.createElement('button');
@@ -94,6 +94,9 @@ function setupThemePicker() {
     for (const button of dialog.querySelectorAll('[data-theme-choice]')) {
       button.setAttribute('aria-pressed', String(button.dataset.themeChoice === themeSelect.value));
     }
+  }
+  themeSelect.onclick = () => {
+    prepare();
     themeSelect.setAttribute('aria-expanded', 'true');
     dialog.showModal();
     const selected = grid.querySelector('[aria-pressed="true"]');
@@ -127,8 +130,9 @@ function setupThemePicker() {
     try { localStorage.setItem('touchline-theme', id); } catch { /* Keep this session's selection. */ }
     syncThemeIcon();
   };
+  return prepare;
 }
-setupThemePicker();
+const prepareThemes = setupThemePicker();
 
 // Only the Premier League's players load with the page. Other leagues fetch theirs when opened.
 let {players, registry, published, stability} = atHome()?bundledSnapshot:{players:[],registry:[],stability:bundledSnapshot.stability};
@@ -238,8 +242,14 @@ async function loadStyles() {
   stylesLoading=true;
   stylesFailed=false;
   const path='leagues/similarity-v1.json';
-  const read=(url,options)=>fetch(url,{signal:AbortSignal.timeout?.(20000),...options}).then(r=>r.ok?r.json():null).catch(()=>null);
-  const show=data=>{ if (acceptStyles(data) && currentView()==='#similarity') renderSimilarity(); };
+  // Reading a megabyte holds the page up, so a copy that is already here is not read twice.
+  const read=(url,options)=>fetch(url,{signal:AbortSignal.timeout?.(20000),...options}).then(r=>r.ok?r.text():'')
+    .then(text=>!text || styles && text.includes('"published":"'+styles.published+'"')?null:JSON.parse(text)).catch(()=>null);
+  const show=data=>{
+    if (!acceptStyles(data)) return;
+    if (currentView()==='#similarity') renderSimilarity();
+    else warmUp([warmFinder]);
+  };
   if (!styles) show(await read(themeAssetBase+path));
   show(await read(feedRepo+'static/'+path,{cache:'no-cache',credentials:'omit'}));
   stylesLoading=false;
@@ -249,11 +259,15 @@ async function loadStyles() {
 }
 // The reference player's profile, or nothing when they have played too little.
 const styleOf=p=>styles?.players.find(x=>x.league===league.id && x.id===p?.id);
+let ranked={};
 function matches(profile) {
   const pool=styles?.pools[profile?.pool];
-  return findReplacements(styles?.players || [],profile,pool,{budget,strictBudget,onlyCheaper,ageLimit,
+  const filters={budget,strictBudget,onlyCheaper,ageLimit,
     minuteFloor,contractLimit,sameStyle,level:profile?.level==null?'':levelFilter,
-    focus:pool?.areas.includes(styleFocus)?styleFocus:'',leagueId:allLeagues?'':league.id});
+    focus:pool?.areas.includes(styleFocus)?styleFocus:'',leagueId:allLeagues?'':league.id};
+  const key=JSON.stringify([profile?.league,profile?.id,filters]);
+  if (ranked.styles!==styles || ranked.key!==key) ranked={styles,key,list:findReplacements(styles?.players || [],profile,pool,filters)};
+  return ranked.list;
 }
 // A player from another league's list keeps that league's photos, and never borrows the one on screen.
 const fromHome=p=>p.league?p.league===homeLeague.id:atHome();
@@ -436,8 +450,7 @@ function table(headers,rows,stacked=false) {
   return '<div class="scroll"><table'+(stacked?' class="stacked"':'')+'><thead><tr>'+headers.map(h=>'<th scope="col">'+h+'</th>').join('')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 const levelChoices=[['','Any level'],['similar','Similar or better'],['better','Better only']];
-function renderSimilarity() {
-  loadStyles();
+function finderPage() {
   const profile=styleOf(reference), pool=styles?.pools[profile?.pool];
   const key=p=>p.league+'-'+p.id, results=matches(profile);
   const best = results.find(r=>key(r.p)===selectedId) || results[0], selected=best?.p;
@@ -448,10 +461,14 @@ function renderSimilarity() {
     return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><div class="leader">'+playerAvatar(p)+'<div><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club,p.clubCode)+' · '+escapeText(p.role)+(p.league===league.id?'':' · '+escapeText(leagueOf(p.league).name))+'</span></div></div></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+levelText(p)+'</td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value==null||reference.value==null?'—':(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value)))+'</td><td><button class="row-btn" data-compare="'+key(p)+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
   }).join('');
   const empty=!styles?'Playing styles couldn’t load.':!profile?'Matches need about 300 league minutes, with a game this season.':'No players meet these filters.';
-  content.innerHTML='<div class="cards">'+playerPanel(profile,selected,best?.score)+radar(profile,selected)+'</div><section class="results style-results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
+  return '<div class="cards">'+playerPanel(profile,selected,best?.score)+radar(profile,selected)+'</div><section class="results style-results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
     '<div class="scout-filters style-filters"><label>Search in'+picker('searchIn','Search in',[['',league.name],['all','All five leagues']],allLeagues?'all':'')+'</label><label>What matters most'+picker('styleFocus','What matters most',[['','Whole style'],...(pool?.areas || []).map(a=>[a,a])],styleFocus)+'</label>'+(keeper?'':'<label>Level'+picker('levelFilter','Level',levelChoices,levelFilter)+'</label>')+'</div>'+
     '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page'+namedPicker('shortlistSize','Players shown',[5,10,20,50],shortlistSize)+'</label></div>'+
     table(['Rank','Player','Age','Minutes / sample','Contract expiry','Style match','Level','Market value','Savings','Compare'],rows,true)+(results.length?'':!styles && !stylesFailed?skeleton('rows'):'<p class="empty">'+empty+'</p>')+pagination(simPage,results.length)+'</section>';
+}
+function renderSimilarity() {
+  loadStyles();
+  content.innerHTML=finderPage();
   for (const [id,change] of [['searchIn',v=>{allLeagues=v==='all';}],['styleFocus',v=>{styleFocus=v;}],['levelFilter',v=>{levelFilter=v;}]]) {
     if ($(id)) $(id).onchange=e=>{change(e.target.value);simPage=0;selectedId=null;renderSimilarity();$(id)?.focus({preventScroll:true});};
   }
@@ -830,8 +847,6 @@ function drawPage(view){
   renderedView=view;
 }
 window.addEventListener('hashchange',render);render();watchLoading();
-// Fetch the transfers once the app has settled, so that the first visit has something to show.
-setTimeout(loadTransfers,4000);
 
 const cacheKey = 'touchline-season-'+seasonConfig.key+'-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
@@ -1048,7 +1063,7 @@ function swapLeague(next) {
   resultsRequest=0; resultsChecked=0; fixtureRequestStarted=0; clubsChecked=0;
   clearTimeout(resultsTimer); resultsTimer=null;
   fixtureList=null; fixtureChecked=0; fixtureValidUntil=0; fixtureClub=0; fixtureRound=0; fixtureLimit=12;
-  fixtureHistory=false; fixtureScreen=null; fixtureMarkup=null; stageMarkup=''; fixtureWaiting=true;
+  fixtureHistory=false; fixtureScreen=null; fixtureMarkup=null; stageMarkup=''; stageMatch=null; fixtureWaiting=true;
   setTimeout(()=>{
     if (league===next) fixtureWaiting=false;
     if (onFixturePage() && !fixtureChecked) drawSchedule();
@@ -1097,4 +1112,7 @@ document.addEventListener('visibilitychange',checkSeason);
 window.addEventListener('online',()=>{lastCheck=0;checkSeason();});
 setInterval(checkSeason,5*60*1000);
 // The bundled data is enough to open. Live scores and newer data arrive afterwards.
-Promise.allSettled([startClubUpdates(),atHome()?null:openLeagueData()]).then(()=>window.closeLaunch?.());
+Promise.allSettled([startClubUpdates(),atHome()?null:openLeagueData()]).then(()=>{
+  window.closeLaunch?.();
+  warmUp();
+});

@@ -47,6 +47,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - Logo: the shapes sit once in `.logo-parts` at the top of `index.html`, and `.mark` and `.name` reuse them. The goalposts and the O take `--logo`, or else `--accent`, so they follow the theme and the league. The same mark is drawn in `launch_mark.xml`, `united_mark.xml` (the template for every club's launcher icon), `alert_icon.xml`, `touchline-icon.png`, `touchline-united.svg` and `static/team-assets/<code>.svg`: change them together
 - `menus.js`: every drop-down. Use `picker` or `namedPicker` instead of `<select>`, whose list ignores the theme on phones. The button holds `value` and fires `change`
 - `touch.js`: the glow on every tappable element. While it runs, `<touch-glow>` is the element's last child, so style its content by class or `:last-of-type` instead of `:last-child`
+- `warm.js`: draws each page and menu once out of sight after the app opens, so that a first tap is as quick as a later one. `rehearse` takes markup, so keep a page's markup in a function of its own (`clubPage`, `finderPage`) that changes nothing. Keep every step under about 15 ms
 - `app.js`: routing (`render`), switching leagues (`setLeague`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend

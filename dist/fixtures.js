@@ -125,7 +125,7 @@ function buildFixtureScreen() {
 }
 
 // The stage above the schedule: the first live match, or the next kickoff.
-let stageMarkup='';
+let stageMarkup='', stageMatch=null;
 function drawStage(game,names,fresh) {
   const host=$('nextMatch');
   if (!host) return;
@@ -153,6 +153,7 @@ function drawStage(game,names,fresh) {
   document.documentElement.toggleAttribute('data-stage',!!game);
   if (stageMarkup!==html || !host.firstChild) drawScores(host,()=>{host.innerHTML=html;});
   stageMarkup=html;
+  stageMatch=game && !game.live?{game,names}:null;
   host.onclick=event=>{
     if (!event.target.closest('[data-open-stage]')) return;
     if (game.live) showMatch(game,names);
