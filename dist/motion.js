@@ -89,6 +89,17 @@ function slideIn(panel,direction,distance=14) {
 // Slide with a direction between tabs. Without one, fade into another league.
 // A tapped tab opens at its top, so whatever lies below the first screen waits until the page has settled.
 let arriving;
+function drawTopFirst() {
+  content.classList.add('arriving');
+  clearTimeout(arriving);
+  arriving=setTimeout(()=>content.classList.remove('arriving'),170);
+}
+// The same for a switch within a page, unless it has been scrolled. Call it before the page changes.
+function swapView(panel,direction,change) {
+  if (canMove() && window.scrollY<80) drawTopFirst();
+  change();
+  revealPanel($(panel),direction);
+}
 function turnPage(change,direction=0,tapped=false) {
   if (turning) return change();
   if (!direction) scoresSince=Date.now();
@@ -97,11 +108,7 @@ function turnPage(change,direction=0,tapped=false) {
   const nav=wideTabs.matches && document.querySelector('.bar nav'), from=nav && openTab(nav), main=content.parentElement;
   const places=nav && !nav.classList.contains('gliding') && new Map(Array.from(nav.querySelectorAll('a'),a=>[a.id,{left:a.offsetLeft,top:a.offsetTop,width:a.offsetWidth,height:a.offsetHeight}]));
   entering?.cancel();
-  if (tapped) {
-    content.classList.add('arriving');
-    clearTimeout(arriving);
-    arriving=setTimeout(()=>content.classList.remove('arriving'),170);
-  }
+  if (tapped) drawTopFirst();
   turning=true;
   try { change(); } finally { turning=false; }
   entering=direction?slideIn(main,direction):main.animate({opacity:[.2,1]},{duration:160,easing:'ease-out'});

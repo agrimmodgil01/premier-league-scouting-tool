@@ -473,14 +473,7 @@ function renderSimilarity() {
     if ($(id)) $(id).onchange=e=>{change(e.target.value);simPage=0;selectedId=null;renderSimilarity();$(id)?.focus({preventScroll:true});};
   }
   if ($('stylesRetry')) $('stylesRetry').onclick=()=>{stylesChecked=0;stylesFailed=false;renderSimilarity();};
-  if ($('chartToggle')) $('chartToggle').onclick=()=>{
-    showBars=!showBars;
-    renderSimilarity();
-    lastChart='';
-    revealPanel(content.querySelector('.chart-wrap,.bar-panel'));
-    drawChart(content);
-    $('chartToggle').focus({preventScroll:true});
-  };
+  bindCards();
   bindMinutes(renderSimilarity);
   for(const id of ['ageLimit','contractLimit','sameStyle','strictBudget']) {
     $(id).onchange=e=>{
@@ -492,13 +485,37 @@ function renderSimilarity() {
       simPage=0;renderSimilarity();$(id).focus({preventScroll:true});
     };
   }
-  $('change').onclick=pickPlayer;
   $('shortlistSize').onchange=e=>{shortlistSize=Number(e.target.value);simPage=0;renderSimilarity();};
   $('cheaper').onchange=e=>{onlyCheaper=e.target.checked;simPage=0;renderSimilarity();};
   $('budget').onchange=e=>{if(!e.target.reportValidity())return;budget=e.target.value===''?Infinity:Number(e.target.value);simPage=0;renderSimilarity();};
-  content.querySelectorAll('[data-compare]').forEach(btn=>btn.onclick=()=>{selectedId=btn.dataset.compare;renderSimilarity();content.querySelector('[data-compare="'+selectedId+'"]').focus({preventScroll:true});});
   setPagination(false);
   drawChart(content);
+}
+// Comparing another player changes the two cards and two rows, so the rest of the page stays as it is.
+function comparePlayer(id) {
+  selectedId=id;
+  const next=document.createElement('template');
+  next.innerHTML=finderPage();
+  content.querySelector('.cards').replaceWith(next.content.querySelector('.cards'));
+  const rows=next.content.querySelectorAll('[data-compare]');
+  content.querySelectorAll('[data-compare]').forEach((button,i)=>{
+    if (button.getAttribute('aria-pressed')!==rows[i].getAttribute('aria-pressed')) button.closest('tr').replaceWith(rows[i].closest('tr'));
+  });
+  bindCards();
+  content.querySelector('[data-compare="'+id+'"]').focus({preventScroll:true});
+  drawChart(content);
+}
+function bindCards() {
+  $('change').onclick=pickPlayer;
+  content.querySelectorAll('[data-compare]').forEach(btn=>btn.onclick=()=>comparePlayer(btn.dataset.compare));
+  if ($('chartToggle')) $('chartToggle').onclick=()=>{
+    showBars=!showBars;
+    renderSimilarity();
+    lastChart='';
+    revealPanel(content.querySelector('.chart-wrap,.bar-panel'));
+    drawChart(content);
+    $('chartToggle').focus({preventScroll:true});
+  };
 }
 const normalized = str => str.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const searchLabels=new WeakMap();

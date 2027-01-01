@@ -110,8 +110,7 @@ function buildFixtureScreen() {
     if (history===fixtureHistory) return;
     fixtureHistory=history;
     fixtureLimit=12;
-    drawSchedule();
-    revealPanel($('fixtureBoard'),history?1:-1);
+    swapView('fixtureBoard',history?1:-1,drawSchedule);
   }
   $('upcomingList').onclick=()=>selectList(false);
   $('resultsList').onclick=()=>selectList(true);

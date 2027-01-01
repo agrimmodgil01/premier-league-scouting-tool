@@ -981,7 +981,10 @@ function pollLive() {
   if (document.hidden) return;
   document.querySelectorAll('[data-clock]').forEach(el=>{
     const id=el.dataset.clock,feed=scoreFeeds.get(id);
-    if (feed?.checked && now-feed.checked<pulseLife(id)) el.textContent=liveLabel({id,minute:feed.minute},now);
+    if (!feed?.checked || now-feed.checked>=pulseLife(id)) return;
+    // Writing the same text again would still make the phone lay the page out.
+    const label=liveLabel({id,minute:feed.minute},now);
+    if (el.textContent!==label) el.textContent=label;
   });
 }
 

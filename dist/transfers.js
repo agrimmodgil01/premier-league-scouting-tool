@@ -219,8 +219,7 @@ function renderTransfers() {
     const order=transferViews.map(([id])=>id), direction=order.indexOf(view)-order.indexOf(transferView);
     transferView=view;
     transferLimit=transferPage();
-    drawTransfers();
-    revealPanel($('transferBoard'),direction);
+    swapView('transferBoard',direction,drawTransfers);
   };
   $('transferBoard').onclick=event=>{
     const club=event.target.closest('[data-moves]');

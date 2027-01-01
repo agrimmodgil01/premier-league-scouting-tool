@@ -2414,6 +2414,48 @@ test('a tapped tab leaves what is below the first screen until the page has sett
   assert.equal(during,false);
 });
 
+test('switching a view draws its first screen first, but only from the top of the page',()=>{
+  const scope=motionScope(), marks=new Set(), shown=[];
+  scope.content={classList:{add:name=>marks.add(name),remove:name=>marks.delete(name)}};
+  scope.$=id=>id;
+  scope.setTimeout=scope.clearTimeout=()=>{};
+  scope.revealPanel=(...args)=>shown.push(args);
+  let during;
+  const change=()=>{during=marks.has('arriving');assert.equal(shown.length%2,during?0:1);};
+  scope.window={...scope.window,scrollY:0};
+  scope.swapView('board',1,change);
+  assert.equal(during,true);
+  marks.clear();
+  scope.window.scrollY=400;
+  scope.swapView('board',-1,change);
+  assert.equal(during,false);
+  assert.deepEqual(shown,[['board',1],['board',-1]]);
+});
+
+test('showing more leaders keeps the rows that are already there',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/leaders.js','utf8'), added=[], foot={};
+  let drawn=0;
+  const body={insertAdjacentHTML:(where,html)=>added.push(html)};
+  const host={contains:()=>false,querySelector:q=>q==='tbody'?(drawn?body:null):foot,set innerHTML(html){drawn++;}};
+  const list=Array.from({length:5},(_,i)=>({id:String(i),name:'P'+i,pos:'FW',minutes:90,total:9-i}));
+  const scope=createContext({$:()=>host,players:list,league:{name:'X'},role:{FW:'Forward'},leaderStats:[['goals','Goals',0,'']],leaderStat:'goals',
+    leaderClub:'All clubs',leaderPosition:'',leaderLimit:2,snapshotDate:'2026-01-01',document:{},atHome:()=>true,clubDate:String,clubLabel:String,escapeText:String,
+    formatMinutes:String,playerAvatar:()=>'',leaderTotal:()=>1,table:(heads,rows)=>rows,rankLeaders:all=>all.map((p,i)=>({p,total:p.total,rank:i+1}))});
+  vm.runInContext(source.slice(source.indexOf('function drawLeaders()')),scope);
+  scope.drawLeaders();
+  scope.leaderLimit=4;
+  scope.drawLeaders();
+  assert.equal(drawn,1);
+  assert.equal(added[0].match(/<tr/g).length,2);
+  assert.match(added[0],/P2.*P3/);
+  assert.match(foot.outerHTML,/Show more/);
+  // A changed total moves players, so the list is drawn again.
+  list[0].total=3;
+  scope.leaderLimit=5;
+  scope.drawLeaders();
+  assert.equal(drawn,2);
+});
+
 test('warming up waits for a quiet moment, takes one step at a time and survives a failing step',()=>{
   const source=fs.readFileSync(__dirname+'/dist/warm.js','utf8');
   const idle=[], later=[], done=[], listeners={};

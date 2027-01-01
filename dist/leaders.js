@@ -30,8 +30,7 @@ function renderTablePage() {
   function show(view) {
     if (view===tableView) return;
     tableView=view;
-    drawTableView();
-    revealPanel($('tableBoard'),view==='players'?1:-1);
+    swapView('tableBoard',view==='players'?1:-1,drawTableView);
   }
   $('clubTable').onclick=()=>show('clubs');
   $('playerTable').onclick=()=>show('players');
@@ -88,13 +87,21 @@ function drawLeaders() {
   const rows=ranked.slice(0,leaderLimit).map(({p,total,rank})=>'<tr'+(rank===1?' class="first"':'')+'><td>'+rank+'</td>'+
     '<td><div class="leader">'+playerAvatar(p)+'<div><button class="pname" data-leader="'+p.id+'">'+escapeText(p.name)+'</button>'+
     '<span class="sub">'+clubLabel(p.club)+'</span></div></div></td>'+
-    '<td>'+role[p.pos]+'</td><td>'+formatMinutes(p.minutes)+'</td><td>'+total.toFixed(digits)+'</td></tr>').join('');
+    '<td>'+role[p.pos]+'</td><td>'+formatMinutes(p.minutes)+'</td><td>'+total.toFixed(digits)+'</td></tr>');
   const missing=!players.some(p=>leaderTotal(p,key)!=null);
   const newest=players.reduce((day,p)=>p.liveDate>day?p.liveDate:day,snapshotDate);
-  const focused=host.contains(document.activeElement) && document.activeElement.dataset.leader;
-  host.innerHTML=(rows?table(['#','Player','Position','<abbr title="Minutes">Mins</abbr>',label],rows):
-    '<p class="empty">'+(missing?'These totals arrive with the next season update.':'No players match these filters yet.')+'</p>')+
-    '<div class="list-foot"><span>Matches through '+clubDate(newest)+(note?'. '+note:'')+'</span>'+
+  const foot='<div class="list-foot"><span>Matches through '+clubDate(newest)+(note?'. '+note:'')+'</span>'+
     (ranked.length>leaderLimit?'<button class="more" id="moreLeaders">Show more</button>':'')+'</div>';
+  // "Show more" adds below the rows already there, so their photos never load or draw again.
+  const last=host.leaders, body=host.querySelector('tbody');
+  host.leaders={label,rows};
+  if (body && last?.label===label && last.rows.length<rows.length && last.rows.every((row,i)=>row===rows[i])) {
+    body.insertAdjacentHTML('beforeend',rows.slice(last.rows.length).join(''));
+    host.querySelector('.list-foot').outerHTML=foot;
+    return;
+  }
+  const focused=host.contains(document.activeElement) && document.activeElement.dataset.leader;
+  host.innerHTML=(rows.length?table(['#','Player','Position','<abbr title="Minutes">Mins</abbr>',label],rows.join('')):
+    '<p class="empty">'+(missing?'These totals arrive with the next season update.':'No players match these filters yet.')+'</p>')+foot;
   if (focused) host.querySelector('[data-leader="'+focused+'"]')?.focus({preventScroll:true});
 }

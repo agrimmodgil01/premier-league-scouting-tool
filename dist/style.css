@@ -713,8 +713,13 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
   .match-scoreboard .score-team:last-child .preview-rank{text-align:left}
 }
 .play-feed{max-width:740px;margin:auto;overflow-anchor:none}
-.play-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;background:var(--panel);position:sticky;top:109px;z-index:2;border-bottom:1px solid var(--line)}
-#playStatus{display:flex;align-items:center;gap:7px;color:var(--soft);font-size:12px;font-variant-numeric:tabular-nums}
+.play-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;height:44px;position:sticky;top:109px;z-index:2;pointer-events:none}.play-bar>*{pointer-events:auto}
+/* Commentary scrolls underneath, so this pill has the dock's denser glass. */
+.play-bar{container-type:scroll-state}.play-bar::before{content:"";position:absolute;z-index:-1;inset:3px -14px -8px;background:linear-gradient(var(--bg) 76%,transparent);opacity:0;pointer-events:none}
+@media(max-width:720px){@container scroll-state(stuck:top){.play-bar::before{opacity:1}}}
+#playStatus{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 13px;border:1px solid var(--edge);border-radius:15px;background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 78%,#ffffff42),color-mix(in srgb,var(--panel) 94%,transparent));box-shadow:var(--shine);color:var(--soft);font-size:12px;font-variant-numeric:tabular-nums}
+@container scroll-state(stuck:top){#playStatus{background-color:var(--panel)}}
+@supports not (container-type:scroll-state){#playStatus{background-color:var(--panel)}}
 #playStatus.current:before{content:"";height:7px;width:7px;border-radius:50%;background:#ff7267;box-shadow:0 0 0 3px #ff72671a}
 #playLatest{font-size:13px;font-weight:700;background:var(--accent);color:#101315;border-radius:16px;padding:6px 12px}
 #playList{list-style:none;margin:0;padding:0}
@@ -1063,13 +1068,16 @@ dialog::backdrop{touch-action:none}
 .android-app .fixture-day,.android-app .ideal-list{contain:layout style}
 /* A tapped tab draws the first screen alone. turnPage adds the rest below once the page has settled. */
 @media(max-width:1020px){
-  .arriving :is(.fixture-day:nth-child(n+3),.style-results,.match-bench,.members-panel,.story:nth-child(n+7),.deal-card:nth-child(n+4)){content-visibility:hidden}
+  .arriving :is(.fixture-day:nth-child(n+3),.style-results,.match-bench,.members-panel,.story:nth-child(n+7),.deal:nth-child(n+9),.deal-card:nth-child(n+4),.club-moves>:nth-child(n+14)){content-visibility:hidden}
+  .arriving .leaders tbody tr:nth-child(n+11){display:none}
   .arriving .fixture-day{contain-intrinsic-block-size:calc(var(--rows)*65px + 35px)}
   .arriving .style-results{contain-intrinsic-block-size:3400px}
   .arriving .match-bench{contain-intrinsic-block-size:55px}
   .arriving .members-panel{contain-intrinsic-block-size:920px}
   .arriving .story{contain-intrinsic-block-size:150px}
-  .arriving .deal-card{contain-intrinsic-block-size:420px}
+  .arriving .deal{contain-intrinsic-block-size:101px}
+  .arriving .deal-card{contain-intrinsic-block-size:242px}
+  .arriving .club-moves>*{contain-intrinsic-block-size:54px}
 }
 @media(prefers-reduced-motion:no-preference){
   .android-app dialog[open]{animation-duration:155ms}
