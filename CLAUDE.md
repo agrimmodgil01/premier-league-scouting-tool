@@ -1,6 +1,6 @@
 # Touchline
 
-Premier League companion and scouting tool, 2026/27 season. README.md covers features, data sources and model details.
+Football companion and scouting tool for the Premier League and LaLiga, 2026/27 season. One league is on screen at a time. README.md covers features, data sources and model details.
 
 There is no database or app server. GitHub Actions commits JSON to `main`, and one plain-JavaScript dashboard reads it in three places. **Pushing to `main` deploys** the website and the Streamlit backup.
 
@@ -19,10 +19,12 @@ Despite the name, edit it by hand. There is no bundler, framework or npm install
 - `season-v1.json`, `players.js`: `build_data.py`
 - `clubs-v1.json`: `refresh_clubs.py`
 - `h2h.js`: `build_h2h.py`
+- `static/leagues/<id>/*.json` and `leagues/<id>/*.csv`: `refresh_league.py`
 
 Scripts are classic scripts sharing one global scope, loaded in the order in `index.html`:
 
 - `season.js`: every season-specific date, ID and source link. Python (`season.py`), the Worker build and Gradle also parse it, so keep it as strict JSON
+- `leagues.js`: the league on screen, its switcher, and live data for leagues outside England. `pagePulse`, `pageSheets`, `pageCommentary` and `pageFixtures` turn a FotMob page into the shapes of the Premier League feeds, so the other scripts need no second version
 - `themes.js`, `theme-appearance.js`: club themes. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
 - `fulltime.js`: final results, projected and historical tables, player totals after full time
 - `live-alerts.js`: one-second live polling, clocks, follows, notifications and sounds
@@ -34,21 +36,22 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 - `leaders.js`: Clubs and Players switch on the table page, player leader rankings
 - `player.js`: player screen (`#playerDialog`), stacked above the match dialog. Opens from any `data-player` element in a lineup and from the leaders, valuation and register tables
 - `style.css`: glass surfaces come from the tokens in `:root`. `.android-app` turns live blur off because WebViews scroll badly with it
-- `app.js`: routing (`render`), dialogs, similarity, ideal player, valuation, register, season feed
+- `app.js`: routing (`render`), switching leagues (`setLeague`), dialogs, similarity, ideal player, valuation, register, season feed
 
 ## Backend
 
 - `refresh_data.py` writes `season.csv` and `registrations.json`. If the squad register page is refused or offline, it keeps the saved register and prints a workflow warning. It raises `AwaitingMatchData` while a match is live or a report is missing. Forwards' dribbles come from the league API because the match reports lack them; if it is offline, each player keeps their last published rate. After a transfer within the league, a player keeps their dated market value but not the old contract.
 - `build_data.py` fits profiles, style clusters and value estimates from `season.csv` and `profile_history.json`.
 - `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
-- `calibrate_profiles.py` builds `profile_history.json` once per season.
-- `.github/workflows/`: `season-data.yml` runs every two hours. `club-data.yml` runs hourly, plus every ten minutes from 11:00 to 23:59 UTC.
+- `refresh_league.py <league>` builds everything for a league outside England from public FotMob pages. Never use FotMob's `/api/`: its robots.txt forbids it. Each finished match is read once into `leagues/<id>/appearances.csv`; `leagues/<id>/names.json` maps openfootball club names for head-to-head.
+- `calibrate_profiles.py` builds `profile_history.json` once per season, or a league's own with `--league`.
+- `.github/workflows/`: `season-data.yml` runs every two hours. `club-data.yml` runs hourly, plus every ten minutes from 11:00 to 23:59 UTC. `league-data.yml` refreshes the other leagues on a similar schedule.
 
 ## Commands
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest -v test_scouting test_clubs test_refresh test_season test_app_version test_streamlit
+python -m unittest -v test_scouting test_clubs test_refresh test_leagues test_season test_app_version test_streamlit
 node cloudflare/build.mjs                    # required before the worker tests
 node --test test_results.js cloudflare/worker.test.mjs
 python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404
@@ -61,9 +64,11 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - **New script in `dist/`:** add it to `index.html` with `defer`. Streamlit inlines the same list.
 - **New or changed `/live/*` data:** update the Worker, `streamlit_app.py` and `ScoutingActivity.java` together.
 - **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
-- **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both.
+- **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both. The same goes for `pageTimeline` in `leagues.js` and `LeaguePage.java`, which are tested against the same saved page.
+- **League code:** use `atHome()` for anything only the Premier League has. `setLeague` swaps state without a reload, so reset any new league-specific global there and check `league` again after every `await`. Bells carry their own league and club codes in `watch`.
+- **Adding a league:** follow "Adding a league" in `NEW_SEASON.md`.
 - **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.
-- **Dialog order:** Android's back button closes the first open `dialog` in `index.html`, so keep `#playerDialog` ahead of `#dialog`.
+- **Dialog order:** Android's back button closes the first open `dialog` in `index.html`, so keep `#playerDialog` and `#leagueDialog` ahead of `#dialog`.
 - **Never add a match to player totals twice.** Live totals always start from the fitted snapshot.
 - **Seasons:** never write a season, year or season ID outside `dist/season.js`; `test_season.py` fails if you do. Follow `NEW_SEASON.md` for the yearly changeover.
 - **Phone navigation:** below 1021px `nav` becomes the bottom dock. Similarity, Ideal player and Value share its Scout tab through `#scoutSwitch`.
@@ -76,3 +81,4 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 - FPL player `id` joins the season data. `kit` is the Opta player code used by the league API. `fotmob` is for photos and ratings.
 - `clubCode` is the league club code. FPL team IDs (1–20) map to it through `fplTeams`.
 - A fixture's `code` is the seven-digit league match ID. `matchSources` maps it to a FotMob match.
+- Outside England every ID is FotMob's: match `code`, `clubCode`, and player `id`, `kit` and `fotmob`. Player IDs can clash with Opta codes, so never look one up in another league.

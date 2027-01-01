@@ -29,7 +29,7 @@ function ratedLineup(official,reported,byOpta) {
 function reportFromPage(page, source, game) {
   const {general,header,content} = page || {};
   const status = header?.status;
-  if (!source || String(general?.matchId)!==source || Number(general.leagueId)!==47 ||
+  if (!source || String(general?.matchId)!==source || Number(general.leagueId)!==league.fotmob ||
       status?.started!==true || status.cancelled || status.utcTime?.slice(0,10)!==game.date) return null;
   const scores = header.teams?.map(t=>t.score);
   if (!game.live && (!status.finished || scores?.join()!==game.scores?.join())) return null;
@@ -70,7 +70,7 @@ function reportFromPage(page, source, game) {
     if (shape.some(n=>!Number.isInteger(n)||n<1) || shape.reduce((a,b)=>a+b,0)!==11) return null;
     function player(p) {
       const rating=playerRating(p,content.playerStats?.[p.id]);
-      return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),opta:String(content.playerStats?.[p.id]?.optaId || ''),captain:p.isCaptain===true,
+      return {name:p.name,number:p.shirtNumber,fotmob:String(p.id),opta:atHome()?String(content.playerStats?.[p.id]?.optaId || ''):String(p.id),captain:p.isCaptain===true,
         rating:Number.isFinite(rating) && rating>0 && rating<=10?rating:null,...changes.get(String(p.id))};
     }
     const starters=side.starters.map(player);
@@ -271,7 +271,7 @@ async function pollMatch() {
   const {game}=openGame;
   const id=game.id,source=clubFeed.matchSources?.[id],request=++matchRequest;
   if (game.live) matchTimer=setTimeout(pollMatch,30000);
-  if (embedded) {
+  if (embedded && !pagedMatches.has(id)) {
     window.parent.postMessage({type:'touchline-check-match',id,request},'*');
     setTimeout(()=>{
       if (request===matchRequest && openGame?.pending) receiveMatch({id,request});
@@ -289,11 +289,11 @@ async function pollMatch() {
   // Don't block a live rating refresh on a second request for the same starting XI.
   const cached=readOfficialSheets(game);
   if (!cached?.home || !cached?.away || Date.now()-cached.saved>300000) {
-    read('lineups/'+id).then(lineups=>{
+    (pagedMatches.has(id)?matchPage(id).then(pageSheets):read('lineups/'+id)).then(lineups=>{
       if (lineups) receiveMatch({id,request,lineups,sheetOnly:true});
     }).catch(()=>{});
   }
-  const report=await read('match/'+source,true).catch(()=>null);
+  const report=await (pagedMatches.has(id)?matchPage(id):read('match/'+source,true).catch(()=>null));
   receiveMatch({id,request,report});
 }
 
@@ -369,7 +369,7 @@ function resultWhistle(f) {
     parse(events.findLast(e=>e?.eventType==='SECOND_HALF_END')?.isoTimestampUtc):NaN;
   const end=parse(clubFeed.finalWhistles?.[id]) || resultTimes.get(id) || fromEvents(scoreFeeds.get(id)?.timeline);
   if (end) return end;
-  if (/^\d{7}$/.test(id) && navigator.onLine!==false && (whistleRetries.get(id)||0)<=Date.now()) {
+  if (/^\d{7}$/.test(id) && !pagedMatches.has(id) && navigator.onLine!==false && (whistleRetries.get(id)||0)<=Date.now()) {
     whistleRetries.set(id,Date.now()+30000);
     fetch(leagueRoot+'v1/matches/'+id+'/timeline',{credentials:'omit',signal:AbortSignal.timeout(8000)})
       .then(r=>r.ok?r.json():null).then(events=>{
@@ -384,7 +384,7 @@ function resultWhistle(f) {
 
 // The ground and both clubs' colours behind a match dialog.
 function stageDialog(game) {
-  const [home,away]=[game.home,game.away].map(code=>teamThemes.find(t=>t.code===code)), style=$('dialog').style;
+  const [home,away]=[game.home,game.away].map(clubLook), style=$('dialog').style;
   style.setProperty('--ground-image',groundImage(home));
   style.setProperty('--glow-home',home?.kit || 'transparent');
   style.setProperty('--glow-away',away?.kit || 'transparent');
@@ -398,7 +398,7 @@ function showMatch(game,names) {
   const recent=game.live && recentReports.get(sheetKey(game));
   const report=recent?.report || (!game.live && stored?.scores?.join()===game.scores?.join()?stored:null);
   openGame={game:{...game},historical:!game.live,names,report,pending:!report,tab:'lineups',benches:new Set(),panels:new Map(),checked:recent?.checked,...readOfficialSheets(game)};
-  openDialog('Premier League','<div class="match-detail"><div class="match-scoreboard"></div>'+
+  openDialog(league.name,'<div class="match-detail"><div class="match-scoreboard"></div>'+
     (game.live?'<button type="button" id="scoreRefresh" class="score-refresh" title="Pull down or tap to refresh the score">'+
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+
       '<path d="M21 4v6h-6M3 20v-6h6M4 9a8.5 8.5 0 0 1 14-3l3 4M3 14l3 4a8.5 8.5 0 0 0 14-3"/></svg>'+
@@ -451,7 +451,7 @@ function paintMatch() {
   const fresh=Date.now()<fixtureValidUntil && navigator.onLine!==false;
   const status=!g.live?'Full time':!fresh?'Last score':liveLabel(g);
   const scores=g.scores || report?.scores;
-  const title='Premier League · '+clubDate(g.date)+(g.live?bellButton(g,names):'');
+  const title=escapeText(league.name)+' · '+clubDate(g.date)+(g.live?bellButton(g,names):'');
   if (openGame.title!==title) {
     openGame.title=title;
     $('dialogTitle').innerHTML=title;
@@ -528,7 +528,7 @@ function paintMatch() {
     return;
   }
   if (tab==='commentary') {
-    $('matchCredit').innerHTML='<p class="source-line">Premier League match commentary · Newest first</p>';
+    $('matchCredit').innerHTML='<p class="source-line">'+(atHome()?'Premier League match commentary':'Written from FotMob match events and shots')+' · Newest first</p>';
     showCommentary(openGame);
     $('dialog').scrollTop=scroll;
     return;

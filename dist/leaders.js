@@ -42,9 +42,9 @@ function drawTableView() {
   const leaders=tableView==='players';
   $('clubTable').setAttribute('aria-pressed',String(!leaders));
   $('playerTable').setAttribute('aria-pressed',String(leaders));
-  $('heading').textContent=leaders?'Player leaders':'Premier League table';
+  $('heading').textContent=leaders?'Player leaders':league.name+' table';
   if (!leaders) return renderLeagueTable();
-  $('subtitle').textContent='Season totals for every Premier League player.';
+  $('subtitle').textContent='Season totals for every '+league.name+' player.';
   const clubs=[...new Set(players.map(p=>p.club))].sort((a,b)=>a.localeCompare(b));
   $('tableBoard').innerHTML='<section class="results leaders"><div class="controls">'+
     '<label>Stat<select class="filter" id="leaderStat">'+leaderStats.map(([key,label])=>
@@ -78,7 +78,8 @@ function drawTableView() {
 function drawLeaders() {
   const host=$('leaderRows');
   if (!host) return;
-  const [key,label,digits,note]=leaderStats.find(([key])=>key===leaderStat);
+  const [key,label,digits,homeNote]=leaderStats.find(([key])=>key===leaderStat);
+  const note=key==='assists' && !atHome()?'':homeNote;
   const ranked=rankLeaders(players,key,leaderClub==='All clubs'?null:leaderClub,
     Object.keys(role).find(pos=>role[pos]===leaderPosition));
   const rows=ranked.slice(0,leaderLimit).map(({p,total,rank})=>'<tr'+(rank===1?' class="first"':'')+'><td>'+rank+'</td>'+

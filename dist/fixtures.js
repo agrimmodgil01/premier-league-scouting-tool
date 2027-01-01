@@ -15,7 +15,7 @@ function splitFixtures(fixtures, codes, now, club=0, round=0) {
     const validScore = scores.every(s=>Number.isInteger(s) && s>=0 && s<100);
     const game = {id:String(f.code),home,away,time,round:f.event,provisional:f.provisional_start_time===true,
       date:Number.isFinite(time)?new Date(time).toISOString().slice(0,10):null,
-      scores:validScore?scores:null,minute:Number.isInteger(f.minutes) && f.minutes>0 && f.minutes<=90?f.minutes:null};
+      ...(f.period && {period:f.period}),scores:validScore?scores:null,minute:Number.isInteger(f.minutes) && f.minutes>0 && f.minutes<=90?f.minutes:null};
     if (isFinal(f)) {
       if (validScore && game.date) finished.push(game);
     } else if (f.started===true) live.push({...game,live:true,actions:f.stats});
@@ -34,12 +34,14 @@ function onTablePage() {
 }
 
 function updateFixtures(fixtures) {
-  if (!Array.isArray(fixtures) || fixtures.length!==380 || new Set(fixtures.map(f=>f?.code)).size!==380 ||
+  if (!Array.isArray(fixtures) || fixtures.length!==league.clubs*(league.clubs-1) || new Set(fixtures.map(f=>f?.code)).size!==fixtures.length ||
       !fixtures.every(f=>f && Number.isInteger(f.code) && clubFeed.fplTeams[f.team_h] &&
         clubFeed.fplTeams[f.team_a] && f.team_h!==f.team_a && (f.event==null ||
-        (Number.isInteger(f.event) && f.event>=1 && f.event<=38)) && (f.kickoff_time==null ||
+        (Number.isInteger(f.event) && f.event>=1 && f.event<=league.rounds)) && (f.kickoff_time==null ||
         (Number.isFinite(Date.parse(f.kickoff_time)) && f.kickoff_time>=seasonConfig.firstMonth && f.kickoff_time<seasonConfig.endMonth)))) return;
+  rememberMatches(fixtures);
   fixtureList = applyLatestScores(fixtures);
+  noteNextKickoff(fixtureList);
   syncTeamWatches();
   fixtureChecked = Date.now();
   const count = fixtureList.filter(f=>f.started===true && !isFinal(f)).length;
@@ -63,7 +65,7 @@ let fixtureScreen;
 function renderFixtures() {
   stopSoundTest();
   if (!clubFeed) {
-    content.innerHTML='<p class="empty">Loading Premier League fixtures…</p>';
+    content.innerHTML='<p class="empty">Loading '+escapeText(league.name)+' fixtures…</p>';
     return;
   }
   if (fixtureScreen?.feed===clubFeed && fixtureScreen.codes===clubCodes) {
@@ -90,7 +92,7 @@ function buildFixtureScreen() {
   content.innerHTML='<section class="panel fixture-tools"><div class="fixture-status">'+
     '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(zone)+' · <span id="fixtureChecked"></span></small></div>'+
     '<label>Club<select id="fixtureClub">'+options([[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</select></label>'+
-    '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:38},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
+    '<label>Matchweek<select id="fixtureRound">'+options([[0,'All weeks'],...Array.from({length:league.rounds},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</select></label></section>'+
     '<div class="alert-tools">'+teamAlertPanel()+'<button id="notificationSettings" class="panel">'+
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">'+
     '<path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>Notification settings</button></div>'+
@@ -122,7 +124,7 @@ function drawStage(game,names,fresh) {
   if (!host) return;
   let html='';
   if (game) {
-    const ground=teamThemes.find(t=>t.code===game.home), when=new Date(game.time), now=new Date();
+    const ground=clubLook(game.home), when=new Date(game.time), now=new Date();
     const tomorrow=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1).toDateString();
     const day=!Number.isFinite(game.time)?'Date to be confirmed':when.toDateString()===now.toDateString()?when.getHours()<17?'Today':'Tonight':
       when.toDateString()===tomorrow?'Tomorrow':fixtureDay.format(when);
@@ -134,7 +136,7 @@ function drawStage(game,names,fresh) {
       '<div class="stage-actions"><button type="button" class="primary" data-open-stage>'+(game.live?'Match centre':'Match preview')+
       '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>'+
       bellButton(game,names)+'</div>';
-    const root=document.documentElement.style, away=teamThemes.find(t=>t.code===game.away);
+    const root=document.documentElement.style, away=clubLook(game.away);
     root.setProperty('--glow-home',ground?.kit || 'transparent');
     root.setProperty('--glow-away',away?.kit || 'transparent');
     root.setProperty('--ground-image',groundImage(ground));

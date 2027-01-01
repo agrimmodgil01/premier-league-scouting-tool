@@ -84,6 +84,69 @@ public class MatchLogicTest {
         assertEquals("Leeds 2 – 1 Everton",live.atGoal(ledger,new JSONObject()).title());
     }
 
+    // The same saved page and expected events are checked against dist/leagues.js in test_results.js.
+    private static JSONObject leaguePage() throws Exception {
+        try (java.io.InputStream in=MatchLogicTest.class.getResourceAsStream("/league-page.json")) {
+            return new JSONObject(new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test public void otherLeaguesGiveTheSameEventsAsTheWebsite() throws Exception {
+        JSONObject page=leaguePage();
+        JSONArray expected=page.getJSONArray("expected"),events=LeaguePage.timeline(page);
+        java.util.List<String> want=new java.util.ArrayList<>(),found=new java.util.ArrayList<>();
+        for (int i=0;i<expected.length();i++)
+            if (!expected.getString(i).startsWith("YELLOW_CARD")) want.add(expected.getString(i)); // Never an alert.
+        for (int i=0;i<events.length();i++) {
+            JSONObject e=events.getJSONObject(i);
+            found.add(String.join("|",e.getString("eventType"),e.optString("teamId"),e.optString("playerId"),e.optString("playerName"),
+                e.optString("minutes"),e.optString("periodId"),java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
+                    .withZone(java.time.ZoneOffset.UTC).format(java.time.Instant.parse(e.getString("isoTimestampUtc")))));
+        }
+        java.util.Comparator<String> byTime=java.util.Comparator.comparing(row->row.substring(row.lastIndexOf('|')));
+        found.sort(byTime);
+        assertEquals(want,found);
+    }
+
+    @Test public void otherLeaguesFillTheScoreboardAndGoalCards() throws Exception {
+        JSONObject page=leaguePage();
+        MatchBoard board=new MatchBoard("5868133",LeaguePage.board(page));
+        assertEquals("FT",board.clock);
+        assertEquals("Barcelona 3 – 2 Villarreal",board.title());
+        JSONObject ledger=LeaguePage.goals(page),events=new JSONObject();
+        JSONArray timeline=LeaguePage.timeline(page);
+        for (int i=0;i<timeline.length();i++) events.put(timeline.getJSONObject(i).getString("eventType"),timeline.getJSONObject(i));
+        JSONObject goal=MatchBoard.findGoal(ledger,events.getJSONObject("GOAL"));
+        assertEquals("Lamine Yamal",goal.getString("assistName"));
+        assertEquals("Barcelona 2 – 2 Villarreal",board.atGoal(ledger,goal).title());
+        JSONObject own=MatchBoard.findGoal(ledger,events.getJSONObject("OWN_GOAL"));
+        assertEquals(67,own.getInt("time"));
+        assertEquals("Barcelona 3 – 2 Villarreal",board.atGoal(ledger,own).title());
+    }
+
+    @Test public void otherLeaguesLiveClockFollowsEachHalf() throws Exception {
+        JSONObject page=leaguePage(),status=page.getJSONObject("header").getJSONObject("status"),halves=status.getJSONObject("halfs");
+        status.put("finished",false).put("liveTime",new JSONObject().put("short","90+2’"));
+        assertEquals("SecondHalf",LeaguePage.period(page));
+        assertEquals(90,LeaguePage.board(page).getInt("clock"));
+        halves.put("secondHalfStarted","");
+        assertEquals("HalfTime",LeaguePage.period(page));
+        halves.put("firstHalfEnded","");
+        assertEquals("FirstHalf",LeaguePage.period(page));
+        status.put("started",false);
+        assertEquals("PreMatch",LeaguePage.period(page));
+        assertEquals("Barcelona vs Villarreal",new MatchBoard("5868133",LeaguePage.board(page)).title());
+    }
+
+    @Test public void otherLeaguesLineupsWaitForConfirmation() throws Exception {
+        JSONObject page=leaguePage(),watch=new JSONObject().put("8634","Barcelona").put("10205","Villarreal");
+        JSONObject sheets=LeaguePage.sheets(page);
+        assertTrue(MatchAlerts.completeSheet(sheets.getJSONObject("home_team"),watch));
+        assertTrue(MatchAlerts.completeSheet(sheets.getJSONObject("away_team"),watch));
+        page.getJSONObject("content").getJSONObject("lineup").put("lineupType","predicted");
+        assertFalse(LeaguePage.sheets(page).has("home_team"));
+    }
+
     private static JSONObject sheet(String formation,String rows,int players) throws Exception {
         JSONArray squad=new JSONArray();
         for (int i=1;i<=players;i++) squad.put(new JSONObject().put("id",String.valueOf(i)).put("lastName","Player "+i));

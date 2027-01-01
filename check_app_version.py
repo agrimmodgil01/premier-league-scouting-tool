@@ -5,6 +5,7 @@ import subprocess
 GRADLE = "android/app/build.gradle"
 # The app bundles dist/ and static/. Scheduled jobs regenerate these data files, and installed apps download them.
 DATA = {"dist/season-v1.json", "dist/clubs-v1.json", "dist/players.js", "dist/h2h.js"}
+LEAGUE_DATA = re.compile(r"static/leagues/[^/]+/(season-v1|clubs-v1|h2h)\.json")
 
 
 def git(*args):
@@ -17,7 +18,7 @@ def version(text):
 
 def problem(current, released, changed):
     """Explain what is wrong with the app version, or return None."""
-    files = [f for f in changed if f not in DATA and not f.startswith("android/app/src/test/")]
+    files = [f for f in changed if f not in DATA and not LEAGUE_DATA.fullmatch(f) and not f.startswith("android/app/src/test/")]
     if current[1] == released[1]:
         return f"The app changed since {released[1]}. Raise versionCode and versionName in {GRADLE}: " + ", ".join(files) \
             if files else None

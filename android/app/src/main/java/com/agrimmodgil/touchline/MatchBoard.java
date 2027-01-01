@@ -141,6 +141,11 @@ final class MatchBoard {
         return names.getOrDefault(player,"");
     }
 
+    // Player numbers mean different people in other leagues, so those pages name each player themselves.
+    private static String name(Context c,String id,String given,String player) {
+        return LeaguePage.covers(id)?given:name(c,player);
+    }
+
     private static void loadLineups(String id) {
         try {
             JSONObject data=new JSONObject(MatchAlerts.fetch("v3/matches/"+id+"/lineups"));
@@ -197,9 +202,11 @@ final class MatchBoard {
             record=findGoal(ledger,e);
             if (record!=null && !own && !record.isNull("assistPlayerId")) assistant=record.optString("assistPlayerId");
         } catch (Exception ignored) { /* Retry below without delaying the next timeline poll. */ }
-        if ((!player.isEmpty() && name(c,player).isEmpty()) || (!assistant.isEmpty() && name(c,assistant).isEmpty()))
+        if (!LeaguePage.covers(id) && ((!player.isEmpty() && name(c,player).isEmpty()) ||
+                (!assistant.isEmpty() && name(c,assistant).isEmpty())))
             loadLineups(id);
-        String scorer=name(c,player),assist=name(c,assistant);
+        String scorer=name(c,id,e.optString("playerName"),player);
+        String assist=name(c,id,record==null?"":record.optString("assistName"),assistant);
         int minute=e.optInt("minutes")+(e.optInt("seconds",-1)==0?0:1);
         String time=minute(record==null?minute:record.optInt("time",minute),"1".equals(e.optString("periodId")));
         String kind=own?"Own goal":"PENALTY_SCORED".equals(e.optString("eventType"))?"Penalty":"Goal";

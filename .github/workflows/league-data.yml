@@ -1,0 +1,48 @@
+name: Refresh other leagues
+on:
+  schedule:
+    - cron: '41 * * * *'
+    # Results and player totals soon after full time (UTC).
+    - cron: '9,19,29,49,59 12-23 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/league-data.yml'
+      - 'refresh_league.py'
+      - 'dist/season.js'
+permissions:
+  contents: write
+concurrency:
+  group: publish-season
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+      - run: python -m pip install scikit-learn==1.9.1
+      - run: python -m unittest -v test_leagues
+      - name: Refresh each league and publish what changed
+        shell: bash
+        run: |
+          set -uo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          failed=0
+          for league in $(python -c "from season import SEASON; print(*[l['id'] for l in SEASON['leagues'][1:]])"); do
+            python refresh_league.py "$league" || failed=1
+            git add -- "leagues/$league" "static/leagues/$league"
+            # Open dashboards read the feeds from GitHub, so this commit needs no new website build.
+            git diff --cached --quiet || git commit -m "[CF-Pages-Skip] Refresh $league data"
+          done
+          git push origin HEAD:main || failed=1
+          exit $failed

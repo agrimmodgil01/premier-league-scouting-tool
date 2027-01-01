@@ -22,6 +22,16 @@ class StreamlitTests(unittest.TestCase):
                  for name in re.findall(r'<script[^>]+src="([^"]+)"', source)]
         self.assertEqual(order, sorted(order))
 
+    def test_pages_are_only_read_for_the_listed_leagues(self):
+        source = (BASE / "streamlit_app.py").read_text(encoding="utf-8")
+        scope = {"SEASON": {"leagues": [{"fotmob": 47}, {"fotmob": 87}]}, "re": re, "league_page": lambda n: f"league {n}",
+                 "match_payload": lambda n: {"general": {"leagueId": 87 if n == "5868133" else 42}}}
+        exec(source[source.index("def live_page("):source.index("# Leagues outside England read one page")], scope)
+        self.assertEqual(scope["live_page"]("league/87"), "league 87")
+        self.assertEqual(scope["live_page"]("match/5868133")["general"]["leagueId"], 87)
+        for path in ("league/47", "league/88", "league/x", "match/5868134", "match/../x", "table", ""):
+            self.assertIsNone(scope["live_page"](path), path)
+
 
 if __name__ == "__main__":
     unittest.main()

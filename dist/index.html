@@ -2,21 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#06100c"><meta name="description" content="Compare Premier League playing styles and estimate player market values.">
-  <title>Touchline. · Premier League Companion</title>
+  <meta name="theme-color" content="#06100c"><meta name="description" content="Live scores, squads and scouting for football leagues across Europe.">
+  <title>Touchline · Football companion</title>
   <script src="themes.js"></script>
   <script src="theme-appearance.js"></script>
   <link id="appIcon" rel="icon" href="touchline-icon.png" data-united="touchline-united.svg">
   <link rel="stylesheet" href="style.css">
-  <script defer src="season.js"></script><script defer src="players.js"></script><script defer src="fulltime.js"></script><script defer src="live-alerts.js"></script><script defer src="fixtures.js"></script><script defer src="commentary.js"></script><script defer src="match-centre.js"></script>
+  <script defer src="season.js"></script><script defer src="leagues.js"></script><script defer src="players.js"></script><script defer src="fulltime.js"></script><script defer src="live-alerts.js"></script><script defer src="fixtures.js"></script><script defer src="commentary.js"></script><script defer src="match-centre.js"></script>
   <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="player.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <div id="launch-screen" aria-hidden="true">
   <div class="launch-pitch" aria-hidden="true"></div>
   <div class="launch-lockup">
-    <div class="launch-brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></div>
-    <div class="launch-caption">Premier League Companion</div>
+    <div class="launch-brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>Touchline</div>
+    <div class="launch-caption">Football companion</div>
   </div>
 </div>
 <script>
@@ -34,7 +34,8 @@
 })();
 </script>
 <header id="top"><div class="bar">
-  <a class="brand" href="#fixtures" aria-label="Touchline. home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Touchline<span class="brand-dot">.</span></a>
+  <a class="brand" href="#fixtures" aria-label="Touchline home"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="brand-name">Touchline</span></a>
+  <button type="button" class="league-pick" id="leaguePick" aria-haspopup="dialog" aria-controls="leagueDialog" aria-expanded="false"><span class="league-disc"><img alt="" decoding="async"></span><span></span><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
   <nav aria-label="Main">
     <a href="#fixtures" id="fixturesNav"><span data-icon="calendar"></span>Fixtures<span id="liveCount" hidden></span></a>
     <a href="#clubs" id="clubsNav" aria-label="Current squads"><span data-icon="pitch"></span><span><span class="nav-extra">Current </span>squads</span></a>
@@ -42,7 +43,7 @@
     <a href="#similarity" id="simNav"><span data-icon="radar"></span><span><span class="nav-long">Similarity finder</span><span class="nav-short">Scout</span></span></a>
     <a href="#ideal" id="idealNav"><span data-icon="profile"></span>Ideal player</a>
     <a href="#valuation" id="valNav"><span data-icon="trend"></span>Value estimator</a>
-    <a href="#register" id="registerNav" aria-label="Squad register"><span data-icon="person"></span><span><span class="nav-extra">Squad </span>register</span></a>
+    <a href="#register" id="registerNav"><span data-icon="person"></span><span>Register</span></a>
   </nav>
   <button type="button" class="theme-picker" id="themeSelect" title="Theme" aria-haspopup="dialog" aria-controls="themeDialog" aria-expanded="false"><i aria-hidden="true"></i></button>
   <button class="info" id="methods" title="Methodology" aria-label="Methodology"><span data-icon="info"></span></button>
@@ -57,20 +58,25 @@
     <a href="#similarity">Similar</a><a href="#ideal">Ideal player</a><a href="#valuation">Value</a>
   </nav>
   <div id="content"></div>
-  <footer><span>Touchline. <b>/</b> Premier League <b>/</b> <span id="seasonLabel"></span></span><span id="coverage"></span></footer>
+  <footer><span>Touchline <b>/</b> <span id="footLeague"></span> <b>/</b> <span id="seasonLabel"></span></span><span id="coverage"></span></footer>
 </main>
 <dialog id="playerDialog" aria-labelledby="playerName"><div class="dialog-top"><button id="playerBack" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H5m6-7-7 7 7 7"/></svg><span></span></button>
 <div id="playerSteps"><button id="playerPrev" type="button" aria-label="Previous player">‹</button><span id="playerCount"></span><button id="playerNext" type="button" aria-label="Next player">›</button></div>
 <button id="playerClose" type="button" class="icon-button" aria-label="Close player">×</button></div>
 <div id="playerBody"><div class="card-stack"><section></section><section></section></div><section></section><section></section><section></section><section></section><section class="player-more"></section><section></section></div></dialog>
+<dialog id="leagueDialog" aria-labelledby="leagueTitle">
+  <div class="theme-heading"><h2 id="leagueTitle" tabindex="-1" autofocus>Choose a league</h2>
+    <button type="button" id="leagueClose" class="icon-button" aria-label="Close leagues">×</button></div>
+  <div id="leagueList"></div>
+</dialog>
 <dialog id="themeDialog" aria-labelledby="themeTitle">
   <div class="theme-heading">
     <h2 id="themeTitle" tabindex="-1" autofocus>Choose a theme</h2>
     <button type="button" id="themeClose" aria-label="Close themes"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
   </div>
   <button type="button" class="theme-choice theme-default" data-theme-choice="default">
-    <span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
-    <span>Touchline<span class="brand-dot">.</span></span><span class="theme-tag">Default</span>
+    <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    <span>Touchline</span><span class="theme-tag">Default</span>
   </button>
   <div class="theme-tools">
     <h3 id="clubThemeLabel">Club themes</h3>

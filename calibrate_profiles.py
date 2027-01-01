@@ -104,8 +104,7 @@ def prior_strength(action, halves, i):
     return round(min(high, max(low, noise / variance))) if variance > 0 else high
 
 
-def build(folder):
-    weeks = read_weeks(folder)
+def build(weeks, source=BASE / "season.csv", destination=BASE / "profile_history.json"):
     history = {code: dict(pos=pos, **summarize(blocks, pos)) for (code, pos), blocks in weeks.items()}
     strengths = {}
     for pos, actions in ACTIONS.items():
@@ -114,7 +113,7 @@ def build(folder):
                   for (_, group), blocks in weeks.items() if group == pos]
         strengths[pos] = [prior_strength(action, halves, i) for i, action in enumerate(actions)]
 
-    current = read_csv(BASE / "season.csv")
+    current = read_csv(source)
     scores = {t: defaultdict(list) for t in THRESHOLDS}
     counts = Counter()
     for r in current:
@@ -151,14 +150,23 @@ def build(folder):
                       byMetric={pos+"."+ACTIONS[pos][i]: [round(v,4) for v in values] for (pos,i),values in sorted(by_cell.items())})
     else:
         # Too few minutes this season to compare yet. Keep the last measured thresholds.
-        report = json.loads((BASE / "profile_history.json").read_text(encoding="utf-8"))["validation"]
+        saved = destination if destination.exists() else BASE / "profile_history.json"
+        report = json.loads(saved.read_text(encoding="utf-8"))["validation"]
     output = dict(history=history, priorMinutes=strengths, validation=report)
-    (BASE / "profile_history.json").write_text(json.dumps(output, ensure_ascii=False, separators=(",",":"),allow_nan=False),encoding="utf-8")
+    destination.write_text(json.dumps(output, ensure_ascii=False, separators=(",",":"),allow_nan=False),encoding="utf-8")
     print(json.dumps({k:v for k,v in report.items() if k!="byMetric"}))
     print("Prior minutes", strengths)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("cache_dir", type=Path, help="Directory for the archived weekly CSVs")
-    build(parser.parse_args().cache_dir)
+    parser.add_argument("cache_dir", type=Path, help="Directory for last season's downloaded reports")
+    parser.add_argument("--league", help="A league from dist/season.js. The default is the Premier League")
+    args = parser.parse_args()
+    if args.league:
+        from refresh_league import LEAGUES, previous_weeks
+        folder = BASE / "leagues" / args.league
+        folder.mkdir(parents=True, exist_ok=True)
+        build(previous_weeks(LEAGUES[args.league], args.cache_dir), folder / "season.csv", folder / "profile_history.json")
+    else:
+        build(read_weeks(args.cache_dir))

@@ -143,6 +143,7 @@ public class MatchAlerts extends JobService {
                 case "event":
                     JSONObject incident=data.optJSONObject("incident");
                     String key=data.getString("key");
+                    LeaguePage.follow(id,new JSONObject(prefs.getString(id,"{}")));
                     if (MatchBoard.isGoal(incident)) {
                         if (claim(activity,id,key) && !muted(activity,incident.optString("eventType"))) MatchBoard.goal(activity.getApplicationContext(),id,key,incident,null,
                             data.getString("title"),data.getString("body"));
@@ -254,6 +255,7 @@ public class MatchAlerts extends JobService {
             try {
                 JSONObject watch=new JSONObject(prefs.getString(id,"{}"));
                 long kickoff=watch.optLong("kickoff");
+                LeaguePage.follow(id,watch);
                 if (kickoff==0) continue;
                 if (now>kickoff+4*HOUR) {
                     prefs.edit().remove(id).remove("seen"+id).apply();
@@ -297,6 +299,8 @@ public class MatchAlerts extends JobService {
     }
 
     static String fetch(String path) throws Exception {
+        String[] part=path.split("/",4); // For example v3/matches/2645380/lineups
+        if (LeaguePage.covers(part[2])) return LeaguePage.fetch(part[2],part.length>3?"/"+part[3]:"");
         URL url=new URL("https://sdp-prem-prod.premier-league-prod.pulselive.com/api/"+path);
         HttpURLConnection conn=(HttpURLConnection)url.openConnection();
         conn.setUseCaches(false);
@@ -395,7 +399,9 @@ public class MatchAlerts extends JobService {
     }
 
     static void checkPenalties(Context c,String id,JSONObject watch) {
-        if (muted(c,"PENALTY_AWARDED") || System.currentTimeMillis()<watch.optLong("kickoff")) return;
+        LeaguePage.follow(id,watch);
+        // Only the Premier League publishes written commentary that names a penalty before it is taken.
+        if (LeaguePage.covers(id) || muted(c,"PENALTY_AWARDED") || System.currentTimeMillis()<watch.optLong("kickoff")) return;
         try {
             String path="v1/matches/"+id+"/commentary?_limit=24&_sort=timestamp:desc";
             JSONArray rows=new JSONObject(fetch(path)).getJSONArray("data");
@@ -405,6 +411,7 @@ public class MatchAlerts extends JobService {
 
     static void check(Context context,String id,JSONObject watch,MatchBoard board) throws Exception {
         long now=System.currentTimeMillis(),kickoff=watch.getLong("kickoff");
+        LeaguePage.follow(id,watch);
         if (now<kickoff) {
             remind(context,id,watch,now);
             if (now<nextCheck(context,id,kickoff)) return;

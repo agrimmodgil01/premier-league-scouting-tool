@@ -41,7 +41,26 @@ python build_h2h.py League_Results.csv     # dist/h2h.js
 - [ ] Run the calibration and `build_data.py` again once regular starters have about 900 minutes. Before players reach 300
       minutes, the script keeps the previous sample-size thresholds. Then update the figures in `README.md`.
 
-## 4. Release
+## 4. Other leagues
+
+Repeat this for every league in `leagues` in `dist/season.js`, starting after its first matchweek.
+
+- [ ] Delete the old `leagues/<id>/appearances.csv`, `season.csv` and `static/leagues/<id>/clubs-v1.json`.
+- [ ] `leagues/<id>/names.json`: add the promoted clubs' FotMob IDs and set the relegated ones to `null`.
+
+```sh
+python refresh_league.py laliga --setup                     # feeds, crests and head-to-head
+python calibrate_profiles.py .calibration --league laliga  # last season's rates, 380 pages on the first run
+python refresh_league.py laliga --contracts 600
+```
+
+### Adding a league
+
+Add it to `leagues` in `dist/season.js`: `fotmob` is the number in its FotMob address and `history` its openfootball file.
+Create `names.json`, using every club name that openfootball has used since 2012/13, then run the commands above. The
+website, the backup, the app, the refresh job and `test_leagues.py` read the same list.
+
+## 5. Release
 
 - [ ] Update the season in `README.md` and `CLAUDE.md`, and run every test listed in `CLAUDE.md`.
 - [ ] Check the site with `wrangler pages dev`: every page, one match preview and one finished match.

@@ -14,5 +14,9 @@ const seasonConfig = {
   "personnelUrl": "https://en.wikipedia.org/wiki/2026%E2%80%9327_Premier_League",
   "registerUrl": "https://www.premierleague.com/en/news/4706139",
   "valuesUrl": "https://huggingface.co/datasets/minmaxxxer/transfermarkt-player-market-values-2026-11/resolve/main/transfermarkt_player_market_values_2026_11.csv",
-  "valuesDate": "2026-11-19"
+  "valuesDate": "2026-11-19",
+  "leagues": [
+    {"id": "premier-league", "name": "Premier League", "country": "England", "fotmob": 47, "clubs": 20, "rounds": 38, "accent": "#c3fb67"},
+    {"id": "laliga", "name": "LaLiga", "country": "Spain", "fotmob": 87, "clubs": 20, "rounds": 38, "accent": "#ff9466", "history": "es.1"}
+  ]
 };

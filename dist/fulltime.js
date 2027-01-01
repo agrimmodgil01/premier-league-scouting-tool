@@ -21,6 +21,7 @@ function finalTable(finals, feed, official) {
       team.points+=gf>ga?3:gf===ga?1:0;
     }
   }
+  if (!atHome()) matchweek = roundReached(finals);
   const matches = r=>r && ['played','won','drawn','lost','goalsFor','goalsAgainst'].every(k=>byCode.get(r.code)?.[k]===r[k]);
   const entries = official?.tables?.[0]?.entries;
   if (official?.season?.id===seasonConfig.id && official.competition?.id==='8' && official.live===false &&

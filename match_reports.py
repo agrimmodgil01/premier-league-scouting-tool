@@ -24,13 +24,21 @@ def fixture_index(week):
             str(int(float(r["fotmob_id"]))) for r in rows if r.get("fotmob_id") and r["fotmob_id"] != "nan"}
 
 
-def team_lineup(side, player_stats, changes):
+def page_props(url):
+    """The data behind a public FotMob page."""
+    found = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', read(url), re.S)
+    if not found:
+        raise ValueError("Page data not published")
+    return json.loads(found[1])["props"]["pageProps"]
+
+
+def team_lineup(side, player_stats, changes, own_ids=False):
     def player(p):
         blocks = player_stats.get(str(p["id"]), {}).get("stats", [])
         fouls = next((s["stat"].get("value") for b in blocks for s in b["stats"].values()
                       if s.get("key") == "fouls"), None)
         pid = str(p["id"])
-        return {"name": p["name"], "fotmob": pid, "opta": str(player_stats.get(pid, {}).get("optaId") or ""),
+        return {"name": p["name"], "fotmob": pid, "opta": pid if own_ids else str(player_stats.get(pid, {}).get("optaId") or ""),
                 **changes.get(pid, {}), "number": p.get("shirtNumber"), "rating": (p.get("performance") or {}).get("rating"),
                 "captain": bool(p.get("isCaptain")), "fouls": fouls}
     starters = side["starters"]
@@ -45,11 +53,11 @@ def team_lineup(side, player_stats, changes):
 
 
 def match_report(mid, date, scores):
-    page = read(f"https://www.fotmob.com/match/{int(mid)}")
-    match = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
-    if not match:
-        raise ValueError("Match report not published")
-    p = json.loads(match[1])["props"]["pageProps"]
+    return build_report(page_props(f"https://www.fotmob.com/match/{int(mid)}"), mid, date, scores)
+
+
+def build_report(p, mid, date, scores, own_ids=False):
+    """A compact report. Leagues without Opta player codes identify players by their FotMob ID instead."""
     general, content = p["general"], p["content"]
     day = datetime.strptime(general["matchTimeUTC"], "%a, %b %d, %Y, %H:%M UTC").date().isoformat()
     if str(general["matchId"]) != mid or day != date or [int(t["score"]) for t in p["header"]["teams"]] != scores:
@@ -84,5 +92,5 @@ def match_report(mid, date, scores):
             kind = "Missed penalty"
         events.append({"time": minute, "home": e.get("isHome"), "kind": kind, "detail": detail})
     player_stats = content.get("playerStats") or {}
-    return {"source": mid, "version": 2, "home": team_lineup(content["lineup"]["homeTeam"], player_stats, changes),
-            "away": team_lineup(content["lineup"]["awayTeam"], player_stats, changes), "events": events, "stats": stats}
+    return {"source": mid, "version": 2, "home": team_lineup(content["lineup"]["homeTeam"], player_stats, changes, own_ids),
+            "away": team_lineup(content["lineup"]["awayTeam"], player_stats, changes, own_ids), "events": events, "stats": stats}

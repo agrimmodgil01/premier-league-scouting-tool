@@ -11,6 +11,7 @@ const copy=(src,dest)=>cpSync(join(root,src),join(output,dest),{recursive:true})
 mkdirSync(output,{recursive:true});
 copy('dist','.');
 copy('static/team-assets','static/team-assets');
+copy('static/leagues','static/leagues');
 const sounds=['whistle_kickoff','whistle_halftime','whistle_fulltime','goal_cheer'];
 const audio=sounds.map(name=>{
   copy('android/app/src/main/res/raw/'+name+'.mp3','audio/'+name+'.mp3');
@@ -28,5 +29,5 @@ if (season!==config.label || !Object.keys(matchSources).length ||
 // Only the routes below invoke the Worker. All other assets are served by Pages.
 write('_routes.json',JSON.stringify({version:1,include:['/live/*'],exclude:[]}));
 write('_worker.js',read('cloudflare/worker.mjs')+'\nexport default createWorker('+JSON.stringify(matchSources)+','+
-  JSON.stringify({id:config.id,firstMonth:config.firstMonth})+');\n');
+  JSON.stringify({id:config.id,firstMonth:config.firstMonth,leagues:config.leagues.slice(1).map(l=>l.fotmob)})+');\n');
 console.log('Built Touchline with '+Object.keys(matchSources).length+' fixture mappings.');

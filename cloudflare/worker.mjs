@@ -5,6 +5,7 @@ const fixtureFields=['id','event','code','kickoff_time','team_h','team_a','team_
   'started','minutes','finished','finished_provisional','provisional_start_time'];
 const playerFields=['id','code','team','minutes','starts','goals_scored','assists','saves','goals_conceded',
   'clean_sheets','recoveries','tackles','expected_assists','expected_goals'];
+const shotFields=['eventType','isBlocked','teamId','playerId','playerName','min','minAdded','period','shotType','expectedGoals'];
 function pick(row,keys) {
   const out={};
   for (const key of keys) out[key]=row[key];
@@ -24,11 +25,14 @@ function roster(data,season) {
   if (!data.events?.[0]?.deadline_time?.startsWith(season.firstMonth)) throw Error('Unexpected season');
   return {elements:data.elements.map(p=>pick(p,playerFields))};
 }
-function report(html,id) {
+function pageData(html) {
   const script=html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!script) throw Error('Missing report');
-  const {general,header,content}=JSON.parse(script[1]).props.pageProps;
-  if (String(general.matchId)!==id || Number(general.leagueId)!==47) throw Error('Wrong match');
+  if (!script) throw Error('Missing page data');
+  return JSON.parse(script[1]).props.pageProps;
+}
+function report(html,id,leagues) {
+  const {general,header,content}=pageData(html);
+  if (String(general.matchId)!==id || !leagues.includes(Number(general.leagueId))) throw Error('Wrong match');
   const playerStats={};
   for (const [key,p] of Object.entries(content.playerStats || {})) {
     if (!p) continue;
@@ -37,21 +41,33 @@ function report(html,id) {
     playerStats[key]={optaId:p.optaId,rating};
   }
   return {general,header,content:{playerStats,lineup:content.lineup,stats:content.stats,
-    matchFacts:{events:content.matchFacts?.events}}};
+    shotmap:{shots:(content.shotmap?.shots || []).map(s=>pick(s,shotFields))},
+    matchFacts:{events:content.matchFacts?.events,infoBox:{Stadium:content.matchFacts?.infoBox?.Stadium}}}};
+}
+// Another league's fixtures, scores and table.
+function leaguePage(html,id) {
+  const {details,fixtures,table}=pageData(html);
+  if (Number(details?.id)!==id || !Array.isArray(fixtures?.allMatches)) throw Error('Wrong league');
+  return {details:{id},fixtures:{allMatches:fixtures.allMatches.map(m=>({id:m.id,round:m.round,
+    home:{id:m.home.id},away:{id:m.away.id},status:m.status}))},
+    table:[{data:{table:{all:table?.[0]?.data?.table?.all}}}]};
 }
 
 export function createWorker(sources,season) {
-  const reports=new Set(Object.values(sources).map(String));
+  const reports=new Set(Object.values(sources).map(String)), others=season.leagues || [];
   function route(path) {
     if (path==='/live/fixtures') return [fantasy+'/fixtures/',25,async r=>schedule(await r.json())];
     if (path==='/live/table') return [league+'/v5/competitions/8/seasons/'+season.id+'/standings?live=false',25];
     if (path==='/live/players') return [fantasy+'/bootstrap-static/',25,async r=>roster(await r.json(),season)];
-    const [,kind,id]=path.match(/^\/live\/(week|lineups|match)\/([1-9]\d{0,8})$/) || [];
+    const [,kind,id]=path.match(/^\/live\/(week|lineups|match|league)\/([1-9]\d{0,8})$/) || [];
     if (kind==='week' && Number(id)<=38)
       return [fantasy+'/event/'+id+'/live/',25,async r=>({elements:(await r.json()).elements.filter(p=>p.stats.minutes)})];
     if (kind==='lineups' && Object.hasOwn(sources,id)) return [league+'/v3/matches/'+id+'/lineups',8];
-    if (kind==='match' && reports.has(id))
-      return ['https://www.fotmob.com/match/'+id,22,async r=>report(await r.text(),id)];
+    if (kind==='league' && others.includes(Number(id)))
+      return ['https://www.fotmob.com/leagues/'+id+'/overview',22,async r=>leaguePage(await r.text(),Number(id))];
+    // New matches appear between deployments, so other leagues are checked by the league named on the page.
+    if (kind==='match' && (reports.has(id) || (others.length && /^\d{7}$/.test(id))))
+      return ['https://www.fotmob.com/match/'+id,reports.has(id)?22:15,async r=>report(await r.text(),id,reports.has(id)?[47]:others)];
   }
   return {
     async fetch(request,env,ctx) {

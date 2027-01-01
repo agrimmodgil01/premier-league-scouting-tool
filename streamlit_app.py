@@ -7,13 +7,13 @@ from pathlib import Path
 import streamlit as st
 from refresh_clubs import fetch, FPL, PL
 from refresh_data import full_time
-from match_reports import read as read_match_page
+from match_reports import page_props
 from season import SEASON
 
 ASSETS = Path(__file__).resolve().parent / "dist"
 THEME_SCRIPT = (ASSETS / "themes.js").read_text(encoding="utf-8")
 THEMES = {club["id"]: club for club in json.loads(THEME_SCRIPT.strip().removeprefix("const teamThemes = ").removesuffix(";"))}
-st.set_page_config(page_title="Touchline. · Premier League Companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
+st.set_page_config(page_title="Touchline · Football companion", page_icon=str(ASSETS / "touchline-icon.png"), layout="wide")
 
 
 def data_url(path: Path, mime_type: str) -> str:
@@ -148,6 +148,10 @@ def result_updates():
     results_listener(key="results_listener", data=data, default={"request": None}, on_request_change=lambda: None)
 
 
+SHOT_FIELDS = ("eventType", "isBlocked", "teamId", "playerId", "playerName", "min", "minAdded", "period", "shotType",
+               "expectedGoals")
+
+
 def rating_from_stats(player):
     for group in player.get("stats") or []:
         if not isinstance(group, dict) or not isinstance(group.get("stats"), dict):
@@ -163,15 +167,16 @@ def rating_from_stats(player):
 @st.cache_data(ttl=22, max_entries=24, show_spinner=False)
 def match_payload(source):
     try:
-        page = read_match_page(f"https://www.fotmob.com/match/{int(source)}")
-        script = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
-        props = json.loads(script[1])["props"]["pageProps"]
+        props = page_props(f"https://www.fotmob.com/match/{int(source)}")
         data = props["content"]
         return {"general": props["general"], "header": props["header"], "content": {
             "lineup": data.get("lineup"), "stats": data.get("stats"),
             "playerStats": {key: {"optaId": player.get("optaId"), "rating": rating_from_stats(player)}
                             for key, player in (data.get("playerStats") or {}).items() if isinstance(player, dict)},
-            "matchFacts": {"events": (data.get("matchFacts") or {}).get("events")}}}
+            "shotmap": {"shots": [{key: shot.get(key) for key in SHOT_FIELDS}
+                                   for shot in (data.get("shotmap") or {}).get("shots") or []]},
+            "matchFacts": {"events": (data.get("matchFacts") or {}).get("events"), "infoBox": {
+                "Stadium": ((data.get("matchFacts") or {}).get("infoBox") or {}).get("Stadium")}}}}
     except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
         return None
 
@@ -241,9 +246,71 @@ def lineup_alert_updates():
     lineup_listener(key="lineup_listener", data=data, default={"watch":None}, on_watch_change=lambda:None)
 
 
+@st.cache_data(ttl=22, max_entries=8, show_spinner=False)
+def league_page(number):
+    """Another league's fixtures, scores and table."""
+    try:
+        page = page_props(f"https://www.fotmob.com/leagues/{number}/overview")
+        table = (page.get("table") or [{}])[0].get("data", {}).get("table") or {}
+        return {"details": {"id": page["details"]["id"]}, "table": [{"data": {"table": {"all": table.get("all")}}}],
+                "fixtures": {"allMatches": [{key: m.get(key) for key in ("id", "round", "home", "away", "status")}
+                                            for m in page["fixtures"]["allMatches"]]}}
+    except (OSError, ValueError, AttributeError, IndexError, KeyError, TypeError):
+        return None
+
+
+def live_page(path):
+    kind, _, number = str(path).partition("/")
+    others = [league["fotmob"] for league in SEASON["leagues"][1:]]
+    if kind == "league" and number.isdigit() and int(number) in others:
+        return league_page(int(number))
+    if kind == "match" and re.fullmatch(r"[0-9]{7}", number):
+        page = match_payload(number)
+        return page if page and page["general"].get("leagueId") in others else None
+    return None
+
+
+# Leagues outside England read one page for everything, and several can be open at once.
+page_listener = st.components.v2.component("touchline_pages", js="""
+const waiting = new Set();  // Kept between updates, so a request made during one is not lost.
+export default function({data, setStateValue}) {
+    const dashboard = () => document.querySelector('iframe[title="Touchline. scouting dashboard"]')?.contentWindow;
+    const receive = event => {
+        if (event.source !== dashboard() || event.data?.type !== 'touchline-check-page' ||
+            !/^(league|match)\\/\\d{1,7}$/.test(event.data.path)) return;
+        // Requests in the same moment travel together, because a later value replaces an earlier one.
+        waiting.add(event.data.path);
+        ask();
+    };
+    let timer;
+    const ask = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => setStateValue('pages', {paths:[...waiting].slice(-8), request:Date.now()}), 60);
+    };
+    window.addEventListener('message', receive);
+    for (const [path, page] of Object.entries(data.pages)) {
+        waiting.delete(path);
+        dashboard()?.postMessage({type:'touchline-page', path, page}, '*');
+    }
+    if (waiting.size) ask();
+    return () => { clearTimeout(timer); window.removeEventListener('message', receive); };
+}
+""")
+
+
+@st.fragment
+def page_updates():
+    wanted = st.session_state.get("page_listener", {}).get("pages") or {}
+    pages = {path: live_page(path) for path in (wanted.get("paths") or [])[:8] if isinstance(path, str)}
+    # The request time makes an unchanged page count as a new answer, so the browser still receives it.
+    page_listener(key="page_listener", data={"pages": pages, "request": wanted.get("request")},
+                  default={"pages": None}, on_pages_change=lambda: None)
+
+
 st.iframe(dashboard(), height="stretch", alt="Touchline. scouting dashboard")
 with st.container(key="favicon_sync"):
     browser_icon()
     result_updates()
     match_updates()
     lineup_alert_updates()
+    page_updates()

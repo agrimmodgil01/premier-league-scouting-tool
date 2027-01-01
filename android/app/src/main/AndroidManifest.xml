@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <application android:label="Touchline." android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
+    <application android:label="Touchline" android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline"
         android:theme="@style/TouchlineTheme"
         android:usesCleartextTraffic="false">
         <activity android:name=".ScoutingActivity" android:exported="false"/>

@@ -26,6 +26,8 @@ class SeasonTests(unittest.TestCase):
         self.assertTrue(SEASON["matchesUrl"].endswith(f"/{year}-{year + 1}"))
         self.assertTrue(SEASON["previousMatchesUrl"].endswith(f"/{year - 1}-{year}"))
         self.assertEqual(len(set(SEASON["teamCodes"])), 20)
+        self.assertEqual(SEASON["leagues"][0]["id"], "premier-league")  # Older saved choices and alerts belong to it.
+        self.assertEqual(len({league["fotmob"] for league in SEASON["leagues"]}), len(SEASON["leagues"]))
         self.assertEqual(bool(SEASON["valuesUrl"]), bool(SEASON["valuesDate"]))
 
     def test_published_feeds_match_the_settings(self):

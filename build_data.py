@@ -123,7 +123,7 @@ def build_profiles(players, calibration):
                 player["estimate"] = round(fit_predict(peers, player), 3)
 
 
-def load_players(source_path=BASE / "season.csv"):
+def load_players(source_path=BASE / "season.csv", calibration=None):
     players = []
     with source_path.open(encoding="utf-8-sig", newline="") as source:
         for row in csv.DictReader(source):
@@ -140,7 +140,7 @@ def load_players(source_path=BASE / "season.csv"):
                                 reportMinutes=float(row["report_minutes"]),
                                 starts=int(row["starts"]), goals=int(row["goals_scored"]), assists=int(row["assists"]),
                                 totals={k: round(float(row[k]), 2) for k in TOTALS if float(row[k] or 0)}))
-    build_profiles(players, json.loads((BASE / "profile_history.json").read_text(encoding="utf-8")))
+    build_profiles(players, calibration or json.loads((BASE / "profile_history.json").read_text(encoding="utf-8")))
     return players
 
 

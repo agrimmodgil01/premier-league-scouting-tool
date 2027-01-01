@@ -95,7 +95,7 @@ function statsForGame(rows,home,away) {
 
 function liveLabel(g, now=Date.now()) {
   const feed=scoreFeeds.get(g.id);
-  if (feed?.checked && now-feed.checked<30000) {
+  if (feed?.checked && now-feed.checked<pulseLife(g.id)) {
     if (feed.period==='HalfTime') return 'Half time';
     if (feed.period==='FullTime') return 'FT';
     const second=feed.period==='SecondHalf';
@@ -105,13 +105,14 @@ function liveLabel(g, now=Date.now()) {
       return 'Live · '+(Math.floor(seconds/60)+(second?45:0))+':'+String(seconds%60).padStart(2,'0');
     }
   }
+  if (g.period==='HalfTime') return 'Half time';
   return 'Live'+(g.minute?' · '+g.minute+'′':'');
 }
 
 function applyLatestScores(fixtures) {
   return fixtures.map(f=>{
     const data=scoreFeeds.get(String(f.code));
-    if (isFinal(f) || !data?.scores || Date.now()-data.checked>30000) return f;
+    if (isFinal(f) || !data?.scores || Date.now()-data.checked>pulseLife(f.code)) return f;
     const final=data.period==='FullTime';
     return {...f,started:true,finished:final,minutes:final?90:data.minute,
       team_h_score:data.scores[0],team_a_score:data.scores[1]};
@@ -185,8 +186,13 @@ function nativeAlert(data) {
 function makeWatch(f,manual) {
   const name=team=>clubFeed.clubs.find(c=>c.code===clubFeed.fplTeams[team])?.name;
   const title=name(f.team_h)+' vs '+name(f.team_a);
-  return {title,manual,since:Date.now(),kickoff:Date.parse(f.kickoff_time)||0,seen:[],
+  return {title,manual,league:league.id,codes:teamCodes(f),since:Date.now(),kickoff:Date.parse(f.kickoff_time)||0,seen:[],
     [clubFeed.fplTeams[f.team_h]]:name(f.team_h),[clubFeed.fplTeams[f.team_a]]:name(f.team_a)};
+}
+
+// A watched match can belong to a league that is not on screen, so it carries its own club codes.
+function teamCodes(f) {
+  return f.codes || [clubFeed.fplTeams[f.team_h],clubFeed.fplTeams[f.team_a]];
 }
 
 function followsMatch(f) {
@@ -319,7 +325,7 @@ function desktopAlert(title,body,tag,id,silent=false,test=false) {
   try {
     const options={body,tag:'touchline-'+tag,icon:$('appIcon')?.href};
     if (silent) options.silent=true;
-    const notice=new host.Notification('Touchline. · '+title,options);
+    const notice=new host.Notification('Touchline · '+title,options);
     notice.onclick=()=>{
       notice.close();
       host.focus();
@@ -495,6 +501,10 @@ function checkDecisions(id,watch,timeline,comments=[],now=Date.now()) {
 const recentCommentary=new Map(), commentaryBackoff=new Map();
 async function fetchCommentary(id,cursor='') {
   if (!/^\d{7}$/.test(id) || commentaryBackoff.get(id)>Date.now()) return null;
+  if (pagedMatches.has(id)) {
+    const page=await matchPage(id);
+    return page && pageCommentary(page);
+  }
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),4500);
   try {
     const query=cursor?'_limit=96&_sort=timestamp:desc&_next='+encodeURIComponent(cursor):
@@ -518,7 +528,7 @@ function latestCommentary(id,now=Date.now()) {
 }
 
 async function pollPenalties(id,watch,now) {
-  if (!/^\d{7}$/.test(id) || disabledEvents.has('PENALTY_AWARDED') || penaltyPolls.get(id)>now) return;
+  if (!/^\d{7}$/.test(id) || pagedMatches.has(id) || disabledEvents.has('PENALTY_AWARDED') || penaltyPolls.get(id)>now) return;
   penaltyPolls.set(id,now+5000);
   const page=await latestCommentary(id,now);
   if (page) checkDecisions(id,watch,scoreFeeds.get(id)?.timeline || [],page.data);
@@ -548,8 +558,8 @@ function handleIncidents(id,feed) {
   }
   for (const {label,key,e} of incidents) {
     if (disabledEvents.has(e.eventType)) continue;
-    const player=players.find(p=>p.kit===String(e.playerId))?.name;
-    const team=clubFeed.clubs.find(c=>c.code===Number(e.teamId))?.name;
+    const player=e.playerName || players.find(p=>p.kit===String(e.playerId))?.name;
+    const team=watch[e.teamId];
     const title=[label,player || team].filter(Boolean).join(' · ');
     const body=feed.scores?watch.title.replace(' vs ',' '+feed.scores.join('–')+' '):watch.title;
     announce(title,body);
@@ -571,6 +581,18 @@ async function checkPulse(f,details,manual=false) {
   }
   const feed=scoreFeeds.get(id)||{};
   if (feed.retry>Date.now()) return false;
+  f={...f,codes:teamCodes(f)};
+  if (pagedMatches.has(id)) {
+    if (!manual && feed.asked>Date.now()-pageInterval) return false;
+    feed.asked=Date.now();
+    scoreFeeds.set(id,feed);
+    const request=matchPage(id,manual?5000:pageInterval).then(page=>{
+      const pulse=page && pagePulse(page);
+      return acceptPulse(f,pulse?.summary,pulse?.timeline,null,feed,manual);
+    }).finally(()=>pulsePending.delete(id));
+    pulsePending.set(id,request);
+    return request;
+  }
   async function read(version,suffix='') {
     const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),6500);
     try {
@@ -591,7 +613,7 @@ async function checkPulse(f,details,manual=false) {
 
 function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||{},manual=false) {
   const id=String(f.code);
-  const home=clubFeed.fplTeams[f.team_h],away=clubFeed.fplTeams[f.team_a];
+  const [home,away]=teamCodes(f);
   if (!summary || String(summary.matchId)!==id || summary.seasonId!==seasonConfig.id || summary.competitionId!=='8' ||
       Number(summary.homeTeam?.id)!==home || Number(summary.awayTeam?.id)!==away) {
     feed.retry=Math.max(feed.retry||0,Date.now()+10000);
@@ -602,7 +624,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   const scores=[summary.homeTeam.score,summary.awayTeam.score];
   if (!scores.every(n=>Number.isInteger(n) && n>=0 && n<100)) return;
   const changed=feed.period!==summary.period || feed.scores?.join()!==scores.join() ||
-    Date.now()-feed.checked>=30000;
+    Date.now()-feed.checked>=pulseLife(id);
   const stats=statsForGame(rows,home,away);
   if (stats && rows.every(r=>Number.isInteger(r.stats?.penaltySave)))
     feed.penalties=Object.fromEntries(rows.map(({teamId,stats:s})=>[teamId,{
@@ -617,7 +639,7 @@ function acceptPulse(f,summary,events,rows,feed=scoreFeeds.get(String(f.code))||
   scoreFeeds.set(id,feed);
   handleIncidents(id,feed);
   const stale=Date.now()>=fixtureValidUntil;
-  fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
+  if (!pagedMatches.has(id)) fixtureValidUntil=Math.max(fixtureValidUntil,feed.checked+30000);
   if (changed || stale || manual) {
     // The first pulse can beat the full season request on a cold start.
     const current=scoredSchedule();
@@ -655,7 +677,7 @@ function lineupReady(game,official) {
 function receiveWatchedSheets(id,request,data) {
   const check=lineupChecks.get(id);
   if (!check || request!==check.request || !subscriptions.has(id)) return;
-  check.next=Date.now()+10000;
+  check.next=Date.now()+(pagedMatches.has(id)?60000:10000);
   const {game}=check;
   try {
     const home=leagueSheet(data?.home_team,game.home),away=leagueSheet(data?.away_team,game.away);
@@ -673,14 +695,16 @@ function pollLineupAlerts(fixtures,now) {
       lineupChecks.delete(id);
       continue;
     }
-    const game={id,time,home:clubFeed.fplTeams[f.team_h],away:clubFeed.fplTeams[f.team_a]};
+    const [home,away]=teamCodes(f), game={id,time,home,away};
     const cached=readOfficialSheets(game);
     if (cached?.home && cached?.away) {lineupReady(game,cached);continue;}
     if (!document.hidden && openPreview?.game.id===id) continue;
     const check=lineupChecks.get(id);
     if (check?.game.time===time && check.next>now) continue;
-    lineupChecks.set(id,{game,request:now,next:now+15000});
-    ids.push(id);
+    const paged=pagedMatches.has(id);
+    lineupChecks.set(id,{game,request:now,next:now+(paged?60000:15000)});
+    if (paged) matchPage(id).then(page=>receiveWatchedSheets(id,now,pageSheets(page)));
+    else ids.push(id);
   }
   if (!ids.length) return;
   if (embedded) {
@@ -717,12 +741,14 @@ function kickoffReminder(id,watch,kickoff,now) {
 function openAlertFixture(detail) {
   const id=typeof detail==='string'?detail:detail?.id;
   if (!/^\d{7}$/.test(id)) return;
+  const owner=subscriptions.get(id)?.league || pagedMatches.get(id)?.id || detail?.league;
   const open=document.querySelector('dialog[open]');
   if (open) {
     open.addEventListener('close',()=>openAlertFixture(detail),{once:true});
     dismissDialog(open);
     return;
   }
+  if (owner && owner!==league.id) setLeague(owner);
   pendingFixture=id;
   pendingTab=detail?.lineup===true?'Lineup':detail?.preview===true?'Preview':'';
   pendingUntil=Date.now()+60000;
@@ -751,6 +777,36 @@ function showPendingFixture(now) {
   else showFixturePreview(next,names,previewTabs.indexOf(tab));
 }
 
+function moveKickoff(id,watch,kickoff) {
+  if ((kickoff || 0)===(watch.kickoff || 0)) return;
+  watch.kickoff=kickoff || 0;
+  saveWatches();
+  nativeAlert({type:'reschedule',id,kickoff:watch.kickoff});
+}
+
+// Bells keep working for matches in leagues that are not on screen.
+function pollOtherLeagues(now,offline) {
+  const upcoming=[];
+  for (const [id,watch] of subscriptions) {
+    const {kickoff,codes}=watch;
+    if (!watch.league || watch.league===league.id || !kickoff || !codes) continue;
+    const f={code:Number(id),codes,kickoff_time:new Date(kickoff).toISOString()};
+    if (now<kickoff) {
+      kickoffReminder(id,watch,kickoff,now);
+      upcoming.push(f);
+      if (now<kickoff-30000) continue;
+    }
+    if (offline) continue;
+    const over=scoreFeeds.get(id)?.timeline?.some(e=>e.eventType==='SECOND_HALF_END');
+    if (over || now-kickoff>4*3600000) {
+      subscriptions.delete(id);
+      saveWatches();
+      nativeAlert({type:'off',id});
+    } else checkPulse(f,false);
+  }
+  return upcoming;
+}
+
 function pollLive() {
   if (pendingFixture && !document.hidden) showPendingFixture(Date.now());
   if (!clubFeed) return;
@@ -762,11 +818,7 @@ function pollLive() {
     if (!watched && !visible && (document.hidden || !selected)) continue;
     const kickoff=Date.parse(f.kickoff_time);
     const watch=subscriptions.get(id);
-    if (watch && (kickoff || 0)!==(watch.kickoff || 0)) {
-      watch.kickoff=kickoff || 0;
-      saveWatches();
-      nativeAlert({type:'reschedule',id,kickoff:watch.kickoff});
-    }
+    if (watch) moveKickoff(id,watch,kickoff);
     if (watch && !f.started && !isFinal(f)) kickoffReminder(id,watch,kickoff,now);
     if (offline) continue;
     if (isFinal(f)) {
@@ -775,23 +827,34 @@ function pollLive() {
       else if (watched) { subscriptions.delete(id); saveWatches(); nativeAlert({type:'off',id}); }
       continue;
     }
+    // The league page already carries every score outside England. Read whole match pages only when needed.
+    if (!watched && !selected && pagedMatches.has(id)) continue;
     if (f.started || (kickoff && now>=kickoff-30000 && now<kickoff+3*3600000)) {
       if (watch && now>=kickoff && !(document.hidden && trackerState==='ready')) pollPenalties(id,watch,now);
       checkPulse(f,selected || watched);
     }
   }
-  if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS')) pollLineupAlerts(fixtureList || clubFeed.upcoming || [],now);
+  const elsewhere=pollOtherLeagues(now,offline);
+  if (!offline && subscriptions.size && !disabledEvents.has('LINEUPS'))
+    pollLineupAlerts([...(fixtureList || clubFeed.upcoming || []),...elsewhere],now);
   if (document.hidden) return;
   document.querySelectorAll('[data-clock]').forEach(el=>{
     const id=el.dataset.clock,feed=scoreFeeds.get(id);
-    if (feed?.checked && now-feed.checked<30000) el.textContent=liveLabel({id,minute:feed.minute},now);
+    if (feed?.checked && now-feed.checked<pulseLife(id)) el.textContent=liveLabel({id,minute:feed.minute},now);
   });
 }
 
 function restoreWatches() {
   try {
     for (const [id,watch] of JSON.parse(localStorage.getItem(alertKey)||'[]'))
-      if (/^\d{7}$/.test(id) && Array.isArray(watch?.seen)) subscriptions.set(id,watch);
+      if (/^\d{7}$/.test(id) && Array.isArray(watch?.seen)) {
+        // Bells saved before other leagues arrived are all for the Premier League.
+        watch.league ||= homeLeague.id;
+        watch.codes ||= Object.keys(watch).filter(key=>/^\d+$/.test(key)).map(Number)
+          .sort(code=>String(watch.title).startsWith(watch[code]+' vs ')?-1:1);
+        subscriptions.set(id,watch);
+        rememberMatches([{code:id}],leagueOf(watch.league));
+      }
     const prefs=JSON.parse(localStorage.getItem(alertKey+'-teams')||'{}');
     for (const code of prefs.clubs || []) if (Number.isInteger(code)) followedClubs.add(code);
     for (const id of prefs.muted || []) if (/^\d{7}$/.test(id)) mutedGames.add(id);

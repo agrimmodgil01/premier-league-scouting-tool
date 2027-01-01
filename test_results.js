@@ -7,10 +7,14 @@ const vm = require('node:vm');
 // Sample matches are from 2026 or from today, so their season stays fixed when the real one changes.
 const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').trim().slice('const seasonConfig = '.length,-1)),
   id:'2026',firstMonth:'2026-08',endMonth:'2099-01',matchPrefix:'26-27-prem-'};
+// The Premier League is the league on screen unless a test opens another one.
+const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHome:()=>true,leagueOf:()=>season.leagues[0],pagedMatches:new Map(),
+  pulseLife:()=>30000,rememberMatches(){},noteNextKickoff(){},setLeague(){}};
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
 // Display helpers from scripts a test may not load. A script that is loaded replaces its own.
 const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
-  lineupPhoto:()=>'',crestImage:()=>'',groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){}};
+  lineupPhoto:()=>'',crestImage:()=>'',groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){},...leagueHelpers};
+pageHelpers.clubLook=code=>pageHelpers.teamThemes.find(t=>t.code===code);
 function createContext(values) {
   for (const key of Object.keys(pageHelpers)) values[key]??=pageHelpers[key];
   const scope=vm.createContext(values);
@@ -1809,4 +1813,110 @@ test('both clubs roll forward only at full time, including corrections',()=>{
   assert.equal(context.fixtureResults(fixtures.slice(0,5),feed), null);
   fixtures[5].team_h_score = null;
   assert.equal(results(), null);
+});
+
+// A league outside England, read from the same saved page as the Android tests.
+const leaguePage=JSON.parse(fs.readFileSync(__dirname+'/android/app/src/test/resources/league-page.json','utf8'));
+function leagueScope(id='laliga') {
+  const scope=createContext({Intl,Date,AbortSignal,setTimeout(){},isFinal:f=>f.finished===true,
+    localStorage:{getItem:()=>id,setItem(){}},escapeText:String,lineup:null});
+  // These come from leagues.js itself.
+  for (const key of Object.keys(leagueHelpers)) delete scope[key];
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/leagues.js','utf8'),scope);
+  return scope;
+}
+
+test('a league page match gives the same events as the Android app',()=>{
+  const scope=leagueScope();
+  const events=Array.from(scope.pageTimeline(leaguePage),e=>[e.eventType,e.teamId??'',e.playerId??'',e.playerName??'',
+    e.minutes??'',e.periodId??'',e.isoTimestampUtc].join('|'));
+  assert.deepEqual(events,leaguePage.expected);
+  const {summary}=scope.pagePulse(leaguePage);
+  assert.deepEqual([summary.period,summary.homeTeam.score,summary.awayTeam.score],['FullTime',3,2]);
+});
+
+test('a league page match clock covers each half and waits for kickoff',()=>{
+  const scope=leagueScope(), live=structuredClone(leaguePage), {status}=live.header;
+  Object.assign(status,{finished:false,liveTime:{short:'47’'}});
+  assert.equal(scope.pagePulse(live).summary.period,'SecondHalf');
+  assert.equal(scope.pagePulse(live).summary.clock,47);
+  status.halfs.secondHalfStarted='';
+  assert.equal(scope.pagePulse(live).summary.period,'HalfTime');
+  status.halfs.firstHalfEnded='';
+  assert.equal(scope.pagePulse(live).summary.period,'FirstHalf');
+  status.started=false;
+  assert.equal(scope.pagePulse(live),null);
+  // Summer time in Norway is two hours ahead of UTC, and one in winter.
+  assert.equal(scope.halfTime('15.08.2026 19:30:10'),Date.parse('2026-08-15T17:30:10Z'));
+  assert.equal(scope.halfTime('22.11.2026 14:03:12'),Date.parse('2026-11-22T13:03:12Z'));
+  assert.ok(Number.isNaN(scope.halfTime('')));
+});
+
+test('a league page lineup counts only when confirmed and complete',()=>{
+  const scope=leagueScope(), page=structuredClone(leaguePage), sheets=scope.pageSheets(page);
+  assert.equal(sheets.home_team.teamId,8634);
+  assert.deepEqual(Array.from(sheets.home_team.formation.lineup,row=>row.length),[1,4,2,3,1]);
+  page.content.lineup.awayTeam.starters.pop();
+  assert.equal(scope.pageSheets(page).away_team,null);
+  page.content.lineup.lineupType='predicted';
+  assert.equal(scope.pageSheets(page),null);
+});
+
+test('league page commentary tells each event once, newest first',()=>{
+  const rows=Array.from(leagueScope().pageCommentary(leaguePage).data);
+  assert.equal(rows[0].comment,'Match ends, Barcelona 3, Villarreal 2.');
+  assert.deepEqual(rows.map(r=>r.timestamp),rows.map(r=>r.timestamp).toSorted().reverse());
+  const said=text=>rows.filter(r=>r.comment.includes(text)).length;
+  assert.equal(said('Own goal by Pau Navarro. Barcelona 3–2 Villarreal.'),1);
+  assert.equal(said('Penalty missed by Lamine Yamal (Barcelona).'),1);
+  assert.equal(said('hits the woodwork'),0,'the missed penalty already has an entry');
+  assert.equal(said('VAR decision: penalty awarded · Barcelona.'),1);
+});
+
+test('a league page table ignores a match moved forward from a later week',()=>{
+  const scope=leagueScope(), match=(id,round,status)=>({id:String(id),round:String(round),home:{id:'1'},away:{id:'2'},
+    status:{utcTime:'2026-12-20T20:00:00.000Z',...status}});
+  const done={started:true,finished:true,scoreStr:'2 - 1'};
+  const page={details:{id:87},fixtures:{allMatches:[...Array.from({length:10},(_,i)=>match(i+1,17,done)),match(20,23,done),
+    match(21,18,{started:true,scoreStr:'0 - 1',liveTime:{short:'12’'},halfs:{firstHalfStarted:'20.12.2026 21:00:00'}}),
+    match(22,19,{cancelled:true}),...Array.from({length:6},(_,i)=>match(30+i,30,{}))]},
+    table:[{data:{table:{all:[{id:1,idx:1,played:1,wins:1,draws:0,losses:0,scoresStr:'2-1',pts:3}]}}}]};
+  const fixtures=scope.pageFixtures(page), by=code=>fixtures.find(f=>f.code===code);
+  assert.deepEqual([by(21).started,by(21).period,by(21).minutes,by(21).team_a_score],[true,'FirstHalf',12,1]);
+  assert.equal(by(22).kickoff_time,null);
+  assert.equal(by(30).provisional_start_time,true);
+  assert.equal(scope.pageTable(page,fixtures).matchweek,17);
+  assert.equal(scope.pageFixtures({...page,details:{id:54}}),null);
+});
+
+test('a saved league choice opens first and an unknown one falls back to the Premier League',()=>{
+  const open=id=>vm.runInContext('league.id',leagueScope(id));
+  assert.equal(open('laliga'),'laliga');
+  assert.equal(open('closed-league'),'premier-league');
+  assert.equal(open(null),'premier-league');
+});
+
+test('a bell for another league keeps working while the Premier League is open',()=>{
+  const calls=[], now=Date.parse('2026-11-22T13:30:00Z');
+  const scope=createContext({Date,navigator:{onLine:true}});
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/live-alerts.js','utf8'),scope);
+  Object.assign(scope,{checkPulse:f=>calls.push([f.code,...f.codes]),kickoffReminder:(...a)=>calls.push(['remind',a[0]]),saveWatches(){},nativeAlert:d=>calls.push([d.type,d.id])});
+  const watch=(league,kickoff)=>({league,kickoff:Date.parse(kickoff),codes:[8634,10205],seen:[]});
+  vm.runInContext('subscriptions',scope).set('5868133',watch('laliga','2026-11-22T13:00:00Z'));
+  vm.runInContext('subscriptions',scope).set('2645380',watch('premier-league','2026-11-22T13:00:00Z'));
+  vm.runInContext('subscriptions',scope).set('5868134',watch('laliga','2026-11-22T20:00:00Z'));
+  assert.deepEqual(Array.from(scope.pollOtherLeagues(now,false),f=>f.code),[5868134]);
+  assert.deepEqual(calls,[[5868133,8634,10205],['remind','5868134']]);
+  calls.length=0;
+  scope.pollOtherLeagues(Date.parse('2026-11-22T18:00:00Z'),false);
+  assert.deepEqual(calls[0],['off','5868133'],'the bell ends with the match');
+});
+
+test('bells pick up new kickoff times for a league that is not on screen',async()=>{
+  const scope=leagueScope('premier-league'), moved=[];
+  const match={id:'5868187',round:'18',home:{id:'1'},away:{id:'2'},status:{utcTime:'2027-01-03T20:00:00.000Z'}};
+  Object.assign(scope,{subscriptions:new Map([['5868187',{league:'laliga',kickoff:1}]]),$:()=>({open:false}),
+    moveKickoff:(id,watch,time)=>moved.push([id,time]),livePage:async()=>({details:{id:87},fixtures:{allMatches:[match]}})});
+  await scope.readKickoff(vm.runInContext('leagues[1]',scope));
+  assert.deepEqual(moved,[['5868187',Date.parse('2027-01-03T20:00:00Z')]]);
 });

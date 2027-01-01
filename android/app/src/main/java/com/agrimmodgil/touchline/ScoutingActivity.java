@@ -41,20 +41,23 @@ public class ScoutingActivity extends Activity {
         if ("fixtures".equals(path)) endpoint = fpl + "fixtures/";
         else if ("players".equals(path)) endpoint = fpl + "bootstrap-static/";
         else if (path.matches("match/[0-9]{7}")) endpoint = "https://www.fotmob.com/" + path;
+        else if (path.matches("league/[0-9]{1,3}")) endpoint = "https://www.fotmob.com/leagues/" + path.substring(7) + "/overview";
         else if (path.matches("lineups/[0-9]{7}")) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v3/matches/" + path.substring(8) + "/lineups";
         else if (path.matches("week/([1-9]|[12][0-9]|3[0-8])")) endpoint = fpl + "event/" + path.substring(5) + "/live/";
         else if ("table".equals(path)) endpoint = "https://sdp-prem-prod.premier-league-prod.pulselive.com/api/v5/competitions/8/seasons/" + BuildConfig.SEASON_ID + "/standings?live=false";
         else return null;
+        boolean page = path.startsWith("match/") || path.startsWith("league/");
         try {
             HttpURLConnection connection = (HttpURLConnection) new URL(endpoint).openConnection();
             if ("table".equals(path) || path.startsWith("lineups/")) connection.setRequestProperty("Origin", "https://www.premierleague.com");
-            if (path.startsWith("match/")) connection.setRequestProperty("User-Agent", "Touchline-Scouting/1.7");
+            if (page) connection.setRequestProperty("User-Agent", "Touchline-Scouting/1.7");
             connection.setConnectTimeout(6000);
             connection.setReadTimeout(10000);
             connection.setUseCaches(false);
-            connection.setInstanceFollowRedirects(false);
+            // A league's address redirects to the same address with its name added.
+            connection.setInstanceFollowRedirects(path.startsWith("league/"));
             if (connection.getResponseCode() == 200) {
-                return new WebResourceResponse(path.startsWith("match/") ? "text/plain" : "application/json", "UTF-8", connection.getInputStream());
+                return new WebResourceResponse(page ? "text/plain" : "application/json", "UTF-8", connection.getInputStream());
             }
             connection.disconnect();
         } catch (IOException ignored) {
@@ -151,7 +154,7 @@ public class ScoutingActivity extends Activity {
         }
         long duration = 2 * 60 * 60 * 1000L;
         if (start <= now || start > Long.MAX_VALUE - duration) return null;
-        String description = "Premier League · Touchline.";
+        String description = "Football match · Touchline";
         if ("1".equals(link.getQueryParameter("provisional"))) {
             description += "\nProvisional kickoff. Check Touchline for schedule changes.";
         }

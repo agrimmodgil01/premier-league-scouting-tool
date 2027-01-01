@@ -1,20 +1,19 @@
 let clubFeed = null;
 let selectedClub = 3;
 let selectedMatch = '';
-const clubCache = 'touchline-current-squads-'+seasonConfig.key+'-v1';
-const resultsCache = clubCache + '-results';
+const clubCache = ()=>'touchline-'+(atHome()?'':league.id+'-')+'current-squads-'+seasonConfig.key+'-v1';
+const resultsCache = ()=>clubCache() + '-results';
 let resultsRequest = 0, resultsTimer = null, resultsChecked = 0;
 let liveForm = new Map();
 let liveStandings = null;
-const clubRemote = 'https://raw.githubusercontent.com/agrimmodgil01/premier-league-scouting-tool/main/dist/clubs-v1.json';
 const clubDateFormat=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 const clubDate=date=>clubDateFormat.format(new Date(date));
 
 function validClubs(data) {
   const dated = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d));
   const named = p => p && typeof p.name === 'string' && p.name.trim().length > 0;
-  return data?.schema === 1 && data.season === seasonConfig.label && Number.isFinite(Date.parse(data.published)) &&
-    Array.isArray(data.clubs) && data.clubs.length === 20 && new Set(data.clubs.map(c=>c?.code)).size === 20 &&
+  return data?.schema === 1 && data.season === seasonConfig.label && (data.league || homeLeague.id) === league.id && Number.isFinite(Date.parse(data.published)) &&
+    Array.isArray(data.clubs) && data.clubs.length === league.clubs && new Set(data.clubs.map(c=>c?.code)).size === league.clubs &&
     data.clubs.every(c => named(c) && Number.isInteger(c.code) && named(c.manager) && dated(c.manager.verified) &&
       dated(c.squad?.verified) && Array.isArray(c.squad.players) && c.squad.players.length >= 11 &&
       c.squad.players.every(p=>named(p) && typeof p.position === 'string') &&
@@ -44,6 +43,13 @@ function acceptClubs(data) {
   if (liveStandings && standings && standings.rows.every(r=>r.played>=liveStandings.rows.find(s=>s.code===r.code).played)
       && Date.parse(data.published)>resultsChecked) liveStandings = null;
   clubFeed = data;
+  rememberMatches([...(data.upcoming || []),...(data.completed || [])]);
+  noteNextKickoff(fixtureList || data.upcoming || []);
+  // Crests show before the league's player data arrives.
+  if (!atHome()) for (const c of data.clubs) if (!clubCodes.has(c.name)) {
+    clubCodes.set(c.name,c.code);
+    clubLabels.delete(c.name);
+  }
   syncTeamWatches();
   const view = currentView();
   if (view === '#clubs') renderClubs();
@@ -74,7 +80,7 @@ function displayStandings() {
     if (!f.started) return false;
     // Freshness is per match so one healthy feed cannot keep a stale game live.
     const checked=scoreFeeds.get(String(f.code))?.checked || 0;
-    const validUntil=Math.max(checked+30000,fixtureChecked+90000);
+    const validUntil=Math.max(checked+pulseLife(f.code),fixtureChecked+90000);
     if (now>=validUntil) return false;
     expires=Math.min(expires,validUntil);
     return true;
@@ -103,6 +109,9 @@ function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.st
   const names = new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
   const columns = [['Pos','Position'],['Club','Club'],['P','Played'],['W','Won'],['D','Drawn'],['L','Lost'],
     ['GF','Goals for'],['GA','Goals against'],['GD','Goal difference'],['Pts','Points']];
+  // Europe and relegation places belong to a position, so a live table keeps them in order.
+  const zones=clubFeed.standings?.zones, zoneAt=new Map(zones?clubFeed.standings.rows.map(r=>[r.position,zones[r.zone]]):[]);
+  const zoneStyle=r=>zoneAt.get(r.position)?' style="--zone:'+escapeText(zoneAt.get(r.position).color)+'"':'';
   const rows = standings.rows.map(r=>{
     const gd = r.goalsFor-r.goalsAgainst;
     const selected=highlights.includes(r.code)?' class="preview-team"':'';
@@ -116,7 +125,7 @@ function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.st
       score='<span class="live-result '+tone+'" title="'+description+'" aria-label="'+description+'">'+
         tone+' '+gf+'–'+ga+'</span>';
     }
-    return '<tr'+selected+'><td>'+movement+r.position+'</td><td>'+clubLabel(names.get(r.code))+score+'</td>'+
+    return '<tr'+selected+zoneStyle(r)+'><td>'+movement+r.position+'</td><td>'+clubLabel(names.get(r.code))+score+'</td>'+
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
   const count=standings.liveCount,history=standings.history;
@@ -131,7 +140,8 @@ function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.st
     ' in play · Arrows show changes from the last completed standings.</div>':'';
   return '<section class="panel league-table'+(count?' in-play':'')+'"><div class="panel-head"><h2 class="section-name">Matchweek '+standings.matchweek+
     '</h2>'+status+'</div>'+note+
-    table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+'</section>';
+    table(columns.map(([label,title])=>'<abbr title="'+title+'">'+label+'</abbr>'),rows)+
+    (zones?.length?'<ul class="table-zones">'+zones.map(z=>'<li style="--zone:'+escapeText(z.color)+'">'+escapeText(z.title)+'</li>').join('')+'</ul>':'')+'</section>';
 }
 
 function subMarker(minute, on) {
@@ -296,7 +306,7 @@ function receiveResults(request, fixtures, extra={}) {
     const saved = finals.map(
       ({id,event,code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional})=>
         ({id,event,code,kickoff_time,team_h,team_a,team_h_score,team_a_score,started,minutes,finished,finished_provisional}));
-    try { localStorage.setItem(resultsCache, JSON.stringify({checked:resultsChecked, finals:saved,
+    try { localStorage.setItem(resultsCache(), JSON.stringify({checked:resultsChecked, finals:saved,
       table:extra.table, published, updates:[...livePlayers]})); } catch {}
   }
   if ((embedded ? embeddedView : location.hash) !== '#clubs') return;
@@ -317,7 +327,17 @@ async function checkResults(force=false) {
   if (fixtureRequestStarted && request-fixtureRequestStarted<10000) return;
   resultsRequest = request;
   scheduleResults(30000);
-  if (embedded) {
+  if (!atHome()) {
+    const source=league;
+    fixtureRequestStarted=request;
+    const page=await livePage('league/'+source.fotmob).catch(()=>null);
+    if (fixtureRequestStarted===request) fixtureRequestStarted=0;
+    if (source!==league || request!==resultsRequest) return;
+    const fixtures=pageFixtures(page);
+    if (!fixtures) return;
+    if (!embedded) updateFixtures(fixtures);
+    receiveResults(request,fixtures,{table:pageTable(page,fixtures)});
+  } else if (embedded) {
     window.parent.postMessage({type:'touchline-check-results', request, matches:modelMatches}, '*');
   } else if (android || pagesHost) {
     const read = path=>fetch('/live/'+path,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
@@ -378,10 +398,10 @@ function renderClubs() {
     '<label class="fixture-pick">Recent league match<select id="fixturePick">'+options(club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</select></label>'+
     '<div id="squadLineup">'+lineupPitch(match)+benchList(reportSide)+'</div></section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
     '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
-    '<p class="source-line">FPL availability · Verified '+clubDate(club.medical.verified)+'</p>'+
-    (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">FPL lists no injured or doubtful players for this club.</p>')+'</section></div></div>'+
+    '<p class="source-line">'+(atHome()?'FPL':'FotMob')+' availability · Verified '+clubDate(club.medical.verified)+'</p>'+
+    (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">No injured or doubtful players listed for this club.</p>')+'</section></div></div>'+
     '<section class="panel members-panel"><div class="panel-head"><h2 class="section-name">Current squad</h2><span class="count">'+club.squad.players.length+'</span></div>'+
-    '<p class="source-line">Premier League squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
+    '<p class="source-line">'+escapeText(league.name)+' squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
   $('clubPick').onchange=e=>{
     selectedClub=Number(e.target.value);
     selectedMatch='';
@@ -403,6 +423,55 @@ function renderClubs() {
   checkResults();
 }
 
+// The bundled feed shows first, then any newer one saved on this phone, then the latest published one.
+let clubsChecked=0;
+async function loadClubs() {
+  const inline = atHome() && document.getElementById('clubSnapshot');
+  try {
+    acceptClubs(inline?JSON.parse(inline.textContent):await (await fetch(leagueFeed('clubs-v1.json').bundled)).json());
+  } catch { /* Try cache and network if the bundle is unavailable. */ }
+  if (location.hostname === 'appassets.androidplatform.net') {
+    try { acceptClubs(JSON.parse(localStorage.getItem(clubCache()))); } catch { /* Storage may be unavailable. */ }
+    try {
+      const saved = JSON.parse(localStorage.getItem(resultsCache()));
+      if (saved?.checked > Date.parse(clubFeed.published)) {
+        const teams = fixtureResults(saved.finals, clubFeed);
+        if (!teams) throw new Error('Invalid cached results');
+        liveForm = teams;
+        resultsChecked = saved.checked;
+        if (saved.finals.every(f=>Number.isInteger(f.event))) {
+          liveStandings = finalTable(saved.finals,clubFeed,saved.table);
+          if (location.hash==='#table') renderLeagueTable();
+          if (atHome() && saved.published===published && saved.finals.length>modelMatches && Array.isArray(saved.updates)) {
+            latestMatches = saved.finals.length;
+            livePlayers = new Map(saved.updates);
+            displayPlayers();
+          }
+        }
+        if (location.hash==='#clubs') renderClubs();
+      }
+    } catch { /* Use the bundled results. */ }
+  }
+}
+
+async function refreshClubFeed(force=false) {
+  if (document.hidden || (!force && Date.now()-clubsChecked < 5*60*1000)) return;
+  clubsChecked=Date.now();
+  const source=league, controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),20000);
+  try {
+    const response=await fetch(leagueFeed('clubs-v1.json').remote,{cache:'no-cache',credentials:'omit',signal:controller.signal});
+    if (response.ok) {
+      const raw=await response.text();
+      // One league's feed fits in the phone's storage. The others start from the copy in the app.
+      if (source===league && acceptClubs(JSON.parse(raw)) && android && atHome()) localStorage.setItem(clubCache(),raw);
+    }
+  } catch { /* Keep the last verified feed when offline. */ }
+  finally { clearTimeout(timer); }
+  if (source===league && !clubFeed && ['#clubs','#fixtures'].includes(currentView()))
+    content.innerHTML='<p class="empty">Club data is unavailable. Reconnect to load data.</p>';
+}
+
 async function startClubUpdates() {
   bindMatchUpdates();
   bindLiveAlerts();
@@ -416,58 +485,18 @@ async function startClubUpdates() {
     if (onFixturePage()) drawSchedule();
     refreshVisibleTable();
   });
-  const inline = document.getElementById('clubSnapshot');
-  const mobile = location.hostname === 'appassets.androidplatform.net';
-  try {
-    if (inline) acceptClubs(JSON.parse(inline.textContent));
-    else acceptClubs(await (await fetch('clubs-v1.json')).json());
-  } catch { /* Try cache and network if the bundle is unavailable. */ }
-  if (mobile) {
-    try { acceptClubs(JSON.parse(localStorage.getItem(clubCache))); } catch { /* Storage may be unavailable. */ }
-    try {
-      const saved = JSON.parse(localStorage.getItem(resultsCache));
-      if (saved?.checked > Date.parse(clubFeed.published)) {
-        const teams = fixtureResults(saved.finals, clubFeed);
-        if (!teams) throw new Error('Invalid cached results');
-        liveForm = teams;
-        resultsChecked = saved.checked;
-        if (saved.finals.every(f=>Number.isInteger(f.event))) {
-          liveStandings = finalTable(saved.finals,clubFeed,saved.table);
-          if (location.hash==='#table') renderLeagueTable();
-          if (saved.published===published && saved.finals.length>modelMatches && Array.isArray(saved.updates)) {
-            latestMatches = saved.finals.length;
-            livePlayers = new Map(saved.updates);
-            displayPlayers();
-          }
-        }
-        if (location.hash==='#clubs') renderClubs();
-      }
-    } catch { /* Use the bundled results. */ }
-  }
   if (embedded) window.addEventListener('message', event=>{
-    if (event.source !== window.parent || event.data?.type !== 'touchline-results') return;
+    if (event.source !== window.parent) return;
+    if (event.data?.type === 'touchline-page') receivePage(event.data);
+    if (event.data?.type !== 'touchline-results') return;
+    if (!atHome()) return;
     if (event.data.request) receiveResults(event.data.request,event.data.fixtures,event.data);
     else checkResults(true);
   });
+  await loadClubs();
   document.addEventListener('visibilitychange',()=>checkResults(true));
   window.addEventListener('online',()=>checkResults(true));
   checkResults();
-  let checked = 0;
-  async function refreshClubFeed(force=false) {
-    if (document.hidden || (!force && Date.now()-checked < 5*60*1000)) return;
-    checked=Date.now();
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),20000);
-    try {
-      const response=await fetch(clubRemote,{cache:'no-cache',credentials:'omit',signal:controller.signal});
-      if (response.ok) {
-        const raw=await response.text();
-        if (acceptClubs(JSON.parse(raw)) && mobile) localStorage.setItem(clubCache,raw);
-      }
-    } catch { /* Keep the last verified feed when offline. */ }
-    finally { clearTimeout(timer); }
-    if (!clubFeed && ['#clubs','#fixtures'].includes(currentView())) content.innerHTML='<p class="empty">Club data is unavailable. Reconnect to load data.</p>';
-  }
   refreshClubFeed();
   document.addEventListener('visibilitychange',()=>refreshClubFeed());
   window.addEventListener('online',()=>refreshClubFeed(true));

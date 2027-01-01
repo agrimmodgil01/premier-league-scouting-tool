@@ -4,7 +4,7 @@ import {createWorker} from './worker.mjs';
 import {readFileSync,existsSync} from 'node:fs';
 
 function client(t, upstream) {
-  const worker=createWorker({'2645340':'5795560'},{id:'2026',firstMonth:'2026-08'});
+  const worker=createWorker({'2645340':'5795560'},{id:'2026',firstMonth:'2026-08',leagues:[87]});
   const store=new Map(),urls=[];
   const previous=globalThis.caches;
   globalThis.caches={default:{
@@ -20,7 +20,7 @@ function client(t, upstream) {
 test('static files bypass the API and unknown IDs cannot reach providers',async t=>{
   const {get,urls}=client(t);
   assert.equal(await (await get('/')).text(),'static');
-  for (const path of ['/live/week/0','/live/week/39','/live/match/1234567',
+  for (const path of ['/live/week/0','/live/week/39','/live/match/123456',
       '/live/lineups/1234567','/live/fixtures?url=example','/live/other'])
     assert.equal((await get(path)).status,404);
   assert.equal((await get('/live/fixtures','POST')).status,405);
@@ -53,6 +53,26 @@ test('match API delivers the compact report, ratings and team sheets to the web 
   const sheets=await get('/live/lineups/2645340');
   assert.match(sheets.headers.get('Cache-Control'),/max-age=8/);
   assert.equal((await sheets.json()).home_team.teamId,88);
+});
+
+test('other leagues serve only their own fixtures, table and matches',async t=>{
+  const saved=JSON.parse(readFileSync(new URL('../android/app/src/test/resources/league-page.json',import.meta.url)));
+  const html=pageProps=>new Response('<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps}})+'</script>');
+  const match={id:'5868133',round:'14',home:{id:'8634',name:'Barcelona'},away:{id:'10205'},status:{finished:true},pageUrl:'/x'};
+  const {get,urls}=client(t,url=>url.includes('/leagues/')?
+    html({details:{id:87,name:'LaLiga'},fixtures:{allMatches:[match]},table:[{data:{table:{all:[{id:8634}]}}}],news:[1]}):
+    html(url.endsWith('5868133')?saved:{...saved,general:{...saved.general,matchId:'5868134',leagueId:42}}));
+  const league=await (await get('/live/league/87')).json();
+  assert.deepEqual(league.fixtures.allMatches,[{id:'5868133',round:'14',home:{id:'8634'},away:{id:'10205'},status:{finished:true}}]);
+  assert.deepEqual(league.table,[{data:{table:{all:[{id:8634}]}}}]);
+  const page=await (await get('/live/match/5868133')).json();
+  assert.equal(page.content.matchFacts.infoBox.Stadium.capacity,99787);
+  assert.equal(page.content.shotmap.shots.length,saved.content.shotmap.shots.length);
+  assert.equal((await get('/live/match/5868134')).status,502,'another competition');
+  const count=urls.length;
+  for (const path of ['/live/league/47','/live/league/42','/live/match/58681'])
+    assert.equal((await get(path)).status,404);
+  assert.equal(urls.length,count);
 });
 
 test('upstream failure is not cached and full-time feeds preserve the season check',async t=>{

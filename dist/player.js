@@ -59,7 +59,7 @@ function statGroups(pos) {
       ...(pos==='FW'?[aerialRow]:[])
     ],
     Passing:[
-      ['Assists',(p,s)=>seasonTotal(p,'assists',s,'goalAssists'),'FPL assists'],
+      ['Assists',(p,s)=>seasonTotal(p,'assists',s,'goalAssists'),'Assists'],
       ['Expected assists',(p,s)=>expectedText(seasonTotal(p,'expected_assists',s,'expectedAssists')),'Expected assists'],
       ...passing
     ],
@@ -117,6 +117,7 @@ const ratingBadge=n=>Number.isFinite(n)?'<span class="match-rating '+(n>=7?'high
   '<span class="match-rating waiting" aria-label="No rating">–</span>';
 
 async function loadLeagueStats(kit) {
+  if (!atHome()) return; // The season data already holds every total.
   const saved=leagueStats.get(kit);
   if (saved?.pending || Date.now()-saved?.checked<60000) return;
   leagueStats.set(kit,{...saved,pending:true,failed:false});
@@ -129,6 +130,13 @@ async function loadLeagueStats(kit) {
   } catch { /* Saved totals stay on screen, with a retry. */ }
   leagueStats.set(kit,data?{data,checked:Date.now()}:{...saved,pending:false,failed:true});
   if (openPlayer?.kits[openPlayer.index]===kit) paintPlayer();
+}
+
+// Other leagues publish each player's totals with the season data.
+function savedStats(kit) {
+  const p=players.find(p=>p.kit===kit);
+  return p?{data:{player:{country:{country:p.nation}},
+    stats:p.detail?Object.fromEntries(detailKeys.map((key,i)=>[key,p.detail[i]])):{appearances:0}}}:{failed:true};
 }
 
 function playerFitness(p) {
@@ -149,7 +157,7 @@ function scoutingDetails(p) {
 }
 
 function playerSections(view,kit) {
-  const entry=leagueStats.get(kit), s=entry?.data?.stats, profile=entry?.data?.player;
+  const entry=atHome()?leagueStats.get(kit):savedStats(kit), s=entry?.data?.stats, profile=entry?.data?.player;
   const sheets=view.inMatch && openGame?.sheets || [];
   const listed=sheets.flatMap(x=>x?[...x.rows.flat(),...x.bench]:[]).find(q=>String(q.opta || q.id)===kit);
   const known=players.find(p=>p.kit===kit);
@@ -205,7 +213,7 @@ function playerSections(view,kit) {
     return '<tr><th scope="row">'+label+'</th><td>'+(typeof text==='number'?formatMinutes(text):text)+'</td><td>'+
       (share==null?'':'<span class="player-bar" role="img" aria-label="Better than '+share+'% of '+group+'" title="Better than '+share+'% of '+group+'"><i style="width:'+share+'%"></i></span>')+'</td></tr>';
   }).join('');
-  const note=s?'':entry?.failed?'<p class="player-note">Detailed stats couldn’t load. <button type="button" class="small-btn" data-player-retry>Retry</button></p>':
+  const note=s || !atHome()?'':entry?.failed?'<p class="player-note">Detailed stats couldn’t load. <button type="button" class="small-btn" data-player-retry>Retry</button></p>':
     '<p class="player-note" role="status">Loading detailed stats…</p>';
   const idle=!(s?.appearances || known?.minutes || games.length) && (known || s || entry?.failed);
   const stats=idle?'<p class="player-note">No league appearances this season yet.</p>':'<h3>Season stats'+(bars?' <small>Bars: per 90, against other '+group+'</small>':'')+'</h3><div class="player-tabs" role="group" aria-label="Season stats">'+
@@ -215,7 +223,7 @@ function playerSections(view,kit) {
   const scouting=known?'<details'+(view.scouting?' open':'')+'><summary>Scouting profile</summary>'+scoutingDetails(p)+'</details>'+
     '<button type="button" class="small-btn" data-player-similar>Find similar players</button>':'';
   const source=known?'<p class="source-line">'+formatMinutes(p.minutes)+' minutes · Totals through '+clubDate(p.liveDate || snapshotDate)+
-    (p.pos==='GK'?'':' · FPL assists')+'</p>':'';
+    (p.pos==='GK' || !atHome()?'':' · FPL assists')+'</p>':'';
   return [art,plate,highlights,match,form,stats,scouting,source];
 }
 

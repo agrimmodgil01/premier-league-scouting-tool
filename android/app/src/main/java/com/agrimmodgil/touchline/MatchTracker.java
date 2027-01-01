@@ -86,6 +86,7 @@ public final class MatchTracker extends Service {
                 try {
                     JSONObject watch=new JSONObject((String)item.getValue());
                     long kickoff=watch.optLong("kickoff");
+                    LeaguePage.follow(item.getKey(),watch);
                     if (kickoff<=0 || now>=kickoff+4*MatchAlerts.HOUR) continue;
                     long check=MatchAlerts.nextCheck(c,item.getKey(),kickoff);
                     if (check>now) next=Math.min(next,check);
@@ -149,7 +150,7 @@ public final class MatchTracker extends Service {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder=new Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.alert_icon)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setContentTitle("Touchline. · Live match alerts").setContentText(text).setContentIntent(open)
+            .setContentTitle("Touchline · Live match alerts").setContentText(text).setContentIntent(open)
             .setOnlyAlertOnce(true).setOngoing(true).setShowWhen(false)
             .addAction(new Notification.Action.Builder(null,"Turn off live tracking",stop).build());
         if (scores!=null && !scores.isEmpty()) {
@@ -161,7 +162,7 @@ public final class MatchTracker extends Service {
                 stack.addView(R.id.score_stack,row);
             }
             builder.setStyle(new Notification.DecoratedCustomViewStyle())
-                .setSubText(scores.size()==1?"Premier League":scores.size()+" matches · expand for scores")
+                .setSubText(scores.size()==1?"Live score":scores.size()+" matches · expand for scores")
                 .setContentTitle(first.title()).setContentText(scores.size()==1?first.clock:text)
                 .setContentIntent(MatchAlerts.openMatch(this,first.id))
                 .setCustomContentView(first.row(this,first.clock,"","")).setCustomBigContentView(stack);

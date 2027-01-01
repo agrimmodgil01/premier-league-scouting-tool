@@ -1,10 +1,18 @@
-# Touchline · Premier League Scouting Tool
+# Touchline · Football companion and scouting tool
 
 [Open Touchline.](https://touchline-pl.pages.dev/) · [Streamlit backup](https://touchline-pl-scouting.streamlit.app/)
 
 Cloudflare Pages deploys the dashboard from `main`. A [Cloudflare Worker](cloudflare/README.md) serves live match data. The backup uses the same dashboard with its own Streamlit data handlers and may need to wake up after inactivity.
 
 Search the 2026/27 Premier League roster for replacement players, compare position-specific per-90 actions and inspect market value estimates. The dashboard footer shows the latest published match date. The coverage counts and scouting example below describe the 6 December 2026 snapshot.
+
+## Leagues
+
+Use the league button beside the logo to switch between the Premier League and LaLiga. Every tab then shows that league, and the app reopens on your last choice. Match alerts keep working for every league you follow.
+
+LaLiga works the same way with different sources. Squads, injuries, results, match statistics and live scores come from public [FotMob](https://www.fotmob.com/) pages, which can update later than the Premier League's own feed. Squad lists replace the official register, which only the Premier League publishes. Commentary is written from the recorded events and shots. Player totals update with the next data refresh after full time. Head-to-head results start in 2012/13 and come from [openfootball](https://github.com/openfootball/football.json), which is in the public domain. The [league refresh](https://github.com/agrimmodgil01/premier-league-scouting-tool/actions/workflows/league-data.yml) runs hourly, and every ten minutes from 12:00 to 23:59 UTC.
+
+The sections below describe the Premier League unless they say otherwise.
 
 ## Upcoming fixtures
 
