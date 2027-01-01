@@ -804,6 +804,18 @@ document.addEventListener('click',event=>{
   history.pushState(null,'',view);
   render();
 });
+function openSquad(code) {
+  selectedClub=code;
+  selectedMatch='';
+  linkTapped=true;
+  if (embedded) embeddedView='#clubs';
+  else history.pushState(null,'','#clubs');
+  render();
+}
+document.addEventListener('click',event=>{
+  const row=event.target.closest?.('tr[data-squad]');
+  if (row) openSquad(Number(row.dataset.squad));
+});
 function drawPage(view){
   if (view!=='#fixtures') stopSoundTest();
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';

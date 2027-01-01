@@ -1273,7 +1273,7 @@ test('horizontal touch changes the selected tab, vertical scrolling and short ta
 
 test('the preview table highlights exactly the fixture clubs and leaves the main table alone',()=>{
   const clubFeed=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
-  const app=createContext({table:(_,rows)=>rows,clubLabel:String});
+  const app=createContext({table:(_,rows)=>rows,clubLabel:String,escapeText:String});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
   app.feed=clubFeed;
   vm.runInContext('clubFeed=feed',app);
@@ -1282,6 +1282,10 @@ test('the preview table highlights exactly the fixture clubs and leaves the main
   assert.equal((html.match(/class="preview-team"/g)||[]).length,2);
   for (const club of ['Arsenal','Manchester United']) assert.ok(html.split('<tr class="preview-team">').slice(1).some(row=>row.split('</tr>')[0].includes(club)));
   assert.ok(!app.leagueTableMarkup().includes('preview-team'));
+  // Each row of the main table opens its club's squad. The table inside a match does not lead away from it.
+  const codes=Array.from(app.leagueTableMarkup().matchAll(/<tr data-squad="(\d+)"/g),m=>Number(m[1]));
+  assert.deepEqual(codes.slice().sort((a,b)=>a-b),clubFeed.clubs.map(c=>c.code).sort((a,b)=>a-b));
+  assert.ok(!html.includes('data-squad'));
 });
 
 test('Fixtures is home on web and Android and explicit navigation still works',()=>{

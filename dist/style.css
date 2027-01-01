@@ -217,7 +217,7 @@ footer{display:flex;justify-content:space-between;gap:12px;padding:26px 6px 24px
 /* Tables */
 .scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}
 th{color:var(--soft);font-size:12.5px;font-weight:500}td,th{padding:11px 14px;border-top:1px solid #ffffff17}td{font-size:14.5px}
-th:first-child,td:first-child{padding-left:22px}th:last-child,td:last-child{padding-right:20px}
+th:first-child,td:first-child{padding-left:22px}th:last-child,td:last-of-type{padding-right:20px}
 .rank{color:var(--soft)}.pname{display:block;color:var(--white);font-weight:600}.sub{display:block;margin-top:2px;color:var(--soft);font-size:13px}
 .role{padding:3px 8px;border-radius:9px;background:var(--field);font-size:12px;font-weight:600}
 .score{display:flex;align-items:center;gap:10px;color:var(--accent);font-weight:650}
@@ -386,7 +386,7 @@ button.pitch-player:hover .pitch-name{color:var(--accent)}
 .fixture-layout>div{min-width:0}
 #sideTable{position:sticky;top:96px}
 #sideTable .league-table{margin:0}#sideTable .scroll{max-height:calc(100dvh - 250px);min-height:340px;scrollbar-width:thin;scrollbar-color:#ffffff3d transparent}
-#sideTable :is(td,th){padding:9px 8px;font-size:14px}#sideTable :is(td,th):first-child{padding-left:18px}#sideTable :is(td,th):last-child{position:static;padding-right:18px;background:none}
+#sideTable :is(td,th){padding:9px 8px;font-size:14px}#sideTable :is(td,th):first-child{padding-left:18px}#sideTable :is(td,th):last-of-type{position:static;padding-right:18px;background:none}
 #sideTable :is(td,th):is(:nth-child(n+4):nth-child(-n+8)){display:none}
 /* Long club names wrap so that the points stay in view. */
 #sideTable td:nth-child(2){white-space:normal;min-width:0}
@@ -775,7 +775,7 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 /* League table and player leaders */
 .league-table{margin-top:20px}.league-table .panel-head small{color:var(--soft)}.league-table abbr{text-decoration:none}
 .league-table td,.league-table th{text-align:right;font-variant-numeric:tabular-nums}.league-table td:nth-child(2),.league-table th:nth-child(2){text-align:left}
-.league-table tbody tr:first-child{background:color-mix(in srgb,var(--accent) 9%,transparent)}.league-table td:last-child{font-weight:bold;color:var(--accent-text)}
+.league-table tbody tr:first-child{background:color-mix(in srgb,var(--accent) 9%,transparent)}.league-table td:last-of-type{font-weight:bold;color:var(--accent-text)}
 .league-table tr[style]>td:first-child{box-shadow:inset 3px 0 var(--zone)}
 .table-zones{display:flex;flex-wrap:wrap;gap:8px 18px;padding:13px 16px 15px;list-style:none;font-size:12.5px;color:var(--soft)}
 .table-zones li{display:flex;align-items:center;gap:7px}.table-zones li::before{content:"";width:4px;height:13px;border-radius:2px;background:var(--zone)}
@@ -798,9 +798,9 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
   .league-table.in-play .panel-head{flex-wrap:wrap}
   .league-table.in-play td:nth-child(2){white-space:normal}
 }
-@media(max-width:620px){.league-table :is(td,th){padding:11px 4px;font-size:12.5px}.league-table :is(td,th):first-child{padding-left:12px}.league-table :is(td,th):last-child{padding-right:12px}.league-table .club-label{white-space:normal;line-height:1.2;min-width:75px}.league-table .club-crest{width:16px;height:16px}.league-table .scroll{overflow:auto}.league-table .panel-head{gap:6px}}
-@media(max-width:400px){#tableBoard .league-table :is(td,th):not(:first-child,:last-child){padding-inline:3px}}
-@media(max-width:374px){.league-table :is(td,th):last-child{position:sticky;right:0;background:var(--panel)}}
+@media(max-width:620px){.league-table :is(td,th){padding:11px 4px;font-size:12.5px}.league-table :is(td,th):first-child{padding-left:12px}.league-table :is(td,th):last-of-type{padding-right:12px}.league-table .club-label{white-space:normal;line-height:1.2;min-width:75px}.league-table .club-crest{width:16px;height:16px}.league-table .scroll{overflow:auto}.league-table .panel-head{gap:6px}}
+@media(max-width:400px){#tableBoard .league-table :is(td,th):not(:first-child,:last-of-type){padding-inline:3px}}
+@media(max-width:374px){.league-table :is(td,th):last-of-type{position:sticky;right:0;background:var(--panel)}}
 .table-switch{margin-top:18px}
 .leaders .controls{padding:16px 21px;gap:10px;align-items:end}
 .leaders .controls label{display:grid;gap:3px;font-size:12px;color:var(--soft)}
@@ -808,11 +808,12 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 .leaders td:first-child{width:52px;color:var(--soft)}
 .leaders .first td:first-child{color:var(--accent);font-weight:bold}
 .leaders th:nth-child(n+4),.leaders td:nth-child(n+4){text-align:right;font-variant-numeric:tabular-nums}
-.leaders td:last-child{color:var(--accent);font-weight:bold;font-size:17px}
+.leaders td:last-of-type{color:var(--accent);font-weight:bold;font-size:17px}
 .leaders abbr{text-decoration:none}
 .leaders td:nth-child(2),.leaders th:last-child{white-space:normal}
-.leaders tbody tr{cursor:pointer}
-.leaders tbody tr:hover{background:var(--field)}
+:is(.leaders tbody tr,tr[data-squad]){cursor:pointer}
+:is(.leaders tbody tr,tr[data-squad]):hover{background:var(--field)}
+.club-link{all:unset;cursor:pointer;border-radius:6px}.club-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .leader{display:flex;align-items:center;gap:12px}
 .leader>div{min-width:0}
 .leader .series-avatar{width:42px;height:42px;overflow:hidden;--series-color:var(--soft)}

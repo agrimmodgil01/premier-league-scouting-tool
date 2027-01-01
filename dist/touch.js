@@ -1,5 +1,5 @@
 // Light spreads from the fingertip in the league's or theme's colour, behind the button's own text.
-const touchable='.leaders tbody tr,button,a[href],summary,[data-player],label:has(>input[type=checkbox])';
+const touchable='.leaders tbody tr,tr[data-squad],button:not(.club-link),a[href],summary,[data-player],label:has(>input[type=checkbox])';
 const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
 
 function lightUp(host,x,y) {

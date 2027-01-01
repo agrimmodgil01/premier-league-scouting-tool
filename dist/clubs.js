@@ -127,7 +127,10 @@ function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.st
       score='<span class="live-result '+tone+'" title="'+description+'" aria-label="'+description+'">'+
         tone+' '+gf+'–'+ga+'</span>';
     }
-    return '<tr'+selected+zoneStyle(r)+'><td>'+movement+r.position+'</td><td>'+clubLabel(names.get(r.code))+score+'</td>'+
+    // A row opens the club's squad, except in a match dialog, where the table is only there to compare two clubs.
+    const name=names.get(r.code), open=!highlights.length && name, label=clubLabel(name);
+    return '<tr'+selected+(open?' data-squad="'+r.code+'"':'')+zoneStyle(r)+'><td>'+movement+r.position+'</td><td>'+
+      (open?'<button type="button" class="club-link" aria-label="'+escapeText(name)+', open squad">'+label+'</button>':label)+score+'</td>'+
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
   const count=standings.liveCount,history=standings.history;
