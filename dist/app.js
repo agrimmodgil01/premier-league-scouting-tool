@@ -78,9 +78,7 @@ function setupThemePicker() {
         button.className = 'theme-choice';
         button.dataset.themeChoice = club.id;
         button.style.setProperty('--team-accent', club.accent);
-        if (club.code !== 1) {
-          button.style.setProperty('--badge', 'url("' + new URL(themeAssetBase + club.crest, document.baseURI).href + '")');
-        }
+        button.style.setProperty('--badge', themeImage(club.crest));
         button.innerHTML = '<span class="theme-badge" aria-hidden="true"></span><span>' + escapeText(club.name) + '</span>';
         grid.append(button);
       }
@@ -219,22 +217,18 @@ function portraitUrl(p) {
 let clubCodes = new Map(players.map(p=>[p.club,p.clubCode]));
 
 const clubLabels=new Map();
+// Bundled at 320 pixels, so crests stay sharp at every size and work offline.
+const crestUrl=code=>themeAssetBase+'team-assets/'+code+'.png';
 function clubLabel(name) {
   if (clubLabels.has(name)) return clubLabels.get(name);
   const code = clubCodes.get(name);
-  const badge=android?(code===1?'manchester-united-crest.png':'team-assets/'+code+'.png'):
-    'https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png';
-  const crest = code ? '<img class="club-crest" decoding="async" src="'+badge+'" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
+  const crest = code ? '<img class="club-crest" decoding="async" src="'+crestUrl(code)+'" width="18" height="18" alt="" onerror="this.hidden=true">' : '';
   const label='<span class="club-label">'+crest+'<span>'+escapeText(name)+'</span></span>';
   clubLabels.set(name,label);
   return label;
 }
-// A large crest, falling back to the bundled copy without a connection.
 function crestImage(code) {
-  const saved=themeAssetBase+'team-assets/'+code+'.png', small=android?code===1?'manchester-united-crest.png':saved:
-    'https://resources.premierleague.com/premierleague/badges/50/t'+code+'.png';
-  return '<img class="crest" alt="" decoding="async" src="https://resources.premierleague.com/premierleague/badges/100/t'+code+
-    '@x2.png" onerror="this.onerror=null;this.src=\''+small+'\'">';
+  return '<img class="crest" alt="" decoding="async" src="'+crestUrl(code)+'" onerror="this.hidden=true">';
 }
 // Lineups show small headshots. Season data covers players whose lineup lists no FotMob ID.
 function lineupPhoto(p) {
@@ -249,11 +243,21 @@ function kitStyle(code) {
   const [r,g,b]=[1,3,5].map(i=>parseInt(club.kit.slice(i,i+2),16)/255);
   return '--kit:'+club.kit+';--kit-deep:'+club.kitDeep+';--on-kit:'+(.3*r+.59*g+.11*b>.55?'#0d1512':'#fff');
 }
+// The league's largest photo. A few players only have the smaller one or a FotMob headshot.
+const cardPhotoUrl=p=>kitUrl(p).replace('110x140','500x500');
+function nextCardPhoto(img) {
+  const size=['kit','head'].find(key=>img.dataset[key]);
+  if (!size) { img.hidden=true; return; }
+  img.classList.toggle('kit-size',size==='kit');
+  img.classList.toggle('head-only',size==='head');
+  img.src=img.dataset[size];
+  delete img.dataset[size];
+}
 // The foil behind every player card: club colours, squad number and photo.
 function cardArt(p,number) {
-  const fallback=p.fotmob?' data-fallback="'+escapeText(portraitUrl(p))+'"':'';
   return '<span class="card-foil" aria-hidden="true">'+(number==null?'':'<b>'+escapeText(number)+'</b>')+'</span>'+
-    '<img class="card-photo" alt="" src="'+kitUrl(p)+'"'+fallback+' onerror="if(this.dataset.fallback){this.classList.add(\'head-only\');this.src=this.dataset.fallback;delete this.dataset.fallback}else{this.hidden=true}">'+
+    '<img class="card-photo" alt="" src="'+cardPhotoUrl(p)+'" data-kit="'+kitUrl(p)+'"'+
+    (p.fotmob?' data-head="'+portraitUrl(p)+'"':'')+' onerror="nextCardPhoto(this)">'+
     '<span class="card-sheen" aria-hidden="true"></span>';
 }
 const squadNumber=p=>clubFeed?.clubs.find(c=>c.code===p.clubCode)?.squad.players.find(x=>String(x.id)===p.kit)?.number;

@@ -93,9 +93,9 @@ final class MatchBoard {
         String code=team.optString("id");
         if (!code.matches("[0-9]+")) return null;
         if (!badges.containsKey(code)) {
-            String path=code.equals("1")?"manchester-united-crest.png":"team-assets/"+code+".png";
-            try (InputStream stream=c.getAssets().open(path)) {
-                badges.put(code,BitmapFactory.decodeStream(stream));
+            try (InputStream stream=c.getAssets().open("team-assets/"+code+".png")) {
+                // Notifications cap their image data, so send the size they show: 23dp on the densest phones.
+                badges.put(code,Bitmap.createScaledBitmap(BitmapFactory.decodeStream(stream),92,92,true));
             } catch (Exception ignored) { return null; }
         }
         return badges.get(code);

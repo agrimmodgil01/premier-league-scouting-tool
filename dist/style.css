@@ -1,7 +1,7 @@
 @font-face{font-family:Geist;src:url(geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{
   --default-stadium:url(stadium.jpg);--stadium-image:var(--default-stadium);--old-trafford:url(old-trafford-panorama.jpg);
-  --united-crest:url(manchester-united-crest.png);color-scheme:dark;
+  color-scheme:dark;
   --bg:#06100c;--panel:#14211b;--white:#f4f8f3;--soft:#c3cec7;--line:#ffffff1f;
   --brand-lime:#c2fa68;--accent:var(--brand-lime);--accent-text:var(--accent);--on-accent:#0d1a08;--lilac:#b7a2f8;
   /* Glass is a light sheen over a dark tint, which keeps text readable on bright photos. */
@@ -207,11 +207,12 @@ dialog::backdrop{background:#030806b8;-webkit-backdrop-filter:blur(8px);backdrop
 .card-foil{background:repeating-linear-gradient(118deg,#ffffff24 0 12px,transparent 12px 30px)}
 .card-foil b{position:absolute;right:-.06em;top:.08em;color:#fff;opacity:.3;font-size:min(62cqw,250px);font-weight:800;line-height:1;letter-spacing:-.08em}
 .card-photo{position:absolute;z-index:-1;left:50%;bottom:0;width:94%;transform:translateX(-50%)}
-.card-photo.head-only{width:70%;bottom:28%}
+/* Square photos end at the chest, so they fade out behind the glass plate. */
+.card-photo:not(.kit-size,.head-only){-webkit-mask:linear-gradient(#000 82%,transparent);mask:linear-gradient(#000 82%,transparent)}
 .card-sheen{z-index:0;pointer-events:none;background:linear-gradient(105deg,transparent 40%,#ffffff6b 50%,transparent 60%) 180% 0/260% 100% no-repeat}
 .card-pair{display:flex;justify-content:center;gap:10px;padding:4px 16px 0}
-.card-pair .foil-card{flex:1 1 0;min-width:0;max-width:300px;height:clamp(236px,23vw,300px);container-type:inline-size;border-radius:28px}
-.card-pair .card-photo{bottom:8%;width:auto;height:86%}.card-pair .card-photo.head-only{bottom:24%;height:60%}
+.card-pair .foil-card{flex:1 1 0;min-width:0;max-width:256px;height:clamp(236px,23vw,300px);container-type:inline-size;border-radius:28px}
+.card-pair .card-photo{bottom:10%;width:min(114%,256px);max-width:none}.card-pair .card-photo.kit-size{bottom:8%;width:auto;height:86%}.card-pair .card-photo.head-only{bottom:24%;width:auto;height:54%}
 .card-tag{position:absolute;left:10px;top:10px;padding:5px 11px;border-radius:14px;background:#0a120eb8;font-size:13px;font-weight:650}
 .foil-card+.foil-card .card-tag{background:var(--accent);color:var(--on-accent)}
 .card-plate{border:1px solid #ffffff3d;background:linear-gradient(140deg,#0c1712d1,#0c1712a8);box-shadow:inset 0 1px 0 #ffffff4d;-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%)}
@@ -795,7 +796,7 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 #playerBody>section:nth-child(-n+2){grid-column:1;grid-row:1/span 9;position:sticky;top:70px;height:470px}
 #playerBody>section:nth-child(2){z-index:1;display:grid;align-items:end;padding:10px;pointer-events:none}
 #playerBody .foil-card{height:470px;border-radius:36px;container-type:inline-size}
-#playerBody .card-photo{bottom:22px;width:330px;max-width:none}#playerBody .card-photo.head-only{width:230px;bottom:160px}
+#playerBody .card-photo{bottom:96px;width:100%}#playerBody .card-photo.kit-size{bottom:22px;width:330px;max-width:none}#playerBody .card-photo.head-only{width:190px;bottom:160px}
 #playerBody .foil-card .crest{position:absolute;right:18px;top:18px;width:50px;height:50px;object-fit:contain;filter:drop-shadow(0 4px 8px #0005)}
 #playerBody .card-foil b{top:.2em}
 .card-rating{position:absolute;left:20px;top:18px;color:var(--on-kit,#fff);font-size:13.5px;font-weight:600;line-height:1.3}
@@ -920,7 +921,7 @@ dialog::backdrop{touch-action:none}
 #themeClubs .theme-choice:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:96px;padding:10px 6px 8px;font-size:13px;line-height:1.16;font-weight:600;letter-spacing:-.2px;text-wrap:balance;overflow-wrap:anywhere}
 #themeClubs .theme-choice[aria-pressed=true]{background:color-mix(in srgb,var(--team-accent) 10%,#1c2022);color:var(--team-accent)}
 #themeClubs .theme-choice span:last-child{display:grid;place-items:center;min-height:2.32em}
-.theme-badge{width:38px;height:38px;background:var(--badge,var(--united-crest)) center/contain no-repeat;filter:drop-shadow(0 2px 3px #0004)}
+.theme-badge{width:38px;height:38px;background:var(--badge) center/contain no-repeat;filter:drop-shadow(0 2px 3px #0004)}
 @media(hover:hover){
   .theme-choice:hover{border-color:var(--team-accent);color:var(--team-accent)}
   .theme-choice:hover .theme-badge{transform:translateY(-2px)}
@@ -953,7 +954,7 @@ dialog::backdrop{touch-action:none}
   #themeClubs{min-height:94px}
 }
 :root[data-theme="manchester-united"]{
-  --crest-image:var(--united-crest);--stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
+  --stadium-image:url(old-trafford-panorama.jpg);--splash-image:url(old-trafford-stands.jpg);
 }
 [data-club-theme] #launch-screen::before{background:linear-gradient(180deg,#0e1216d1,#12151a91 40%,#0d1016d9),var(--splash-image) center / cover}
 [data-club-theme] .launch-caption::before,[data-club-theme] .launch-caption::after{background:var(--accent)}

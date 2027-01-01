@@ -278,7 +278,7 @@ const teamThemes = [
     "secondary": "#9e283e",
     "kit": "#c8102e",
     "kitDeep": "#7a0a1c",
-    "crest": "manchester-united-crest.png",
+    "crest": "team-assets/1.png",
     "photo": "old-trafford-panorama.jpg",
     "splash": "old-trafford-stands.jpg"
   },

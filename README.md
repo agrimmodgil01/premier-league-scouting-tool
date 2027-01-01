@@ -126,7 +126,7 @@ Open the android folder in Android Studio, or use the Gradle wrapper with JDK 21
 
 The installable test build is written to app/build/outputs/apk/debug/app-debug.apk. Transfer it to an Android 8.0 or newer phone and open it in the phone’s file manager. If prompted, allow that app to install unknown apps.
 
-The APK bundles the dist dashboard and season snapshot. Scouting and registration searches work offline. Club crests and player photos load online. Android 1.1 and later checks the published JSON feed on opening, on returning to the app, and periodically while in use. It keeps the most recent valid snapshot on the device for offline scouting. For public releases, use Android Studio’s Generate Signed App Bundle or APK action and keep the release signing key for future updates.
+The APK bundles the dist dashboard and season snapshot. Scouting and registration searches work offline. Club crests work offline too. Player photos load online. Android 1.1 and later checks the published JSON feed on opening, on returning to the app, and periodically while in use. It keeps the most recent valid snapshot on the device for offline scouting. For public releases, use Android Studio’s Generate Signed App Bundle or APK action and keep the release signing key for future updates.
 
 ## Current squads
 

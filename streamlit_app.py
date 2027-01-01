@@ -29,7 +29,7 @@ def dashboard():
     css = (ASSETS / "style.css").read_text(encoding="utf-8")
     for filename, mime in [("geist.woff2", "font/woff2"),
                            ("stadium.jpg", "image/jpeg"), ("old-trafford-panorama.jpg", "image/jpeg"),
-                           ("old-trafford-stands.jpg", "image/jpeg"), ("manchester-united-crest.png", "image/png")]:
+                           ("old-trafford-stands.jpg", "image/jpeg")]:
         css = css.replace(f"url({filename})", f"url({data_url(ASSETS / filename, mime)})")
     clubs = (ASSETS / "clubs-v1.json").read_text(encoding="utf-8").replace("<", "\\u003c")
     # Inline the deferred scripts in page order, including the fitted season snapshot.

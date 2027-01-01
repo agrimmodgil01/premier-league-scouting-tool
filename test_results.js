@@ -40,8 +40,8 @@ test('theme search covers the full league and supports common club abbreviations
   assert.deepEqual(results('no matching club'),[]);
   for (const club of clubs) {
     assert.deepEqual(results(club.name),[club.name]);
-    const folder = club.code === 1 ? 'dist' : 'static';
-    assert.ok(fs.existsSync(__dirname+'/'+folder+'/'+club.crest),club.name);
+    const crest = fs.readFileSync(__dirname+'/static/'+club.crest);
+    assert.ok(crest.readUInt32BE(16)>=320 && crest.readUInt32BE(20)>=320,club.name+' crest is too small');
   }
 });
 
