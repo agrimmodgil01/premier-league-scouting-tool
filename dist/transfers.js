@@ -197,7 +197,7 @@ function clubBoard() {
         escapeText(club.name)+': '+joined.length+' in, '+left.length+' out, '+talk.length+(talk.length===1?' rumour':' rumours')+'">'+
         clubLabel(club.name,club.code)+count(joined.length,'in')+count(left.length,'out')+count(talk.length,'talk')+'</button>'+
         (open?'<ul>'+joined.map(d=>move('in','In',d,d.from)).join('')+left.map(d=>move('out','Out',d,d.to)).join('')+
-          talk.map(story=>'<li><a href="'+escapeText(story.url)+'" target="_blank" rel="noopener noreferrer"><span class="move talk">Report</span><span><strong>'+escapeText(story.title)+'</strong><small class="story-link">'+readMore(story)+'</small></span></a></li>').join('')+'</ul>':'')+'</div>';
+          talk.map(story=>'<li><a href="'+escapeText(story.url)+'" target="_blank" rel="noopener noreferrer"><span class="move talk">Report</span><span><strong>'+escapeText(story.title)+'</strong><small class="story-link">'+(story.outlet.video?videoMark+escapeText(story.outlet.name)+': ':'')+readMore(story)+'</small></span></a></li>').join('')+'</ul>':'')+'</div>';
     }).join('')+'</section>';
 }
 function renderTransfers() {

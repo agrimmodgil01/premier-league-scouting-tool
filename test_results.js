@@ -2479,4 +2479,6 @@ test('video titles in capitals find their clubs and are credited to YouTube',()=
   assert.deepEqual(list.map(s=>[s.title,s.scope]),[['🚨💣 LAZIO: <DEAL> ON!','league'],['🚨💣 SURPRISE!','europe']]);
   const html=scope.storyRow(list[0]);
   for (const text of ['<b>Fabrizio Romano</b>','class="video-mark"','<span>YouTube</span>','Watch on YouTube','🚨💣 LAZIO: &lt;DEAL&gt; ON!']) assert.ok(html.includes(text),text);
+  vm.runInContext("transferClub=teamThemes.find(t=>t.name==='Lazio').code",scope);
+  assert.match(scope.clubBoard(),/class="video-mark".*Fabrizio Romano: Watch on YouTube/);
 });
