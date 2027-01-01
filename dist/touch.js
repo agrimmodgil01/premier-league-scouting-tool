@@ -1,49 +1,25 @@
-// Light spreads from the fingertip in the league's or theme's colour, behind the button's own text.
+// Whatever a finger presses dims at once and comes back as it lifts. Only opacity changes, and it never fades:
+// a fade, a glow or an added element each cost a phone far more than the two frames this needs.
 const touchable='.leaders tbody tr,tr[data-squad],button:not(.club-link),a[href],summary,[data-player],label:has(>input[type=checkbox])';
-const calm=window.matchMedia('(prefers-reduced-motion: reduce)');
+const dim=host=>host.animate({opacity:[.6,.6]},{duration:1,fill:'forwards'});
 
-function lightUp(host,x,y) {
-  const box=host.getBoundingClientRect(), glow=document.createElement('touch-glow'), look=getComputedStyle(host);
-  glow.setAttribute('aria-hidden','true');
-  // Anything with square corners would show the glow as a box. Table rows fill their full width.
-  if (!parseFloat(look.borderTopLeftRadius) && !host.matches('tr')) glow.className='loose';
-  glow.style.cssText='--x:'+(x-box.left)+'px;--y:'+(y-box.top)+'px;--size:'+Math.round(Math.min(900,Math.max(150,box.width*1.9)))+'px';
-  const moved=look.position==='static';
-  if (moved) host.style.position='relative';
-  host.classList.add('lit');
-  host.append(glow);
-  const clear=()=>{
-    glow.remove();
-    if (host.querySelector(':scope>touch-glow')) return;
-    host.classList.remove('lit');
-    host.style.removeProperty('position');
-    if (!host.getAttribute('style')) host.removeAttribute('style');
-  };
-  setTimeout(clear,calm.matches?260:640);
-}
-
-// A finger may be starting a scroll, so wait a moment before lighting up. A quick tap lights up when it ends.
+// A finger may be starting a scroll, so wait a moment before dimming. A quick tap dims as it ends.
 let touch=null;
 function endTouch(tapped) {
   if (!touch) return;
-  clearTimeout(touch.timer);
-  const {host,x,y,lit}=touch;
+  const {host,timer,held}=touch, shown=held || tapped && dim(host);
   touch=null;
-  if (tapped && !lit) lightUp(host,x,y);
-  setTimeout(()=>host.classList.remove('pressed'),tapped?110:0);
+  clearTimeout(timer);
+  if (shown) setTimeout(()=>shown.cancel(),tapped?90:0);
 }
 function startTouch(event) {
   endTouch(false);
   const host=event.target.closest?.(touchable);
-  if (!host || !event.isPrimary || event.button || host.matches(':disabled') || event.target.closest('input[type=range]')) return;
-  const now=touch={host,x:event.clientX,y:event.clientY,lit:false};
-  const begin=()=>{
-    now.lit=true;
-    host.classList.add('pressed');
-    lightUp(host,now.x,now.y);
-  };
+  if (!host?.animate || !event.isPrimary || event.button || host.matches(':disabled') || event.target.closest('input[type=range]')) return;
+  const now=touch={host,x:event.clientX,y:event.clientY,held:null};
+  const begin=()=>{now.held=dim(host);};
   if (event.pointerType==='mouse') begin();
-  else now.timer=setTimeout(begin,70);
+  else now.timer=setTimeout(begin,50);
 }
 document.addEventListener('pointerdown',startTouch,{passive:true});
 document.addEventListener('pointermove',event=>{

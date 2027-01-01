@@ -38,13 +38,8 @@ const warmSteps=[
     dialog.close();
     dialog.classList.remove('rehearsing');
   },
-  // The glow and the slide of a first tap are new to the phone as well.
-  ()=>{
-    rehearse('<button type="button"></button>',stage=>{
-      lightUp(stage.firstChild,0,0);
-      slideIn(stage,1).cancel();
-    });
-  },
+  // The slide of a first tap is new to the phone as well.
+  ()=>rehearse('',stage=>slideIn(stage,1).cancel()),
   ()=>rehearseDialog($('leagueDialog'),drawLeagues),
   ()=>{if (currentView()!=='#clubs' && clubFeed) rehearse(clubPage(clubFeed.clubs.find(c=>c.code===selectedClub) || clubFeed.clubs[0],new Map(clubFeed.clubs.map(c=>[c.code,c.name]))));},
   ()=>{if (currentView()!=='#table') rehearse(leagueTableMarkup());},
