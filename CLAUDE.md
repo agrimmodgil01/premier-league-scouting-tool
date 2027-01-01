@@ -1,0 +1,80 @@
+# Touchline
+
+Premier League companion and scouting tool, 2026/27 season. README.md covers features, data sources and model details.
+
+There is no database or app server. GitHub Actions commits JSON to `main`, and one plain-JavaScript dashboard reads it in three places. **Pushing to `main` deploys** the website and the Streamlit backup.
+
+| Host | Entry point | Live data |
+|---|---|---|
+| Cloudflare Pages (primary) | `cloudflare/build.mjs` copies `dist/` to `cloudflare/site` | `cloudflare/worker.mjs` serves `/live/*` |
+| Streamlit (backup) | `streamlit_app.py` inlines everything into an iframe | `postMessage` to Python fragments |
+| Android | WebView over bundled `dist/` and `static/` | `ScoutingActivity.liveData` intercepts `/live/*` |
+
+The browser also calls the league API directly for live scores, timelines and commentary.
+
+## `dist/` is source code
+
+Despite the name, edit it by hand. There is no bundler, framework or npm install. Only these files are generated, so never edit them:
+
+- `season-v1.json`, `players.js`: `build_data.py`
+- `clubs-v1.json`: `refresh_clubs.py`
+- `h2h.js`: `build_h2h.py`
+
+Scripts are classic scripts sharing one global scope, loaded in the order in `index.html`:
+
+- `themes.js`, `theme-appearance.js`: club themes. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
+- `fulltime.js`: final results, projected and historical tables, player totals after full time
+- `live-alerts.js`: one-second live polling, clocks, follows, notifications and sounds
+- `fixtures.js`: schedule and results page
+- `commentary.js`, `match-centre.js`: live and finished match dialog
+- `preview.js`: upcoming match dialog, weather, head-to-head, predicted lineups
+- `clubs.js`: squads page, league table, club feed and result polling
+- `app.js`: routing (`render`), dialogs, similarity, ideal player, valuation, register, season feed
+
+## Backend
+
+- `refresh_data.py` writes `season.csv` and `registrations.json`. It raises `AwaitingMatchData` while a match is live or a report is missing.
+- `build_data.py` fits profiles, style clusters and value estimates from `season.csv` and `profile_history.json`.
+- `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
+- `calibrate_profiles.py` builds `profile_history.json` once per season.
+- `.github/workflows/`: `season-data.yml` runs every two hours. `club-data.yml` runs hourly, plus every ten minutes from 11:00 to 23:59 UTC.
+
+## Commands
+
+```sh
+python -m pip install scikit-learn==1.9.1    # enough for the model and tests
+python -m unittest -v test_scouting test_clubs
+node cloudflare/build.mjs                    # required before the worker tests
+node --test test_results.js cloudflare/worker.test.mjs
+python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404
+```
+
+Production uses Python 3.14 and Node 22 or newer. Use `wrangler pages dev` (see `cloudflare/README.md`) to preview with live data. Build Android from `android/` with `./gradlew :app:assembleDebug`.
+
+## Rules when changing things
+
+- **New script in `dist/`:** add it to `index.html` and to `modules` in `streamlit_app.py`, or the backup breaks.
+- **New or changed `/live/*` data:** update the Worker, `streamlit_app.py` and `ScoutingActivity.java` together.
+- **Feed format:** installed Android apps read the JSON on `main` with older code. Add fields, but do not rename or remove them. `applySnapshot` and `validClubs` reject feeds they do not recognise.
+- **Alert logic exists twice:** `live-alerts.js` and `MatchAlerts.java` share event keys to avoid duplicate notifications. Change both.
+- **Tests read source text:** `test_results.js` slices functions out of `dist/*.js` by name, so renaming or moving functions can break it.
+- **Never add a match to player totals twice.** Live totals always start from the fitted snapshot.
+- Escape feed text with `escapeText` before inserting HTML. Check `currentView()`, not `location.hash`, because Streamlit runs in an iframe.
+- Bots commit data to `main` many times a day. Pull before pushing, and leave generated data out of feature commits.
+- Bump `versionCode` and `versionName` in `android/app/build.gradle` for an Android release.
+
+## IDs
+
+- FPL player `id` joins the season data. `kit` is the Opta player code used by the league API. `fotmob` is for photos and ratings.
+- `clubCode` is the league club code. FPL team IDs (1–20) map to it through `fplTeams`.
+- A fixture's `code` is the seven-digit league match ID. `matchSources` maps it to a FotMob match.
+
+## Known issues
+
+Remove each entry once it is fixed.
+
+1. `refresh_data.py` matches market value and contract on player and club, so a player who moves within the league loses both.
+2. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.
+3. `scouting.py` duplicates the similarity and valuation logic in `app.js`. Only the tests use the Python copy.
+4. No tests run on pull requests, and Android has none.
+5. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
