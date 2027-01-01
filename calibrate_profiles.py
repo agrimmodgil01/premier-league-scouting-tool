@@ -65,6 +65,10 @@ def read_weeks(folder):
             weeks[meta["player_code"], pos].append((gw, block))
     if len(fixtures) != 380:
         raise ValueError(f"Expected all 380 league fixtures, saw {len(fixtures)}")
+    # An unrecorded statistic must not become a history of zeros.
+    for key in sorted(set().union(*ACTIONS.values()) - FPL):
+        if not any(block[key] for blocks in weeks.values() for _, block in blocks):
+            raise ValueError(f"The {SEASON['previousLabel']} reports have no {key} for any player.")
     return weeks
 
 

@@ -17,7 +17,7 @@ const expectedText=n=>n==null?null:n.toFixed(2);
 const aerialRow=['Aerial duels won',(p,s)=>ratioText(sumStats(s,'aerialDuelsWon'),sumStats(s,'aerialDuels'))];
 
 // Label, value, then the scouting metric behind its comparison bar.
-// Dribbles and goalkeeper saves have no bar. The model has no dribble data, and few saves can mean a good defence.
+// Goalkeeper saves have no bar, because few saves can mean a good defence.
 function statGroups(pos) {
   const discipline=[
     ['Yellow cards',(p,s)=>sumStats(s,'yellowCards')],
@@ -54,7 +54,7 @@ function statGroups(pos) {
       ['Shots',(p,s)=>sumStats(s,'totalShots','blockedShots')],
       ['Shots on target',(p,s)=>sumStats(s,'shotsOnTargetIncGoals'),'Shots on target'],
       ['Chances created',(p,s)=>chancesCreated(s),'Chances created'],
-      ['Dribbles completed',(p,s)=>sumStats(s,'successfulDribbles')],
+      ['Dribbles completed',(p,s)=>sumStats(s,'successfulDribbles'),'Dribbles won'],
       ['Touches in the box',(p,s)=>sumStats(s,'totalTouchesInOppositionBox')],
       ...(pos==='FW'?[aerialRow]:[])
     ],

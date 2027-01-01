@@ -34,6 +34,8 @@ python build_h2h.py League_Results.csv     # dist/h2h.js
 ```
 
 - `.calibration` is only a download cache. Do not commit it.
+- The 2026/27 match reports have no dribbles, so the calibration stops for that season unless the source has filled them in.
+  Use the league's season totals for forwards instead, as `dribble_rates` in `refresh_data.py` does.
 - `League_Results.csv` comes from [English Football League Data](https://github.com/seanelvidge/England-football-results)
   and must include last season. `build_h2h.py` stops if a club has never played in the Premier League; handle that club there.
 - [ ] Run the calibration and `build_data.py` again once regular starters have about 900 minutes. Before players reach 300

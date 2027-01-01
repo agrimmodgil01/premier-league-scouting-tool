@@ -14,7 +14,7 @@ import refresh_data as rd
 SAMPLE_SEASON = dict(id="2026", firstMonth="2026-08", endMonth="2027-07", matchPrefix="26-27-prem-")
 BORN = "2000-01-01"
 MATCH_FIELDS = ("match_id", "player_id", "minutes_played", "accurate_passes", "chances_created", "interceptions",
-                "clearances", "blocks", "shots_on_target", "successful_dribbles", "gk_accurate_passes",
+                "clearances", "blocks", "shots_on_target", "gk_accurate_passes",
                 "gk_accurate_long_balls")
 
 
@@ -45,34 +45,48 @@ class League:
         self.november = [dict(player_id=1, name="Nobody", club="Elsewhere", league="Other", date_of_birth=BORN,
                               market_value_eur="", market_value_date="")]
 
-    def refresh(self, register_error=None, saved=None):
+        self.reports = {}
+        self.league = {p["code"]: dict(timePlayed=90, successfulDribbles=2) for p in self.players}
+        self.season = None
+
+    def refresh(self, register_error=None, saved=None, league_error=None):
         profiles = [dict(player_id=p["id"], code=p["code"], key_transfermarkt=9000 + p["id"], key_fotmob="")
                     for p in self.players]
         reports = [dict.fromkeys(MATCH_FIELDS, 5) | dict(match_id=f"26-27-prem-{(p['id'] - 1) // 22}",
-                                                         player_id=p["id"], minutes_played=90) for p in self.players]
+                                                         player_id=p["id"], minutes_played=90) | self.reports for p in self.players]
         register = "".join(f"<h4>{t['name']}</h4><p>25 Squad players</p><p>Senior, A</p><p>U21 players</p><p>Young, B</p>"
                            for t in self.teams) + "<h4>End</h4>"
         sources = {
             "fpl.json": json.dumps(dict(events=[dict(deadline_time="2026-08-21")], teams=self.teams, elements=self.players)),
             "fixtures.json": json.dumps(self.fixtures), "gw1.csv": table(reports), "players.csv": table(profiles),
             "market.csv": table(self.market), "values.csv": table(self.november), "registrations.html": register}
+        sources |= {f"league-{code}.json": json.dumps(dict(stats=stats)) for code, stats in self.league.items()}
+        self.asked = []
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             for name, text in sources.items():
                 (folder / (rd.FILE_PREFIX + name)).write_text(text, encoding="utf-8")
             if saved is not None:
                 (folder / "registrations.json").write_text(json.dumps(saved), encoding="utf-8")
+            if self.season:
+                (folder / "season.csv").write_text(self.season, encoding="utf-8")
             read = rd.read_source
 
             def source(folder, name, url):
                 if register_error and name == "registrations.html":
                     raise register_error
+                if name.startswith("league-"):
+                    self.asked.append(name)
+                    error = (league_error or {}).get(name, (league_error or {}).get("all"))
+                    if error:
+                        raise error
                 return read(folder, name, url)
 
             with patch.object(rd, "BASE", folder), patch.object(rd, "read_source", source), patch("builtins.print") as log:
                 rd.refresh(folder)
             self.log = [str(call.args[0]) for call in log.call_args_list]
             self.register = json.loads((folder / "registrations.json").read_text(encoding="utf-8"))
+            self.season = (folder / "season.csv").read_text(encoding="utf-8")
             with (folder / "season.csv").open(encoding="utf-8", newline="") as rows:
                 return {int(r["kit_code"]) - 5000: r for r in csv.DictReader(rows)}
 
@@ -131,6 +145,36 @@ class RefreshTests(unittest.TestCase):
         self.export()
         with patch.multiple(rd, VALUES=None, VALUES_DATE=None):
             self.check(self.league.refresh()[1], "20.0", "2028-06-30", "2026-10-05")
+
+    def test_dribbles_come_from_the_league_for_forwards_only(self):
+        # Players 10 and 11 are the first club's forwards.
+        self.league.league[5010] = dict(timePlayed=90)
+        rows = self.league.refresh()
+        self.assertEqual((rows[11]["pos"], rows[11]["s6_val"], rows[10]["s6_val"]), ("FW", "2.0", "0.0"))
+        self.assertEqual(len(self.league.asked), sum(r["pos"] == "FW" for r in rows.values()))
+        self.assertFalse([line for line in self.league.log if "warning" in line])
+
+    def test_unavailable_dribbles_keep_the_published_rate(self):
+        self.league.refresh()
+        for stats in self.league.league.values():
+            stats["successfulDribbles"] = 4
+        gone = HTTPError("", 404, "Not Found", {}, None)
+        rows = self.league.refresh(league_error={"league-5011.json": gone})
+        self.assertEqual((rows[11]["s6_val"], rows[10]["s6_val"]), ("2.0", "4.0"))
+        for error in (HTTPError("", 503, "Busy", {}, None), URLError("offline"), TimeoutError()):
+            rows = self.league.refresh(league_error={"all": error})
+            self.assertEqual((rows[11]["s6_val"], rows[10]["s6_val"]), ("2.0", "4.0"))
+            self.assertEqual(len(self.league.asked), 1)
+            self.assertTrue(self.league.log[0].startswith("::warning::League dribble counts unavailable"))
+        # Counts that do not cover the same minutes wait for the next refresh.
+        self.league.league[5010] = dict(timePlayed=45, successfulDribbles=9)
+        self.assertEqual(self.league.refresh()[10]["s6_val"], "4.0")
+
+    def test_an_empty_report_column_is_reported(self):
+        self.league.reports = dict(blocks=0)
+        self.league.refresh()
+        self.assertEqual([line for line in self.league.log if "warning" in line],
+                         ["::warning::The match reports have no blocks for any player this season."])
 
     def test_refused_register_keeps_the_last_good_copy(self):
         self.league.refresh()

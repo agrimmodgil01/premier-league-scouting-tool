@@ -1685,7 +1685,7 @@ test('advanced actions use the matching full-time report and its own minutes',()
   const fixtures = 'gameweek,kickoff_time,home_team,home_score,away_score,away_team,finished,match_id\n'+
     '15,2026-12-12,54,0,1,94,True,26-27-prem-test';
   const stats = 'player_id,match_id,minutes_played,shots_on_target,chances_created,successful_dribbles\n'+
-    Array.from({length:22},(_,i)=>i+',26-27-prem-test,90,2,3,1').join('\n');
+    Array.from({length:22},(_,i)=>i+',26-27-prem-test,90,2,3,0').join('\n');
   const p = {id:'0',pos:'FW',reportMinutes:90,stats:[0,0,0,0,1,1]};
   const rates = p.stats.slice();
   context.indexReports([game],feed.fplTeams,fixtures,stats);
