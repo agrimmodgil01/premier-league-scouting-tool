@@ -127,7 +127,10 @@ function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.st
       score='<span class="live-result '+tone+'" title="'+description+'" aria-label="'+description+'">'+
         tone+' '+gf+'–'+ga+'</span>';
     }
-    return '<tr'+selected+zoneStyle(r)+'><td>'+movement+r.position+'</td><td>'+clubLabel(names.get(r.code))+score+'</td>'+
+    // A row opens the club's squad, except in a match dialog, where the table is only there to compare two clubs.
+    const name=names.get(r.code), open=!highlights.length && name, label=clubLabel(name);
+    return '<tr'+selected+(open?' data-squad="'+r.code+'"':'')+zoneStyle(r)+'><td>'+movement+r.position+'</td><td>'+
+      (open?'<button type="button" class="club-link" aria-label="'+escapeText(name)+', open squad">'+label+'</button>':label)+score+'</td>'+
       [r.played,r.won,r.drawn,r.lost,r.goalsFor,r.goalsAgainst,gd>0?'+'+gd:gd,r.points].map(n=>'<td>'+n+'</td>').join('')+'</tr>';
   }).join('');
   const count=standings.liveCount,history=standings.history;
@@ -407,31 +410,7 @@ function renderClubs() {
   }
   const club = clubFeed.clubs.find(c=>c.code===selectedClub) || clubFeed.clubs[0];
   const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
-  const match = club.matches.find(m=>m.id===selectedMatch) || club.matches[0];
-  const reportSide=clubFeed.matchReports?.[match.id]?.[match.home?'home':'away'];
-
-  const fixtureName = m => (m.home?'Home vs ':'Away vs ')+m.opponent+' · '+clubDate(m.date);
-  const injuries = club.medical.players.slice().sort((a,b)=>a.status.localeCompare(b.status)*-1 || a.name.localeCompare(b.name));
-  const medicalRows = injuries.map(p=>'<li><div><strong>'+escapeText(p.name)+'</strong><span class="availability-tag '+(p.status==='Out'?'out':'doubt')+'">'+p.status+'</span></div><p>'+escapeText(p.note)+'</p>'+
-    (p.reported?'<small>Reported '+clubDate(p.reported)+'</small>':'')+'</li>').join('');
-  const groups = new Map();
-  for (const p of club.squad.players) {
-    if (!groups.has(p.position)) groups.set(p.position, []);
-    groups.get(p.position).push(p);
-  }
-  const roleTitles = {Goalkeeper:'Goalkeepers', Defender:'Defenders', Midfielder:'Midfielders', Forward:'Forwards'};
-  const roster = Array.from(groups, ([pos, members])=>'<div class="squad-group"><h3>'+escapeText(roleTitles[pos] || pos)+'</h3><ul>'+
-    members.map(p=>'<li><span>'+escapeText(p.number ?? '–')+'</span>'+escapeText(p.name)+'</li>').join('')+'</ul></div>').join('');
-  content.innerHTML='<section class="club-strip panel"><div class="club-id">'+largeClubLabel(club.name)+'</div><label>Club'+
-    picker('clubPick','Club',clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</label></section>'+
-    recentResults(club,names)+'<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
-    '<label class="fixture-pick">Recent league match'+picker('fixturePick','Recent league match',club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</label>'+
-    '<div id="squadLineup">'+lineupPitch(match)+benchList(reportSide)+'</div></section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
-    '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
-    '<p class="source-line">'+(atHome()?'FPL':'FotMob')+' availability · Verified '+clubDate(club.medical.verified)+'</p>'+
-    (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">No injured or doubtful players listed for this club.</p>')+'</section></div></div>'+
-    '<section class="panel members-panel"><div class="panel-head"><h2 class="section-name">Current squad</h2><span class="count">'+club.squad.players.length+'</span></div>'+
-    '<p class="source-line">'+escapeText(league.name)+' squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
+  content.innerHTML=clubPage(club,names);
   $('clubPick').onchange=e=>{
     selectedClub=Number(e.target.value);
     selectedMatch='';
@@ -451,6 +430,33 @@ function renderClubs() {
   };
   content.querySelectorAll('[data-match]').forEach(b=>b.onclick=()=>showMatch(formFor(club).find(m=>m.id===b.dataset.match),names));
   checkResults();
+}
+function clubPage(club,names) {
+  const match = club.matches.find(m=>m.id===selectedMatch) || club.matches[0];
+  const reportSide=clubFeed.matchReports?.[match.id]?.[match.home?'home':'away'];
+
+  const fixtureName = m => (m.home?'Home vs ':'Away vs ')+m.opponent+' · '+clubDate(m.date);
+  const injuries = club.medical.players.slice().sort((a,b)=>a.status.localeCompare(b.status)*-1 || a.name.localeCompare(b.name));
+  const medicalRows = injuries.map(p=>'<li><div><strong>'+escapeText(p.name)+'</strong><span class="availability-tag '+(p.status==='Out'?'out':'doubt')+'">'+p.status+'</span></div><p>'+escapeText(p.note)+'</p>'+
+    (p.reported?'<small>Reported '+clubDate(p.reported)+'</small>':'')+'</li>').join('');
+  const groups = new Map();
+  for (const p of club.squad.players) {
+    if (!groups.has(p.position)) groups.set(p.position, []);
+    groups.get(p.position).push(p);
+  }
+  const roleTitles = {Goalkeeper:'Goalkeepers', Defender:'Defenders', Midfielder:'Midfielders', Forward:'Forwards'};
+  const roster = Array.from(groups, ([pos, members])=>'<div class="squad-group"><h3>'+escapeText(roleTitles[pos] || pos)+'</h3><ul>'+
+    members.map(p=>'<li><span>'+escapeText(p.number ?? '–')+'</span>'+escapeText(p.name)+'</li>').join('')+'</ul></div>').join('');
+  return '<section class="club-strip panel"><div class="club-id">'+largeClubLabel(club.name)+'</div><label>Club'+
+    picker('clubPick','Club',clubFeed.clubs.map(c=>[c.code,c.name]),club.code)+'</label></section>'+
+    recentResults(club,names)+'<div class="team-grid"><section class="panel match-panel"><div class="panel-head"><h2 class="section-name">Starting XI</h2><span class="formation">'+escapeText(match.formation)+'</span></div>'+
+    '<label class="fixture-pick">Recent league match'+picker('fixturePick','Recent league match',club.matches.map(m=>[m.id,fixtureName(m)]),match.id)+'</label>'+
+    '<div id="squadLineup">'+lineupPitch(match)+benchList(reportSide)+'</div></section><div class="team-news"><section class="panel coach-card">'+managerPortrait(club.manager)+'<div><h2>Manager</h2><strong>'+escapeText(club.manager.name)+'</strong><small>Personnel list · Verified '+clubDate(club.manager.verified)+'</small></div></section>'+
+    '<section class="panel injury-card"><div class="panel-head"><h2 class="section-name">Injuries &amp; fitness</h2><span class="count">'+injuries.length+'</span></div>'+
+    '<p class="source-line">'+(atHome()?'FPL':'FotMob')+' availability · Verified '+clubDate(club.medical.verified)+'</p>'+
+    (injuries.length?'<ul>'+medicalRows+'</ul>':'<p class="no-injuries">No injured or doubtful players listed for this club.</p>')+'</section></div></div>'+
+    '<section class="panel members-panel"><div class="panel-head"><h2 class="section-name">Current squad</h2><span class="count">'+club.squad.players.length+'</span></div>'+
+    '<p class="source-line">'+escapeText(league.name)+' squad list · Verified '+clubDate(club.squad.verified)+'</p><div class="roster-groups">'+roster+'</div></section>';
 }
 
 // The bundled feed shows first, then any newer one saved on this phone, then the latest published one.

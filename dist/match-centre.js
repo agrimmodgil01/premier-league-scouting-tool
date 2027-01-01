@@ -97,18 +97,25 @@ function leagueSheet(side,code) {
     bench:[...roster.values()].filter(p=>!starters.has(p.opta))};
 }
 
-function fixtureActions(game) {
+// Shown while there is no match report. The fantasy feed lists who did what, and the league's timeline adds when.
+function fixtureActions(game,timeline=[]) {
   const labels={goals_scored:'Goal',own_goals:'Own goal',red_cards:'Red card',yellow_cards:'Yellow card',
     penalties_missed:'Missed penalty',penalties_saved:'Penalty save'};
+  const types={goals_scored:['GOAL','PENALTY_SCORED'],own_goals:['OWN_GOAL'],yellow_cards:['YELLOW_CARD'],
+    red_cards:['RED_CARD','SECOND_YELLOW','SECOND_YELLOW_CARD']};
   const events=[];
   for (const action of game.actions || []) {
     if (!Object.hasOwn(labels,action.identifier)) continue;
     for (const side of ['h','a']) for (const entry of action[side] || []) {
       const p=players.find(p=>p.id===String(entry.element));
-      if (p) events.push({kind:labels[action.identifier],home:side==='h',opta:p.kit,detail:p.name+(entry.value>1?' × '+entry.value:'')});
+      if (!p) continue;
+      const event={kind:labels[action.identifier],home:side==='h',opta:p.kit,detail:p.name};
+      const times=timeline.filter(e=>String(e.playerId)===p.kit && types[action.identifier]?.includes(e.eventType)).map(leagueMinute);
+      if (times.length===entry.value) events.push(...times.map(time=>({...event,time})));
+      else events.push({...event,detail:p.name+(entry.value>1?' × '+entry.value:'')});
     }
   }
-  return events;
+  return events.sort((a,b)=>(a.time?eventMinute(a):Infinity)-(b.time?eventMinute(b):Infinity) || 0);
 }
 
 function eventMinute(e) {
@@ -501,7 +508,7 @@ function paintMatch() {
       '<div id="playSeek" role="status" hidden></div>'+
       '<ol id="playList" aria-label="Match commentary, newest first"></ol></section>';
   } else if (tab==='events') {
-    const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
+    const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g,scoreFeeds.get(g.id)?.timeline);
     openGame.timeline=events;
     html=events.length?'<ol class="match-log">'+events.map((e,i)=>timelineEntry(e,home,away,i)).join('')+'</ol>':
       pending?skeleton('lines','Checking events…'):'<p class="empty">No events reported yet.</p>';

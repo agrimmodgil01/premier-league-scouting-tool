@@ -1273,7 +1273,7 @@ test('horizontal touch changes the selected tab, vertical scrolling and short ta
 
 test('the preview table highlights exactly the fixture clubs and leaves the main table alone',()=>{
   const clubFeed=JSON.parse(fs.readFileSync(__dirname+'/dist/clubs-v1.json','utf8'));
-  const app=createContext({table:(_,rows)=>rows,clubLabel:String});
+  const app=createContext({table:(_,rows)=>rows,clubLabel:String,escapeText:String});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/clubs.js','utf8'),app);
   app.feed=clubFeed;
   vm.runInContext('clubFeed=feed',app);
@@ -1282,6 +1282,10 @@ test('the preview table highlights exactly the fixture clubs and leaves the main
   assert.equal((html.match(/class="preview-team"/g)||[]).length,2);
   for (const club of ['Arsenal','Manchester United']) assert.ok(html.split('<tr class="preview-team">').slice(1).some(row=>row.split('</tr>')[0].includes(club)));
   assert.ok(!app.leagueTableMarkup().includes('preview-team'));
+  // Each row of the main table opens its club's squad. The table inside a match does not lead away from it.
+  const codes=Array.from(app.leagueTableMarkup().matchAll(/<tr data-squad="(\d+)"/g),m=>Number(m[1]));
+  assert.deepEqual(codes.slice().sort((a,b)=>a-b),clubFeed.clubs.map(c=>c.code).sort((a,b)=>a-b));
+  assert.ok(!html.includes('data-squad'));
 });
 
 test('Fixtures is home on web and Android and explicit navigation still works',()=>{
@@ -1600,6 +1604,21 @@ test('match alerts only fire once and skip events from before opting in',()=>{
     isoTimestampUtc:new Date(now-2000).toISOString()}],now).length,1);
 });
 
+test('without a match report the timeline takes its minutes from the league',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/match-centre.js','utf8');
+  const scope=createContext({players:[{id:'1',kit:'11',name:'Ann'},{id:'2',kit:'22',name:'Bo'},{id:'3',kit:'33',name:'Cy'}]});
+  vm.runInContext(source.slice(source.indexOf('function fixtureActions('),source.indexOf('function timelineEntry(')),scope);
+  vm.runInContext(source.slice(source.indexOf('function leagueMinute('),source.indexOf('// Annotate a copy')),scope);
+  const actions=[{identifier:'goals_scored',h:[{element:1,value:2}],a:[{element:2,value:1}]},
+    {identifier:'yellow_cards',h:[],a:[{element:3,value:1}]},{identifier:'assists',h:[{element:3,value:1}],a:[]}];
+  const event=(eventType,playerId,minutes)=>({eventType,playerId,minutes,seconds:10,periodId:'1'});
+  const timeline=[event('GOAL','11',8),event('GOAL','22',23),event('PENALTY_SCORED','11',46)];
+  const shown=list=>list.map(e=>[e.kind,e.detail,e.time,e.home].join()).join('|');
+  assert.equal(shown(scope.fixtureActions({actions},timeline)),'Goal,Ann,9,true|Goal,Bo,24,false|Goal,Ann,45+2,true|Yellow card,Cy,,false');
+  // A goal that one feed has not caught up with keeps its count instead of a wrong minute.
+  assert.equal(shown(scope.fixtureActions({actions},timeline.slice(0,1))),'Goal,Ann × 2,,true|Goal,Bo,,false|Yellow card,Cy,,false');
+});
+
 test('clock follows half start timestamps, pauses at half time and does not invent scores',()=>{
   const now=Date.now();
   const source={period:'SecondHalf',checked:now,scores:[0,3],minute:55,
@@ -1612,8 +1631,9 @@ test('clock follows half start timestamps, pauses at half time and does not inve
   assert.equal(context.applyLatestScores([{code:2645337}])[0].team_a_score,3);
   const final={code:2645337,finished:true,team_a_score:4};
   assert.equal(context.applyLatestScores([final])[0].team_a_score,4);
-  const rows=[{teamId:'7',stats:{totalScoringAtt:9}},{teamId:'9',stats:{totalScoringAtt:4}}];
+  const rows=[{teamId:'7',stats:{totalScoringAtt:9,fouls:0,fkFoulLost:3}},{teamId:'9',stats:{totalScoringAtt:4,fouls:0,fkFoulLost:1}}];
   assert.equal(context.statsForGame(rows,9,7).Shots.join(),'4,9');
+  assert.equal(context.statsForGame(rows,9,7)['Fouls committed'].join(),'1,3');
   assert.equal(context.statsForGame(rows,8,7),null);
 });
 test('the season archive covers every round and retains old scores in date order',()=>{
@@ -2284,27 +2304,25 @@ test('drop-downs use the app\'s own menu and report choices like a select',()=>{
   assert.deepEqual([button.value,button.textContent,button['aria-label'],fired.join()],['0','All & clubs','Club: All & clubs','change']);
 });
 
-test('a tap lights up its button once and a scroll does not',()=>{
-  const listeners={}, timers=[], lit=[];
-  const classes=new Set(), host={closest:()=>host,matches:()=>false,classList:{add:name=>classes.add(name),remove:name=>classes.delete(name)}};
-  const scope=vm.createContext({window:{matchMedia:()=>({matches:false})},Math,
-    document:{addEventListener:(type,run)=>{listeners[type]=run;}},
+test('a press dims its button until the finger lifts, and a scroll leaves it alone',()=>{
+  const listeners={}, timers=[], dims=[];
+  const host={closest:()=>host,matches:()=>false,animate(){const step={on:true,cancel(){this.on=false;}};dims.push(step);return step;}};
+  const scope=vm.createContext({Math,document:{addEventListener:(type,run)=>{listeners[type]=run;}},
     setTimeout:run=>timers.push(run),clearTimeout:id=>{if (id) timers[id-1]=()=>{};}});
   vm.runInContext(fs.readFileSync(__dirname+'/dist/touch.js','utf8'),scope);
-  scope.lightUp=(...args)=>lit.push(args.slice(1).join());
   const at=(x,y)=>({target:{closest:selector=>selector.startsWith('input')?null:host},isPrimary:true,button:0,pointerType:'touch',clientX:x,clientY:y});
   const settle=()=>{while (timers.length) timers.shift()();};
-  listeners.pointerdown(at(5,6)); listeners.pointerup(); settle();
-  assert.deepEqual(lit,['5,6']); // Quick tap
+  listeners.pointerdown(at(5,6)); listeners.pointerup();
+  assert.deepEqual(dims.map(d=>d.on),[true]); // Quick tap
+  settle();
   listeners.pointerdown(at(7,8)); timers.at(-1)();
-  assert.ok(classes.has('pressed'));
+  assert.deepEqual(dims.map(d=>d.on),[false,true]); // Held
   listeners.pointerup(); settle();
-  assert.deepEqual(lit,['5,6','7,8']); // Held
-  assert.equal(classes.size,0);
+  assert.deepEqual(dims.map(d=>d.on),[false,false]); // Nothing stays dimmed.
   timers.length=0;
   listeners.pointerdown(at(5,5)); listeners.pointermove(at(5,30)); listeners.pointerup(); settle();
   listeners.pointerdown(at(5,5)); listeners.pointercancel(); settle();
-  assert.equal(lit.length,2);
+  assert.equal(dims.length,2);
 });
 
 test('the opening screen leaves when the app is ready, or by itself if the app is held up',()=>{
@@ -2392,6 +2410,91 @@ test('a page changes at once without movement, and an inner change joins the out
   scope.moving=true;
   scope.turnPage(()=>done.push('inner'));
   assert.deepEqual(done,['still','inner']);
+});
+
+test('a tapped tab leaves what is below the first screen until the page has settled',()=>{
+  const scope=motionScope(), marks=new Set(), waits=[];
+  const classList={add:name=>marks.add(name),remove:name=>marks.delete(name)};
+  scope.content={classList,parentElement:{animate:()=>({cancel(){}})},querySelector:()=>null};
+  scope.document.querySelector=()=>null;
+  scope.setTimeout=(done,ms)=>waits.push([done,ms]);
+  scope.clearTimeout=()=>{};
+  let during;
+  scope.turnPage(()=>{during=marks.has('arriving');},1,true);
+  assert.equal(during,true);
+  assert.ok(waits[0][1]<250);
+  waits[0][0]();
+  assert.equal(marks.size,0);
+  // The browser's back button returns to its own place on the page, so everything is drawn at once.
+  scope.turnPage(()=>{during=marks.has('arriving');},-1);
+  assert.equal(during,false);
+});
+
+test('switching a view draws its first screen first, but only from the top of the page',()=>{
+  const scope=motionScope(), marks=new Set(), shown=[];
+  scope.content={classList:{add:name=>marks.add(name),remove:name=>marks.delete(name)}};
+  scope.$=id=>id;
+  scope.setTimeout=scope.clearTimeout=()=>{};
+  scope.revealPanel=(...args)=>shown.push(args);
+  let during;
+  const change=()=>{during=marks.has('arriving');assert.equal(shown.length%2,during?0:1);};
+  scope.window={...scope.window,scrollY:0};
+  scope.swapView('board',1,change);
+  assert.equal(during,true);
+  marks.clear();
+  scope.window.scrollY=400;
+  scope.swapView('board',-1,change);
+  assert.equal(during,false);
+  assert.deepEqual(shown,[['board',1],['board',-1]]);
+});
+
+test('showing more leaders keeps the rows that are already there',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/leaders.js','utf8'), added=[], foot={};
+  let drawn=0;
+  const body={insertAdjacentHTML:(where,html)=>added.push(html)};
+  const host={contains:()=>false,querySelector:q=>q==='tbody'?(drawn?body:null):foot,set innerHTML(html){drawn++;}};
+  const list=Array.from({length:5},(_,i)=>({id:String(i),name:'P'+i,pos:'FW',minutes:90,total:9-i}));
+  const scope=createContext({$:()=>host,players:list,league:{name:'X'},role:{FW:'Forward'},leaderStats:[['goals','Goals',0,'']],leaderStat:'goals',
+    leaderClub:'All clubs',leaderPosition:'',leaderLimit:2,snapshotDate:'2026-01-01',document:{},atHome:()=>true,clubDate:String,clubLabel:String,escapeText:String,
+    formatMinutes:String,playerAvatar:()=>'',leaderTotal:()=>1,table:(heads,rows)=>rows,rankLeaders:all=>all.map((p,i)=>({p,total:p.total,rank:i+1}))});
+  vm.runInContext(source.slice(source.indexOf('function drawLeaders()')),scope);
+  scope.drawLeaders();
+  scope.leaderLimit=4;
+  scope.drawLeaders();
+  assert.equal(drawn,1);
+  assert.equal(added[0].match(/<tr/g).length,2);
+  assert.match(added[0],/P2.*P3/);
+  assert.match(foot.outerHTML,/Show more/);
+  // A changed total moves players, so the list is drawn again.
+  list[0].total=3;
+  scope.leaderLimit=5;
+  scope.drawLeaders();
+  assert.equal(drawn,2);
+});
+
+test('warming up waits for a quiet moment, takes one step at a time and survives a failing step',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/warm.js','utf8');
+  const idle=[], later=[], done=[], listeners={};
+  let now=10000, open=null;
+  const scope=createContext({performance:{now:()=>now},setTimeout:run=>later.push(run),loadTransfers(){},
+    document:{hidden:false,addEventListener:(type,run)=>{listeners[type]=run;},querySelector:()=>open}});
+  scope.window={requestIdleCallback:run=>idle.push(run)};
+  vm.runInContext(source,scope);
+  scope.warmUp([()=>done.push('a'),()=>{throw Error('broken');},()=>done.push('b')]);
+  assert.deepEqual(done,[]);
+  listeners.pointerdown();
+  idle.shift()(); // Someone is touching the screen.
+  assert.deepEqual(done,[]);
+  now+=1000;
+  open={};
+  later.shift()();idle.shift()(); // A menu is open.
+  assert.deepEqual(done,[]);
+  open=null;
+  later.shift()();idle.shift()();
+  assert.deepEqual(done,['a']);
+  assert.equal(idle.length,1);
+  while (idle.length) idle.shift()();
+  assert.deepEqual(done,['a','b']);
 });
 
 test('every loading shape is drawn and names what is loading',()=>{

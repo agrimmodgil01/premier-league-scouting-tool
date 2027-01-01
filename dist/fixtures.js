@@ -110,8 +110,7 @@ function buildFixtureScreen() {
     if (history===fixtureHistory) return;
     fixtureHistory=history;
     fixtureLimit=12;
-    drawSchedule();
-    revealPanel($('fixtureBoard'),history?1:-1);
+    swapView('fixtureBoard',history?1:-1,drawSchedule);
   }
   $('upcomingList').onclick=()=>selectList(false);
   $('resultsList').onclick=()=>selectList(true);
@@ -125,7 +124,7 @@ function buildFixtureScreen() {
 }
 
 // The stage above the schedule: the first live match, or the next kickoff.
-let stageMarkup='';
+let stageMarkup='', stageMatch=null;
 function drawStage(game,names,fresh) {
   const host=$('nextMatch');
   if (!host) return;
@@ -153,6 +152,7 @@ function drawStage(game,names,fresh) {
   document.documentElement.toggleAttribute('data-stage',!!game);
   if (stageMarkup!==html || !host.firstChild) drawScores(host,()=>{host.innerHTML=html;});
   stageMarkup=html;
+  stageMatch=game && !game.live?{game,names}:null;
   host.onclick=event=>{
     if (!event.target.closest('[data-open-stage]')) return;
     if (game.live) showMatch(game,names);
@@ -241,7 +241,7 @@ function drawSchedule(filterChanged=false) {
   const row=(game,kind)=>fixtureRow(game,kind,names,view);
   function block(title,games,kind) {
     const weeks=[...new Set(games.map(m=>m.round).filter(Number.isInteger))];
-    return '<section class="fixture-day '+kind+'"><div class="day-head"><h2 class="section-name">'+
+    return '<section class="fixture-day '+kind+'" style="--rows:'+games.length+'"><div class="day-head"><h2 class="section-name">'+
       icon(kind==='scheduled'?'calendar':'pitch')+escapeText(title)+'</h2><small>'+
       (weeks.length===1?'Matchweek '+weeks[0]:games.length+(games.length===1?' match':' matches'))+
       '</small></div><div class="panel">'+games.map(g=>row(g,kind)).join('')+'</div></section>';

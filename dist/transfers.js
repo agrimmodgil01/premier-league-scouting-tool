@@ -25,7 +25,16 @@ const plainName=text=>text.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 // Names that contain one of our clubs but belong to another side.
 const otherClubs=['Inter Miami','Bayern II','Barcelona SC','Everton de Vina','Union Saint-Gilloise','Union SG','Racing Club','Paris FC Women'];
 let clubWords;
+const clubsNamed=new Map();
 function storyClubs(text) {
+  let clubs=clubsNamed.get(text);
+  if (!clubs) {
+    if (clubsNamed.size>1500) clubsNamed.clear();
+    clubsNamed.set(text,clubs=findClubs(text));
+  }
+  return clubs;
+}
+function findClubs(text) {
   if (!clubWords) {
     const names=new Map(otherClubs.map(name=>[name,null]));
     for (const club of teamThemes) for (const name of [club.name,...club.press || []]) names.set(plainName(name),club);
@@ -46,16 +55,25 @@ function storyScope(story,source) {
   return named.includes(source)?'league':!named.length && /\btransfer/i.test(story.title)?'europe':null;
 }
 // Only a full name, or a surname that fits one player at a club in the headline, brings up a photo.
+const plainWords=text=>' '+plainName(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+// Every player's name in the form headlines are compared in, built once for each new player list.
+let playerWords={};
 function storyPlayer(title,clubs) {
-  const words=text=>' '+plainName(text).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ', line=words(title);
-  const full=players.filter(p=>p.name.includes(' ') && line.includes(words(p.name)));
-  if (full.length) return full.length===1?full[0]:null;
-  const codes=new Set(clubs.map(club=>club.code));
-  const close=players.filter(p=>{
+  if (playerWords.list!==players) playerWords={list:players,found:new Map(),names:players.map(p=>{
     const surname=p.name.split(' ').at(-1);
-    return codes.has(p.clubCode) && surname.length>3 && line.includes(words(surname));
-  });
-  return close.length===1?close[0]:null;
+    return {p,full:p.name.includes(' ')?plainWords(p.name):null,surname:surname.length>3?plainWords(surname):null};
+  })};
+  const {found}=playerWords;
+  if (!found.has(title)) found.set(title,findPlayer(title,clubs));
+  return found.get(title);
+}
+function findPlayer(title,clubs) {
+  const line=plainWords(title), {names}=playerWords;
+  const full=names.filter(n=>n.full && line.includes(n.full));
+  if (full.length) return full.length===1?full[0].p:null;
+  const codes=new Set(clubs.map(club=>club.code));
+  const close=names.filter(n=>n.surname && codes.has(n.p.clubCode) && line.includes(n.surname));
+  return close.length===1?close[0].p:null;
 }
 function leagueStories(source=league) {
   const seen=new Set();
@@ -201,8 +219,7 @@ function renderTransfers() {
     const order=transferViews.map(([id])=>id), direction=order.indexOf(view)-order.indexOf(transferView);
     transferView=view;
     transferLimit=transferPage();
-    drawTransfers();
-    revealPanel($('transferBoard'),direction);
+    swapView('transferBoard',direction,drawTransfers);
   };
   $('transferBoard').onclick=event=>{
     const club=event.target.closest('[data-moves]');
@@ -263,6 +280,7 @@ function drawTransfers() {
   }
 }
 // Each source arrives on its own, so a slow one never holds the others back.
+let warmingTransfers;
 function loadTransfers() {
   if (document.hidden) return;
   const source=league;
@@ -273,7 +291,10 @@ function loadTransfers() {
     livePage(path).catch(()=>null).then(data=>{
       const kept=!!data && keep(data);
       transferReads.set(path,{at:Date.now(),failed:!kept});
-      if (onTransfers() && source===league) drawTransfers();
+      if (source!==league) return;
+      if (onTransfers()) return drawTransfers();
+      clearTimeout(warmingTransfers);
+      warmingTransfers=setTimeout(()=>warmUp([warmTransfers]),300);
     });
   };
   read('transfers/'+source.fotmob,({deals:list})=>Array.isArray(list) && !!deals.set(source.id,list));

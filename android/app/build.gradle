@@ -46,8 +46,8 @@ android {
         applicationId 'com.agrimmodgil.touchline'
         minSdk 26
         targetSdk 36
-        versionCode 60
-        versionName '2.0.0'
+        versionCode 61
+        versionName '2.0.1'
         buildConfigField 'String', 'SEASON_ID', "\"${season.id}\""
         // The leagues with a quicker score source, and those that share one source's daily allowance.
         def quick = season.leagues.findAll { it.scores }

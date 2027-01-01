@@ -78,9 +78,10 @@ function openAlertSettings() {
   };
 }
 
+// The league also sends "fouls", which is always 0.
 const statNames={possessionPercentage:'Possession (%)',expectedGoals:'Expected goals',
   totalScoringAtt:'Shots',ontargetScoringAtt:'Shots on target',wonCorners:'Corners',
-  fouls:'Fouls committed',totalOffside:'Offsides',saves:'Saves',totalYelCard:'Yellow cards',totalRedCard:'Red cards'};
+  fkFoulLost:'Fouls committed',totalOffside:'Offsides',saves:'Saves',totalYelCard:'Yellow cards',totalRedCard:'Red cards'};
 
 function statsForGame(rows,home,away) {
   if (!Array.isArray(rows)) return null;
@@ -981,7 +982,10 @@ function pollLive() {
   if (document.hidden) return;
   document.querySelectorAll('[data-clock]').forEach(el=>{
     const id=el.dataset.clock,feed=scoreFeeds.get(id);
-    if (feed?.checked && now-feed.checked<pulseLife(id)) el.textContent=liveLabel({id,minute:feed.minute},now);
+    if (!feed?.checked || now-feed.checked>=pulseLife(id)) return;
+    // Writing the same text again would still make the phone lay the page out.
+    const label=liveLabel({id,minute:feed.minute},now);
+    if (el.textContent!==label) el.textContent=label;
   });
 }
 

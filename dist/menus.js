@@ -12,15 +12,18 @@ function picker(id,title,items,current) {
 // Lists whose labels are also their values.
 const namedPicker=(id,title,names,current)=>picker(id,title,names.map(name=>[name,name]),current);
 
-function openMenu(button) {
-  const menu=menus.get(button.id), dialog=$('menuDialog');
-  if (!menu || dialog.open) return;
-  const list=$('menuList');
+function fillMenu(button) {
+  const menu=menus.get(button.id), list=$('menuList');
   $('menuTitle').textContent=menu.title;
   list.setAttribute('aria-label',menu.title);
   list.innerHTML=menu.choices.map(([value,label],i)=>'<button type="button" role="option" class="menu-row" data-choice="'+i+
     '" aria-selected="'+(value===button.value)+'">'+(clubCodes.has(label)?clubLabel(label):'<span>'+escapeText(label)+'</span>')+
     '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.6 4.6L19 7.5"/></svg></button>').join('');
+}
+function openMenu(button) {
+  const dialog=$('menuDialog'), list=$('menuList');
+  if (!menus.has(button.id) || dialog.open) return;
+  fillMenu(button);
   dialog.dataset.menu=button.id;
   dialog.removeAttribute('style');
   dialog.showModal();
