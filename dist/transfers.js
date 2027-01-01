@@ -3,8 +3,11 @@
 const outlets=[
   {id:'ornstein',name:'The Athletic'},
   {id:'athletic',name:'The Athletic'},
+  {id:'bbc',name:'BBC Sport'},
   {id:'espn',name:'ESPN'},
   {id:'guardian',name:'The Guardian'},
+  {id:'independent',name:'The Independent'},
+  {id:'tmarkt',name:'Transfermarkt'},
   {id:'kicker',name:'kicker',lang:'German',league:'bundesliga'},
   {id:'as',name:'Diario AS',lang:'Spanish',league:'laliga'}
 ];

@@ -182,14 +182,42 @@ test('rumours keep each headline, its link and its author, and drop what is not 
   assert.deepEqual(posts.map(i=>[i.url,i.by,i.text.length]),[['https://example.com/2','David Ornstein',300]]);
 });
 
+test('reporters add stories from their own outlet and one failing loses nothing else',async t=>{
+  const post=(title,uri)=>({post:{author:{},record:{createdAt:new Date(Date.now()-3600000).toISOString()},embed:{external:{title,uri,description:''}}}});
+  const nyt='https://www.nytimes.com/athletic/';
+  const {get}=client(t,url=>{
+    if (url.includes('chrisdhwaugh')) return new Response('',{status:500});
+    if (url.includes('paddyboyland')) return Response.json({feed:[post('Everton eye Smith in January (Gift Article)',nyt+'1'),post('Podcast: who will Everton sign?','https://pod.fo/e/2')]});
+    if (url.includes('migueldelaney')) return new Response('',{status:500});
+    if (url.includes('richjolly')) return Response.json({feed:[post('Inside the January transfer window','https://www.independent.co.uk/a')]});
+    return Response.json({feed:url.includes('theathleticfc')?[post('Arsenal sign Jones',nyt+'3')]:url.includes('transfermarkt')?[post('Premier League transfer LATEST:','https://www.transfermarkt.co.uk/a')]:[]});
+  });
+  const items=async id=>(await (await get('/live/rumours/'+id)).json()).items.map(i=>[i.title,i.by]);
+  assert.deepEqual((await items('athletic')).sort(),[['Arsenal sign Jones',undefined],['Everton eye Smith in January','Patrick Boyland']]);
+  assert.deepEqual(await items('independent'),[['Inside the January transfer window','Richard Jolly']]);
+  assert.deepEqual(await items('tmarkt'),[]);
+});
+
+test('an outlet with no reachable reporter counts as unavailable',async t=>{
+  const {get}=client(t,()=>new Response('',{status:500}));
+  assert.equal((await get('/live/rumours/independent')).status,502);
+});
+
+test('BBC stories listed among women’s football are left out',async t=>{
+  const item=(title,text='')=>'<item><title><![CDATA['+title+']]></title><description><![CDATA['+text+']]></description><link>https://www.bbc.co.uk/sport/'+encodeURIComponent(title)+'</link><pubDate>'+new Date().toUTCString()+'</pubDate></item>';
+  const {get}=client(t,()=>new Response('<rss>'+item("Arsenal to rival Chelsea for Scott - Friday's gossip")+item('Everton to open talks with Espanyol striker')+item('Deals',"Women's Super League signings")+item('Leeds sign Jones')+
+    item('Cup draw')+item('Quiz')+item('Five WSL players to watch')+item('Davidson to join Tottenham')+item('Table','The Women’s Super League')+'</rss>'));
+  assert.deepEqual((await (await get('/live/rumours/bbc')).json()).items.map(i=>i.title).sort(),["Arsenal to rival Chelsea for Scott - Friday's gossip",'Everton to open talks with Espanyol striker','Leeds sign Jones'].sort());
+});
+
 test('the filter knows transfer headlines in three languages',()=>{
   for (const [title,lang] of [['Palace working to hijack Sunderland’s Fofana deal'],['Chiesa could still leave Liverpool despite key goal'],
-    ['Real Madrid and Man United agree deal for JJ Gabriel'],['Brighton set to intensify pursuit of Azeez'],['Bolognas Vitik auf dem Sprung nach Gladbach','de'],
+    ['Real Madrid and Man United agree deal for JJ Gabriel'],['Brighton set to intensify pursuit of Azeez'],['Real Madrid agree to sign Gabriel, 16, on three-year deal'],['Bolognas Vitik auf dem Sprung nach Gladbach','de'],
     ['Traum vom Ballon d\'Or: Hochbegabter Gabriel schließt sich Real Madrid an','de'],['Así convencieron a Mourinho del fichaje de JJ Gabriel','es']])
     assert.ok(isTransfer(title,'',lang),title);
   for (const [title,lang] of [['Mauricio Pochettino to sign new contract as head coach'],['Arsenal beat Chelsea to go top'],
     ['Cheltenham left to count cost after sell-out meeting abandoned'],['South Africa learn lessons and leave England looking for answers'],
-    ['Fulham eye up Vítor Pereira as replacement for under-fire Arbeloa'],['Chelsea women sign striker on loan'],['Bayern verlängert mit Trainer','de'],['Horario y dónde ver el Betis','es']])
+    ['Fulham eye up Vítor Pereira as replacement for under-fire Arbeloa'],['Chelsea women sign striker on loan'],["Arsenal's Dowman signs first professional contract"],['Newcastle intend to leave St James’ Park and build new £1.3bn stadium'],['Bayern verlängert mit Trainer','de'],['Horario y dónde ver el Betis','es']])
     assert.ok(!isTransfer(title,'',lang),title);
 });
 

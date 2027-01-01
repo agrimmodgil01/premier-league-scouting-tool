@@ -57,8 +57,11 @@ Open **Transfers** for the league on screen. A card above the tabs counts down t
 | Source | Used for |
 | --- | --- |
 | [ESPN](https://www.espn.com/espn/news/story?page=rssinfo) | Its public news feed |
-| The Athletic, with David Ornstein | Verified Bluesky accounts |
+| BBC Sport | Its public football news feed |
+| The Athletic, with David Ornstein and its Aston Villa, Everton and Newcastle reporters | Verified Bluesky accounts |
 | The Guardian | Verified Bluesky account |
+| The Independent, by Miguel Delaney and Richard Jolly | Their verified Bluesky accounts |
+| Transfermarkt | Its Bluesky account, named after its own web address. Last seven days only, because its round-ups change daily |
 | kicker (German) | Verified Bluesky account, for the Bundesliga |
 | Diario AS (Spanish) | Verified Bluesky account, for LaLiga |
 | [FotMob](https://www.fotmob.com/) | Confirmed deals and loans |
