@@ -127,6 +127,21 @@ def registrations(page, players, records):
     return result
 
 
+def market_record(p, profile, market):
+    """The player's record at their current club, or their latest one from before a transfer.
+
+    A value describes the player, so it survives a move. A contract belongs to the old club, so it does not.
+    """
+    if not profile:
+        return {}
+    current = market.get((p["id"], str(p["team"])))
+    if current:
+        return current
+    earlier = [r for (pid, _), r in market.items()
+               if pid == p["id"] and p["birth_date"] and r["dob_tm"] == p["birth_date"]]
+    return dict(max(earlier, key=lambda r: r["fetch_date"]), contract_until=None) if earlier else {}
+
+
 def refresh(folder=None):
     def read(name, url):
         return read_source(folder, name, url)
@@ -193,7 +208,7 @@ def refresh(folder=None):
         profile = profiles.get(pid, {})
         if profile and profile["code"] != str(p["code"]):
             raise ValueError(f"Player identity changed for {pid}")
-        tm = market.get((pid, str(p["team"])), {}) if profile else {}
+        tm = market_record(p, profile, market)
         dob = p["birth_date"] or tm.get("dob_tm")
         age = round((date.fromisoformat(asof) - date.fromisoformat(dob)).days / 365.2425, 3) if dob else None
         if age is not None and (not 14 <= age <= 50 or tm.get("dob_tm") and tm["dob_tm"] != dob):
@@ -204,13 +219,15 @@ def refresh(folder=None):
         team = club_name(club["name"])
         lookup_id = tm.get("tm_id") or profile.get("key_transfermarkt")
         newer = november.get(lookup_id)
+        # A Transfermarkt ID and date of birth identify a player who has changed clubs since the export.
+        same_person = bool(newer and p["birth_date"] and newer["date_of_birth"] == p["birth_date"])
         if not newer:
             candidates = named[team, normalized(name)]
             if len(candidates) == 1 and candidates[0]["date_of_birth"] == dob:
                 newer = candidates[0]
         value_date = tm.get("fetch_date")
         tm_id = tm.get("tm_id")
-        if (newer and club_name(newer["club"]) == team and newer["market_value_eur"]
+        if (newer and (club_name(newer["club"]) == team or same_person) and newer["market_value_eur"]
                 and (not value_date or value_date <= "2026-11-19") and asof >= "2026-11-19"):
             value = float(newer["market_value_eur"]) / 1_000_000
             value_date = newer["market_value_date"] or "2026-11-19"

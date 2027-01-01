@@ -33,7 +33,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 ## Backend
 
-- `refresh_data.py` writes `season.csv` and `registrations.json`. It raises `AwaitingMatchData` while a match is live or a report is missing.
+- `refresh_data.py` writes `season.csv` and `registrations.json`. It raises `AwaitingMatchData` while a match is live or a report is missing. After a transfer within the league, a player keeps their dated market value but not the old contract.
 - `build_data.py` fits profiles, style clusters and value estimates from `season.csv` and `profile_history.json`.
 - `refresh_clubs.py` and `match_reports.py` build the club feed. A failed source keeps its previous data.
 - `calibrate_profiles.py` builds `profile_history.json` once per season.
@@ -43,7 +43,7 @@ Scripts are classic scripts sharing one global scope, loaded in the order in `in
 
 ```sh
 python -m pip install -r requirements.txt
-python -m unittest -v test_scouting test_clubs test_streamlit
+python -m unittest -v test_scouting test_clubs test_refresh test_streamlit
 node cloudflare/build.mjs                    # required before the worker tests
 node --test test_results.js cloudflare/worker.test.mjs
 python -m http.server 8765 -d cloudflare/site  # quick preview, /live/* returns 404
@@ -73,7 +73,6 @@ Production uses Python 3.14 and Node 22 or newer. `.github/workflows/tests.yml` 
 
 Remove each entry once it is fixed.
 
-1. `refresh_data.py` matches market value and contract on player and club, so a player who moves within the league loses both.
-2. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.
-3. `scouting.py` duplicates the similarity and valuation logic in `app.js`. Only the tests use the Python copy.
-4. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
+1. The season is hardcoded in about 19 files, alongside club-specific tables such as `TEAM_CODES` and `venueData`.
+2. `scouting.py` duplicates the similarity and valuation logic in `app.js`. Only the tests use the Python copy.
+3. `pandas` and `plotly` in `requirements.txt` and `dist/rodri.png` are unused.
