@@ -2679,3 +2679,26 @@ test('a deal for a player without an ID still shows in every view',()=>{
     assert.match(scope.row({...deal,id:5}),/playerimages\/5\.png/);
   }
 });
+
+test('a tapped deal opens its player, and players outside the season data go by their FotMob number',()=>{
+  const scope=transferScope(), opened=[];
+  scope.atHome=()=>true;
+  scope.players=[{name:'Ann Other',kit:'5',fotmob:77,clubCode:pageHelpers.teamThemes.find(t=>t.fotmob===9825).code}];
+  scope.visitorKit=deal=>'fotmob-'+deal.id;
+  scope.showPlayer=(kit,options)=>opened.push([kit,options]);
+  const arsenal={id:9825,name:'Arsenal'}, other={id:1,name:'A'};
+  scope.now=[{id:5,name:'New Man',from:other,to:arsenal},{id:77,name:'Ann Other',from:arsenal,to:other},{id:5,name:'New Man',from:arsenal,to:other}];
+  vm.runInContext('drawnTransfers={list:now};row=dealRow',scope);
+  const rows=[0,1,2].map(i=>({querySelector:()=>'photo '+i}));
+  for (const row of rows) row.parentElement={children:rows};
+  for (const row of rows) scope.showDeal(row);
+  // FotMob's 5 is not the player whose Opta code is 5.
+  assert.deepEqual(opened.map(([kit])=>kit),['fotmob-5','5','fotmob-5']);
+  assert.deepEqual(Array.from(opened[0][1].kits),['fotmob-5','5']);
+  // Of two deals for one player, the tapped one is shown.
+  assert.equal(opened[0][1].deals.get('fotmob-5').to.id,9825);
+  assert.equal(opened[2][1].deals.get('fotmob-5').to.id,1);
+  assert.equal(opened[2][1].avatar('fotmob-5'),'photo 2');
+  for (const html of [scope.dealCard({...scope.now[0],date:'2027-01-01'}),scope.row({...scope.now[0],date:'2027-01-01'})])
+    assert.match(html,/<li class="deal[^>]* data-deal.*<button type="button" class="deal-name">New Man</);
+});

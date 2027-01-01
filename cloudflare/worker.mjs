@@ -62,6 +62,31 @@ function transferPage(html,id) {
     loan:!!d.onLoan,free:d.fee?.feeText==='free transfer',fee:d.fee?.value || null,value:d.marketValue || null,until:d.toDate || null}))};
 }
 
+// A player who is not in the season data, such as a signing from another league: who they are, this season and their last five games.
+function playerPage(html,id,since) {
+  const p=pageData(html).data;
+  if (Number(p?.id)!==id) throw Error('Wrong player');
+  const about=Object.fromEntries((p.playerInformation || []).map(({translationKey,value})=>[translationKey,value?.numberValue ?? value?.fallback]));
+  const place=p.positionDescription?.primaryPosition?.label || '';
+  const card=rows=>Object.fromEntries((rows || []).filter(row=>/^\d+(\.\d+)?$/.test(row.statValue ?? row.value)).map(({localizedTitleId:key,statValue,value,statFormat,percentileRankPer90:rank})=>{
+    const number=Number(statValue ?? value);
+    return [key,[statFormat==='percent'?Math.round(number)+'%':statFormat==='fraction'?number.toFixed(2):number,...(Number.isFinite(rank)?[Math.round(rank)]:[])]];
+  }));
+  const first=p.firstSeasonStats, latest=p.statSeasons?.[0], main=p.mainLeague;
+  const games=stats=>stats.matches_uppercase?.[0] || 0;
+  // The newest competition has every detail, but may be a cup or a league just joined. The main league then says more.
+  let season={name:latest?.tournaments?.[0]?.name,season:latest?.seasonName,
+    stats:{...card(first?.statsSection?.items?.flatMap(group=>group.items)),...card(first?.topStatCard?.items)}};
+  const league={name:main?.leagueName,season:main?.season,stats:card(main?.stats)};
+  if (games(league.stats)>games(season.stats) && league.season>=since || !(season.season>=since)) season=league;
+  return {id,name:p.name,position:/keeper/i.test(place)?'GK':/midfield/i.test(place)?'MF':/back|defender/i.test(place)?'DF':place?'FW':null,
+    age:about.age_sentencecase ?? null,country:about.country_sentencecase ?? null,height:about.height_sentencecase ?? null,foot:about.preferred_foot ?? null,
+    club:p.primaryTeam?.teamId ?? null,number:about.shirt ?? null,contract:p.contractEnd?.utcTime || null,
+    season:games(season.stats) && season.season>=since?season:null,
+    matches:(p.recentMatches || []).filter(m=>m.playedInMatch && m.matchDate.utcTime>since+'-07').slice(0,5).map(m=>({date:m.matchDate.utcTime,opponent:{id:m.opponentTeamId,name:m.opponentTeamName},
+      scores:m.isHomeTeam?[m.homeScore,m.awayScore]:[m.awayScore,m.homeScore],goals:m.goals,assists:m.assists,rating:Number(m.ratingProps?.rating) || null}))};
+}
+
 // Transfer stories from outlets that let an app show their headlines. ESPN and BBC Sport publish a feed for it: the headline
 // stays as written, links to their page and names them. The others post theirs on Bluesky, whose public posts any app may show,
 // from verified accounts or, for Transfermarkt, one named after its own web address. Only the headline is shown, always with
@@ -242,6 +267,8 @@ export function createWorker(sources,season) {
     const [,part,name]=path.match(/^\/live\/(transfers|rumours)\/(\w{2,12})$/) || [];
     if (part==='transfers' && (name==='47' || others.includes(Number(name))))
       return ['https://www.fotmob.com/leagues/'+name+'/transfers',300,async r=>transferPage(await r.text(),Number(name))];
+    const [,player]=path.match(/^\/live\/player\/([1-9]\d{0,7})$/) || [];
+    if (player) return ['https://www.fotmob.com/players/'+player+'/player',900,async r=>playerPage(await r.text(),Number(player),season.id)];
     if (part==='rumours' && Object.hasOwn(outlets,name)) {
       const outlet=outlets[name];
       if (!outlet.account && !outlet.feed) return [null,300,async()=>transferStories(await reporterStories(outlet),outlet)];
@@ -283,7 +310,7 @@ export function createWorker(sources,season) {
         if (response && !response.ok) throw Error('Upstream '+response.status);
         const data=await parse(response);
         // Other leagues' pages stay the same until FotMob renews them, so keep each copy until then.
-        const paged=others.length && (/^\/live\/(league|transfers)\//.test(url.pathname) ||
+        const paged=others.length && (/^\/live\/(league|transfers|player)\//.test(url.pathname) ||
           others.includes(Number(data.general?.leagueId)));
         const life=paged && response?pageLife(response.headers):0;
         const result=Response.json(data,{headers:{'Cache-Control':'public, max-age='+Math.max(ttl,life),

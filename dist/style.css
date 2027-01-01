@@ -860,6 +860,7 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 .deal-top,.deal-foot{display:flex;justify-content:space-between;align-items:center;gap:10px}.deal-top strong{min-width:0;font-size:16px;font-weight:600}
 .deal-clubs{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:5px;font-size:14px;color:#dfe7e1}.deal-clubs>span:last-child{display:inline-flex;align-items:center;gap:8px}.deal-clubs svg{flex:none;color:var(--accent-text)}
 .deal-foot{margin-top:5px;color:var(--soft);font-size:13px}
+.deal-name{display:inline;padding:0;color:inherit;font-weight:inherit;letter-spacing:inherit;text-align:left;overflow-wrap:inherit}[data-deal]{cursor:pointer}
 .fee-tag{flex:none;padding:3px 10px;border-radius:12px;background:#ffffff1f;color:#eef4ef;font-size:12.5px;font-weight:650}
 .fee-tag.loan{background:#8cc4ff;color:#07182b}.fee-tag.paid{background:var(--accent);color:var(--on-accent)}
 /* One card for each deal, in club colours. A card off screen is not drawn until it is near. */
@@ -993,6 +994,7 @@ small[data-goal]{font-size:0!important}small[data-goal]::after{content:"Goal!";f
 .player-fitness b::before{content:"";width:11px;height:11px;border-radius:50%;background:#57d98a}.player-fitness.doubt b::before{background:#ffcf5c}.player-fitness.out b::before{background:#ff8f85}
 .player-match{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 17px;border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);border-radius:22px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:14px}
 .player-match b,.player-match div>span{display:block}.player-match div>span{margin-top:2px;color:#dbe4de}.player-match .match-rating{font-size:17px;padding:5px 10px;border-radius:12px}
+.player-match .deal-clubs>span{display:inline-flex;align-items:center;gap:8px;margin:0}
 .player-form{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin:0;padding:0;list-style:none}
 .player-form li{display:grid;justify-items:center;align-content:start;gap:7px;padding:11px 1px 9px;border-radius:20px;background:#f1f6f1;color:#0f1713;font-size:12.5px;font-weight:600;white-space:nowrap}
 .player-form .high{background:#b6f26b}.player-form .mid{background:#ffcf5c}.player-form .low{background:#ff9d94}.player-form .waiting{background:var(--field);color:var(--white)}
