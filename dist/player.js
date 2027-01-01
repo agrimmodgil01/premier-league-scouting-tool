@@ -214,7 +214,7 @@ function playerSections(view,kit) {
       (share==null?'':'<span class="player-bar" role="img" aria-label="Better than '+share+'% of '+group+'" title="Better than '+share+'% of '+group+'"><i style="width:'+share+'%"></i></span>')+'</td></tr>';
   }).join('');
   const note=s || !atHome()?'':entry?.failed?'<p class="player-note">Detailed stats couldn’t load. <button type="button" class="small-btn" data-player-retry>Retry</button></p>':
-    '<p class="player-note" role="status">Loading detailed stats…</p>';
+    skeleton('lines','Loading detailed stats…');
   const idle=!(s?.appearances || known?.minutes || games.length) && (known || s || entry?.failed);
   const stats=idle?'<p class="player-note">No league appearances this season yet.</p>':'<h3>Season stats'+(bars?' <small>Bars: per 90, against other '+group+'</small>':'')+'</h3><div class="player-tabs" role="group" aria-label="Season stats">'+
     Object.keys(groups).map(name=>'<button type="button" data-player-tab="'+name+'" aria-pressed="'+(name===tab)+'">'+name+'</button>').join('')+'</div>'+
@@ -261,16 +261,21 @@ function stepPlayer(step) {
   view.index=next;
   paintPlayer();
   $('playerDialog').scrollTop=0;
-  revealPanel($('playerBody'),step);
+  landPhoto?.();
+  if (canMove()) slideIn($('playerBody'),step,34);
+  drawBars();
   loadLeagueStats(view.kits[next]);
 }
 
-function showPlayer(kit,{kits=[kit],names=new Map(),back='Back',inMatch=false,scouting=false}={}) {
-  openPlayer={kits,index:Math.max(0,kits.indexOf(kit)),names,inMatch,scouting,tab:null,games:[],parts:[]};
+function showPlayer(kit,{kits=[kit],names=new Map(),back='Back',inMatch=false,scouting=false,avatar=()=>null}={}) {
+  openPlayer={kits,index:Math.max(0,kits.indexOf(kit)),names,inMatch,scouting,avatar,tab:null,games:[],parts:[]};
   $('playerBack').querySelector('span').textContent=back;
   paintPlayer();
-  if (!$('playerDialog').open) $('playerDialog').showModal();
-  $('playerDialog').scrollTop=0;
+  const dialog=$('playerDialog'), opening=!dialog.open;
+  if (opening) dialog.showModal();
+  dialog.scrollTop=0;
+  if (opening) openWithPhoto(dialog,avatar(kit));
+  drawBars();
   loadLeagueStats(kit);
 }
 
@@ -278,7 +283,12 @@ function showPlayer(kit,{kits=[kit],names=new Map(),back='Back',inMatch=false,sc
 function showPlayerDetails(id,ids,back,scouting=false) {
   const kits=ids.map(id=>players.find(p=>p.id===id)?.kit).filter(Boolean);
   const kit=players.find(p=>p.id===id)?.kit;
-  if (kit) showPlayer(kit,{kits,back,scouting});
+  // The same row's small photo, wherever the list has been redrawn since.
+  const avatar=kit=>{
+    const id=players.find(p=>p.kit===kit)?.id;
+    return content.querySelector(':is([data-leader="'+id+'"],[data-detail="'+id+'"])')?.closest('tr').querySelector('.series-avatar');
+  };
+  if (kit) showPlayer(kit,{kits,back,scouting,avatar});
 }
 
 function findSimilar(kit) {
@@ -302,9 +312,11 @@ function bindPlayerScreen() {
     const picked=event.target.closest?.('[data-player]');
     if (!picked) return;
     const entries=Array.from(picked.closest('.match-sides>section, #squadLineup').querySelectorAll('[data-player]'));
+    const lineup=picked.closest('#squadLineup')?'squadLineup':'matchView';
     showPlayer(picked.dataset.player,{kits:[...new Set(entries.map(el=>el.dataset.player))],
       names:new Map(entries.map(el=>[el.dataset.player,el.dataset.name])),
-      back:picked.closest('#squadLineup')?'Squad':'Lineups',inMatch:!!picked.closest('#matchView')});
+      back:lineup==='squadLineup'?'Squad':'Lineups',inMatch:!!picked.closest('#matchView'),
+      avatar:kit=>{const entry=$(lineup)?.querySelector('[data-player="'+kit+'"]');return entry?.querySelector('.token') || entry?.querySelector('img');}});
   });
   $('playerBack').onclick=()=>dismissDialog(dialog);
   $('playerClose').onclick=()=>dismissDialog(dialog,()=>dismissDialog($('dialog')));
@@ -314,13 +326,14 @@ function bindPlayerScreen() {
     const step={ArrowLeft:-1,ArrowRight:1}[event.key];
     if (step) {event.preventDefault();stepPlayer(step);}
   });
-  dialog.addEventListener('close',()=>{openPlayer=null;});
+  dialog.addEventListener('close',()=>{openPlayer=null;dialog.classList.remove('photo-opens');});
   bindMatchSwipe(body,stepPlayer);
   body.onclick=event=>{
     const kit=openPlayer?.kits[openPlayer.index], tab=event.target.closest('[data-player-tab]')?.dataset.playerTab;
     if (tab) {
       openPlayer.tab=tab;
       paintPlayer();
+      drawBars();
       body.querySelector('[data-player-tab="'+tab+'"]').focus({preventScroll:true});
     } else if (event.target.closest('[data-player-retry]')) {
       loadLeagueStats(kit);

@@ -70,7 +70,11 @@ function renderFixtures() {
   if (onAllLeagues()) {renderAllLeagues();return;}
   stopSoundTest();
   if (!clubFeed) {
-    content.innerHTML='<p class="empty">Loading '+escapeText(league.name)+' fixtures…</p>';
+    if (!clubsFailed) {
+      $('nextMatch').innerHTML=skeleton('stage');
+      stageMarkup=null;
+    }
+    content.innerHTML=clubsWaiting('fixtures','Loading '+escapeText(league.name)+' fixtures…');
     return;
   }
   if (fixtureScreen?.feed===clubFeed && fixtureScreen.codes===clubCodes) {
@@ -139,13 +143,15 @@ function drawStage(game,names,fresh) {
       '<div class="stage-actions"><button type="button" class="primary" data-open-stage>'+(game.live?'Match centre':'Match preview')+
       '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>'+
       bellButton(game,names)+'</div>';
-    const root=document.documentElement.style, away=clubLook(game.away);
-    root.setProperty('--glow-home',ground?.kit || 'transparent');
-    root.setProperty('--glow-away',away?.kit || 'transparent');
-    root.setProperty('--ground-image',groundImage(ground));
+    const root=document.documentElement.style, away=clubLook(game.away), image=groundImage(ground);
+    changeGround(image,()=>{
+      root.setProperty('--glow-home',ground?.kit || 'transparent');
+      root.setProperty('--glow-away',away?.kit || 'transparent');
+      root.setProperty('--ground-image',image);
+    });
   }
   document.documentElement.toggleAttribute('data-stage',!!game);
-  if (stageMarkup!==html || !host.firstChild) host.innerHTML=html;
+  if (stageMarkup!==html || !host.firstChild) drawScores(host,()=>{host.innerHTML=html;});
   stageMarkup=html;
   host.onclick=event=>{
     if (!event.target.closest('[data-open-stage]')) return;
@@ -156,14 +162,12 @@ function drawStage(game,names,fresh) {
 
 // Wide screens show the league table beside the schedule.
 const sideTable=globalThis.matchMedia?.('(min-width:1021px)');
-let sideMarkup='';
 function drawSideTable() {
   const host=$('sideTable');
   if (!host || !sideTable?.matches) return;
   const html=leagueTableMarkup([],displayStandings())+'<div class="side-links"><a class="small-btn" href="#table" data-table="clubs">Full table</a>'+
     '<a class="small-btn" href="#table" data-table="players">Player leaders</a></div>';
-  if (sideMarkup!==html || !host.firstChild) host.innerHTML=html;
-  sideMarkup=html;
+  drawTable(host,html);
   host.onclick=event=>{
     const link=event.target.closest('[data-table]');
     if (!link) return;
@@ -265,7 +269,7 @@ function drawSchedule(filterChanged=false) {
   if (!sections.length) sections.push('<p class="empty">'+(fixtureList || clubFeed.upcoming?
     'No fixtures for this selection. Try another club or matchweek.':'Schedule unavailable. Reconnect to check fixtures.')+'</p>');
   const board=$('fixtureBoard');
-  fixtureMarkup=patchSections(board,fixtureMarkup,sections);
+  drawScores(board,()=>{fixtureMarkup=patchSections(board,fixtureMarkup,sections);});
   const games=new Map([...live,...finished,...upcoming].map(g=>[g.id,g]));
   board.onclick=event=>{
     if (event.target.closest('#moreGames')) {fixtureLimit=shown+12;drawSchedule();return;}

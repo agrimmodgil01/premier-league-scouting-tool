@@ -77,6 +77,10 @@ function drawTableView() {
 function drawLeaders() {
   const host=$('leaderRows');
   if (!host) return;
+  if (!players.length) {
+    host.innerHTML=skeleton('rows','Loading '+escapeText(league.name)+' players…');
+    return;
+  }
   const [key,label,digits,homeNote]=leaderStats.find(([key])=>key===leaderStat);
   const note=key==='assists' && !atHome()?'':homeNote;
   const ranked=rankLeaders(players,key,leaderClub==='All clubs'?null:leaderClub,

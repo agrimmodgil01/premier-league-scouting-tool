@@ -134,7 +134,7 @@ function drawAllLeagues() {
   const now=Date.now(), online=navigator.onLine!==false;
   allDrawn=now;
   if (!schedule) {
-    board.innerHTML='<p class="empty">'+(scheduleFailed?'Fixtures couldn’t load. <button type="button" class="small-btn" data-retry>Retry</button>':'Loading fixtures…')+'</p>';
+    board.innerHTML=scheduleFailed?'<p class="empty">Fixtures couldn’t load. <button type="button" class="small-btn" data-retry>Retry</button></p>':skeleton('fixtures','Loading fixtures…');
     allMarkup=null;
     return;
   }
@@ -173,7 +173,7 @@ function drawAllLeagues() {
     const next=strip.find(d=>d.count && d.time>now);
     sections.push('<p class="empty">No matches today.'+(next?' <button type="button" class="small-btn" data-next-day="'+next.key+'">Next: '+escapeText(fullDay.format(next.time))+'</button>':'')+'</p>');
   }
-  allMarkup=patchSections(board,allMarkup,sections);
+  drawScores(board,()=>{allMarkup=patchSections(board,allMarkup,sections);});
   showLiveCount(strip.find(d=>d.key===today).live);
 }
 
@@ -193,6 +193,11 @@ function openFromBoard(event) {
 
 // "All leagues" or one of them, from the league sheet.
 function chooseLeague(id) {
+  // From another tab, All leagues opens as a page of its own.
+  if (id!==(onAllLeagues()?'all':league.id) && (id!=='all' || onFixturePage())) turnPage(()=>showLeague(id));
+  else showLeague(id);
+}
+function showLeague(id) {
   everyLeague=id==='all';
   try { localStorage.setItem(allKey,everyLeague?'on':'off'); } catch { /* This session only. */ }
   allDay='';
@@ -204,7 +209,6 @@ function chooseLeague(id) {
   else location.hash='#fixtures';
   paintLeague();
   window.scrollTo(0,0);
-  revealPanel(content);
 }
 
 // Live scores for every league, while today's matches are on screen.

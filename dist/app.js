@@ -1,4 +1,8 @@
-const $ = id => document.getElementById(id);
+// A page on its way out still holds its old elements, which must not be found.
+const $ = id => {
+  const el=document.getElementById(id);
+  return el && leavingPage?.contains(el)?null:el;
+};
 const android = location.hostname === 'appassets.androidplatform.net';
 const pagesHost = document.documentElement.hasAttribute('data-pages');
 const escapeText = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -364,8 +368,9 @@ function chartLegend(other) {
 }
 function radar(profile,other) {
   if (!profile) {
-    const waiting=!styles && !stylesFailed;
-    const reason = waiting ? 'Loading playing styles…' : !styles ? 'Playing styles couldn’t load.' : reference.minutes === 0 ? 'No league minutes this season.' : 'A playing style needs about 300 league minutes.';
+    if (!styles && !stylesFailed) return '<section class="panel"><div class="panel-head"><h2 class="section-name">'+icon('profile')+'Playing style</h2></div>'+
+      skeleton('chart','Loading playing styles…')+skeleton('lines')+'</section>';
+    const reason = !styles ? 'Playing styles couldn’t load.' : reference.minutes === 0 ? 'No league minutes this season.' : 'A playing style needs about 300 league minutes.';
     const rows = metrics[reference.pos].map((name,i)=>'<tr><td>'+name+'</td><td>'+rateText(reference.stats[i])+'</td></tr>').join('');
     return '<section class="panel"><div class="panel-head"><h2>Season performance</h2></div><p class="empty">'+reason+(styles?' '+reference.starts+' starts · '+reference.goals+' goals · '+reference.assists+' assists.':'')+
       (stylesFailed?' <button class="small-btn" id="stylesRetry">Retry</button>':'')+'</p>'+table(['Action','Per 90'],rows)+'</section>';
@@ -444,11 +449,11 @@ function renderSimilarity() {
     const active=p===selected, percentage=scoreText(score);
     return '<tr class="'+(active?'selected':'')+'"><td class="rank">'+String(simPage*shortlistSize+i+1).padStart(2,'0')+'</td><td><div class="leader">'+playerAvatar(p)+'<div><span class="pname">'+escapeText(p.name)+'</span><span class="sub">'+clubLabel(p.club,p.clubCode)+' · '+escapeText(p.role)+(p.league===league.id?'':' · '+escapeText(leagueOf(p.league).name))+'</span></div></div></td><td>'+ageText(p)+'</td><td>'+sampleSummary(p)+'</td><td>'+(p.contract||'Unknown')+'</td><td><span class="score"><span class="track"><i style="width:'+percentage+'"></i></span>'+percentage+'</span></td><td>'+levelText(p)+'</td><td>'+money(p.value)+'</td><td class="'+(reference.value>p.value?'green':'')+'">'+(p.value==null||reference.value==null?'—':(p.value>reference.value?'−':'')+money(Math.abs(reference.value-p.value)))+'</td><td><button class="row-btn" data-compare="'+key(p)+'" aria-pressed="'+active+'" aria-label="Compare '+escapeText(p.name)+'">'+(active?'Comparing':'Compare')+'</button></td></tr>';
   }).join('');
-  const empty=!styles?stylesFailed?'Playing styles couldn’t load.':'Loading playing styles…':!profile?'Matches need about 300 league minutes, with a game this season.':'No players meet these filters.';
+  const empty=!styles?'Playing styles couldn’t load.':!profile?'Matches need about 300 league minutes, with a game this season.':'No players meet these filters.';
   content.innerHTML='<div class="cards">'+playerPanel(profile,selected,best?.score)+radar(profile,selected)+'</div><section class="results"><div class="result-head"><div class="result-title"><h2>Similar players</h2><span class="count">'+results.length+'</span></div><div class="controls"><label class="toggle-label"><input id="cheaper" type="checkbox" '+(onlyCheaper?'checked':'')+'>Cheaper only</label><label class="budget-label">Budget (€m)<input class="filter" id="budget" aria-label="Maximum market value" type="number" min="0" step="any" placeholder="Any" value="'+(Number.isFinite(budget)?budget:'')+'"></label></div></div>'+
     '<div class="scout-filters style-filters"><label>Search in'+picker('searchIn','Search in',[['',league.name],['all','All five leagues']],allLeagues?'all':'')+'</label><label>What matters most'+picker('styleFocus','What matters most',[['','Whole style'],...(pool?.areas || []).map(a=>[a,a])],styleFocus)+'</label>'+(keeper?'':'<label>Level'+picker('levelFilter','Level',levelChoices,levelFilter)+'</label>')+'</div>'+
     '<div class="scout-filters"><label>Age under<input id="ageLimit" type="number" min="16" max="60" placeholder="Any age" value="'+ageLimit+'"></label>'+minutesControl()+'<label>Contract expires by<input id="contractLimit" type="date" value="'+contractLimit+'"></label><label class="toggle-label"><input id="sameStyle" type="checkbox" '+(sameStyle?'checked':'')+'>Same style cluster</label><label class="toggle-label"><input id="strictBudget" type="checkbox" '+(strictBudget?'checked':'')+'>Strictly below budget</label><label>Players per page'+namedPicker('shortlistSize','Players shown',[5,10,20,50],shortlistSize)+'</label></div>'+
-    table(['Rank','Player','Age','Minutes / sample','Contract expiry','Style match','Level','Market value','Savings','Compare'],rows,true)+(results.length?'':'<p class="empty">'+empty+'</p>')+pagination(simPage,results.length)+'</section>';
+    table(['Rank','Player','Age','Minutes / sample','Contract expiry','Style match','Level','Market value','Savings','Compare'],rows,true)+(results.length?'':!styles && !stylesFailed?skeleton('rows'):'<p class="empty">'+empty+'</p>')+pagination(simPage,results.length)+'</section>';
   for (const [id,change] of [['searchIn',v=>{allLeagues=v==='all';}],['styleFocus',v=>{styleFocus=v;}],['levelFilter',v=>{levelFilter=v;}]]) {
     if ($(id)) $(id).onchange=e=>{change(e.target.value);simPage=0;selectedId=null;renderSimilarity();$(id)?.focus({preventScroll:true});};
   }
@@ -456,7 +461,9 @@ function renderSimilarity() {
   if ($('chartToggle')) $('chartToggle').onclick=()=>{
     showBars=!showBars;
     renderSimilarity();
+    lastChart='';
     revealPanel(content.querySelector('.chart-wrap,.bar-panel'));
+    drawChart(content);
     $('chartToggle').focus({preventScroll:true});
   };
   bindMinutes(renderSimilarity);
@@ -476,6 +483,7 @@ function renderSimilarity() {
   $('budget').onchange=e=>{if(!e.target.reportValidity())return;budget=e.target.value===''?Infinity:Number(e.target.value);simPage=0;renderSimilarity();};
   content.querySelectorAll('[data-compare]').forEach(btn=>btn.onclick=()=>{selectedId=btn.dataset.compare;renderSimilarity();content.querySelector('[data-compare="'+selectedId+'"]').focus({preventScroll:true});});
   setPagination(false);
+  drawChart(content);
 }
 const normalized = str => str.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const searchLabels=new WeakMap();
@@ -500,10 +508,13 @@ function dismissDialog(dialog,after) {
   };
   if (!dialog.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return finish();
   dialog.classList.add('closing');
-  const move=dialog.animate([
+  // Closing a player back to a lineup or list returns the photo. Closing both screens does not.
+  const view=dialog===$('playerDialog') && openPlayer, avatar=view && view.avatar(view.kits[view.index]);
+  const photo=avatar && !(after && avatar.closest('dialog')) && closeWithPhoto(dialog,avatar);
+  const move=dialog.animate(photo?{opacity:[1,0]}:[
     {opacity:1,transform:'none'},
     {opacity:0,transform:'translateY(12px) scale(.985)'}
-  ],{duration:android?120:145,easing:'cubic-bezier(.4,0,1,1)'});
+  ],{duration:photo?190:android?120:145,easing:'cubic-bezier(.4,0,1,1)'});
   move.onfinish=finish;
 }
 for (const dialog of document.querySelectorAll('dialog')) {
@@ -766,10 +777,26 @@ function renderIdeal() {
   renderIdealResults();
 }
 
-let renderedView=null;
+let renderedView=null, linkTapped=false;
+const pageOrder=['#fixtures','#clubs','#table','#similarity','#ideal','#valuation','#register'];
 function render(){
-  const view = currentView();
-  if (everyLeague && view!=='#fixtures' && league!==chosenLeague) {setLeague(chosenLeague.id);return;}
+  const view=currentView(), tapped=linkTapped;
+  linkTapped=false;
+  const draw=()=>everyLeague && view!=='#fixtures' && league!==chosenLeague?setLeague(chosenLeague.id):drawPage(view);
+  if (!renderedView || renderedView===view) return draw();
+  turnPage(()=>{
+    draw();
+    if (tapped) window.scrollTo(0,0);
+  },pageOrder.indexOf(view)-pageOrder.indexOf(renderedView) || 1);
+}
+// A new tab opens at its top. Tapping the open tab again goes back up. The browser's back button keeps its own place.
+document.addEventListener('click',event=>{
+  const link=event.target.closest?.('a[href^="#"]');
+  if (!link) return;
+  if (link.getAttribute('href')!==currentView()) linkTapped=true;
+  else window.scrollTo({top:0,behavior:canMove()?'smooth':'auto'});
+});
+function drawPage(view){
   if (view!=='#fixtures') stopSoundTest();
   const register = view === '#register', value = isValue(), clubs = view === '#clubs';
   $('heading').textContent=clubs?'Current squads':register?atHome()?'Squad register':'Squad lists':value?'Transfer value estimator':'Player similarity finder';
@@ -796,16 +823,15 @@ function render(){
   $('valNav').setAttribute('aria-current',value?'page':'false');
   $('registerNav').setAttribute('aria-current',register?'page':'false');
   if(fixtures) renderFixtures();
-  else if(!players.length && !clubs && !standings)content.innerHTML='<p class="empty">Loading '+escapeText(league.name)+' players…</p>';
+  else if(!players.length && !clubs && !standings)content.innerHTML=skeleton(view==='#similarity'?'finder':'people','Loading '+escapeText(league.name)+' players…');
   else if(ideal)renderIdeal();else if(standings)renderTablePage();else if(clubs)renderClubs();else if(register)renderRegister();else if(value)renderValuation();else renderSimilarity();
   if (everyLeague && renderedView!==view) {
     paintLeague();
     if (!fixtures && clubFeed) showLiveCount(scoredSchedule().filter(f=>f.started && !isFinal(f)).length);
   }
-  if (renderedView && renderedView!==view) revealPanel(content);
   renderedView=view;
 }
-window.addEventListener('hashchange',render);render();
+window.addEventListener('hashchange',render);render();watchLoading();
 
 const cacheKey = 'touchline-season-'+seasonConfig.key+'-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
@@ -1000,6 +1026,11 @@ const openedLeagues=new Map();
 function setLeague(id) {
   const next=leagueOf(id);
   if (next===league) return;
+  // A match picked from All leagues borrows its league while that page stays on screen.
+  if (onAllLeagues()) swapLeague(next);
+  else turnPage(()=>swapLeague(next));
+}
+function swapLeague(next) {
   for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
   openedLeagues.set(league.id,{clubs:clubFeed,season:{schema:1,season:seasonConfig.label,league:league.id,
     players:modelPlayers,registry,published,stability,detailKeys}});
@@ -1011,12 +1042,12 @@ function setLeague(id) {
   }
   const saved=openedLeagues.get(league.id);
 
-  clubFeed=null; liveForm=new Map(); liveStandings=null; selectedClub=3; selectedMatch='';
+  clubFeed=null; liveForm=new Map(); liveStandings=null; clubsFailed=false; selectedClub=3; selectedMatch='';
   scoreReads.clear();
   resultsRequest=0; resultsChecked=0; fixtureRequestStarted=0; clubsChecked=0;
   clearTimeout(resultsTimer); resultsTimer=null;
   fixtureList=null; fixtureChecked=0; fixtureValidUntil=0; fixtureClub=0; fixtureRound=0; fixtureLimit=12;
-  fixtureHistory=false; fixtureScreen=null; fixtureMarkup=null; stageMarkup=''; sideMarkup=''; fixtureWaiting=true;
+  fixtureHistory=false; fixtureScreen=null; fixtureMarkup=null; stageMarkup=''; fixtureWaiting=true;
   setTimeout(()=>{
     if (league===next) fixtureWaiting=false;
     if (onFixturePage() && !fixtureChecked) drawSchedule();
@@ -1043,9 +1074,7 @@ function setLeague(id) {
     refreshClubFeed(true);
     if (atHome()) {lastCheck=0;checkSeason();} else openLeagueData();
   });
-  if (listed) return;
-  window.scrollTo(0,0);
-  revealPanel(content);
+  if (!listed) window.scrollTo(0,0);
 }
 async function checkSeason() {
   if (document.hidden || Date.now()-lastCheck < (latestMatches>modelMatches?60000:5*60*1000)) return;

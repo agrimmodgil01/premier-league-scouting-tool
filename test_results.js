@@ -14,7 +14,11 @@ const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHom
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
 // Display helpers from scripts a test may not load. A script that is loaded replaces its own.
 const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
-  lineupPhoto:()=>'',crestImage:()=>'',groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){},...leagueHelpers};
+  lineupPhoto:()=>'',crestImage:()=>'',groundImage:()=>'',sideSwitch:()=>'',bindSideSwitch(){},stageDialog(){},
+  // Movement is drawn after the page is in place, so most tests only need its plain result.
+  skeleton:(shape,label='')=>label,turnPage:change=>change(),changeGround:(image,change)=>change(),drawScores:(host,draw)=>draw(),
+  drawTable:(host,html)=>{host.innerHTML=html;},drawChart(){},drawBars(){},openWithPhoto(){},closeWithPhoto:()=>false,canMove:()=>false,
+  slideIn(){},landPhoto:null,leavingPage:null,lastChart:'',...leagueHelpers};
 pageHelpers.clubLook=code=>pageHelpers.teamThemes.find(t=>t.code===code);
 function createContext(values) {
   for (const key of Object.keys(pageHelpers)) values[key]??=pageHelpers[key];
@@ -2245,4 +2249,81 @@ test('the opening screen leaves when the app is ready, or by itself if the app i
   assert.equal(stuck.splash.isConnected,false);
   stuck.window.closeLaunch(); // Arriving late does nothing.
   assert.equal(stuck.fade.onfinish,undefined);
+});
+
+// Movement with a tiny page: elements record what was animated.
+function motionScope(extra={}) {
+  const moves=[], scope=createContext({window:{matchMedia:()=>({matches:scope.moving}),scrollY:0},document:{hidden:false,body:{animate(){}},addEventListener(){},
+    documentElement:{hasAttribute:()=>false}},getComputedStyle:()=>({fontSize:'12px'}),setTimeout(){},moves,clubLook:()=>({kit:'#aa0000'}),...extra});
+  scope.moving=true;
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/motion.js','utf8'),scope);
+  return scope;
+}
+test('a score rolls when it changes, and only a live goal calls it out',()=>{
+  const scope=motionScope();
+  const label={dataset:{clock:'7'},style:{setProperty(){}}};
+  const text={dataset:{},textContent:'1 – 0',nextElementSibling:label,closest:()=>null};
+  const host={querySelectorAll:()=>[text]}, rolled=[];
+  const roll=vm.runInContext('rollScore',scope);
+  vm.runInContext('rollScore=(...args)=>rolled.push(args.slice(1))',Object.assign(scope,{rolled}));
+  const draw=score=>scope.drawScores(host,()=>{text.textContent=score;});
+  draw('1 – 0');
+  assert.equal(rolled.length,0);
+  draw('2 – 0');
+  assert.equal(JSON.stringify(rolled),'[[[1,0],[2,0]]]');
+  scope.moving=false;
+  draw('3 – 0');
+  assert.equal(text.textContent,'3 – 0');
+  assert.equal(rolled.length,1);
+
+  const digit={firstChild:{animate:()=>({})},lastChild:{animate:()=>({})}};
+  const match={querySelectorAll:()=>[]};
+  const shown={dataset:{},nextElementSibling:label,querySelectorAll:()=>[digit],closest:q=>q.startsWith('.fixture-row')?match:null};
+  const goal=(old,score,age)=>{
+    delete label.dataset.goal;
+    vm.runInContext('scoresSince=Date.now()-'+age,scope);
+    roll(shown,old,score);
+    return 'goal' in label.dataset;
+  };
+  assert.equal(goal([1,0],[2,0],60000),true);
+  assert.equal(goal([1,0],[2,0],3000),false,'a saved score catching up');
+  assert.equal(goal([2,0],[1,0],60000),false,'a goal taken away');
+  assert.equal(goal([0,0],[2,1],60000),false,'several goals at once');
+  assert.match(shown.innerHTML,/<span class="digit"><span aria-hidden="true">0<\/span><span>2<\/span><\/span> – /);
+});
+
+test('the league table redraws only when it changes and keeps its scroll position',()=>{
+  const scope=motionScope();
+  scope.moving=false;
+  let writes=0;
+  const list={scrollLeft:40,scrollTop:0}, panel={querySelector:()=>list};
+  const host={querySelector:q=>q.endsWith('.scroll')?list:panel,set innerHTML(html){writes++;list.scrollLeft=0;}};
+  scope.drawTable(host,'a');
+  assert.equal(list.scrollLeft,40);
+  scope.drawTable(host,'a');
+  assert.equal(writes,1);
+  scope.drawTable(host,'b');
+  assert.equal(writes,2);
+});
+
+test('a page changes at once without movement, and an inner change joins the outer one',()=>{
+  const scope=motionScope(), done=[];
+  scope.moving=false;
+  scope.turnPage(()=>done.push('still'),1);
+  vm.runInContext('turning=true',scope);
+  scope.moving=true;
+  scope.turnPage(()=>done.push('inner'));
+  assert.deepEqual(done,['still','inner']);
+});
+
+test('every loading shape is drawn and names what is loading',()=>{
+  const scope=motionScope();
+  for (const shape of vm.runInContext('Object.keys(boneShapes)',scope)) {
+    const html=vm.runInContext('skeleton('+JSON.stringify(shape)+',"Loading it…")',scope);
+    assert.match(html,/role="status">Loading it…</);
+    assert.ok(html.includes('class="bone'),shape);
+  }
+  const files=fs.readdirSync(__dirname+'/dist').filter(f=>f.endsWith('.js') && f!=='players.js').map(f=>fs.readFileSync(__dirname+'/dist/'+f,'utf8')).join('\n');
+  const used=new Set(Array.from(files.matchAll(/(?:skeleton|clubsWaiting)\('(\w+)'/g),m=>m[1]));
+  for (const shape of used) assert.ok(vm.runInContext('Object.hasOwn(boneShapes,"'+shape+'")',scope),shape);
 });

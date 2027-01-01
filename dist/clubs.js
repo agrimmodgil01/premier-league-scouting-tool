@@ -69,6 +69,9 @@ function refreshVisibleTable() {
   if (openGame?.tab==='table') paintMatch();
 }
 
+// Shapes of the page while a league's clubs load, or a message when they cannot.
+let clubsFailed=false;
+const clubsWaiting=(shape,label)=>clubsFailed?'<p class="empty">Club data is unavailable. Reconnect to load data.</p>':skeleton(shape,label);
 function displayStandings() {
   clearTimeout(tableExpiry);
   const base=liveStandings || clubFeed?.standings;
@@ -95,15 +98,14 @@ function renderLeagueTable() {
   const standings=displayStandings();
   $('subtitle').textContent=standings?.liveCount?'Positions if every match ended now.':
     'Standings from completed matches in the '+seasonConfig.label+' season.';
-  const offset=board.querySelector('.league-table .scroll')?.scrollLeft;
-  board.innerHTML=leagueTableMarkup([],standings);
-  if (offset && standings) board.querySelector('.league-table .scroll').scrollLeft=offset;
+  drawTable(board,leagueTableMarkup([],standings));
 }
 
 const historyDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',
   hour:'2-digit',minute:'2-digit',second:'2-digit',timeZoneName:'short'});
 function leagueTableMarkup(highlights=[],standings=liveStandings || clubFeed?.standings) {
   if (!standings) {
+    if (!clubFeed) return clubsWaiting('table','Loading '+escapeText(league.name)+' table…');
     return '<p class="empty">Standings are unavailable. Reconnect to load the latest table.</p>';
   }
   const names = new Map(clubFeed.clubs.map(c=>[c.code,c.name]));
@@ -371,7 +373,7 @@ function recentResults(club, names) {
 
 function renderClubs() {
   if (!clubFeed) {
-    content.innerHTML='<p class="empty">Loading club squads…</p>';
+    content.innerHTML=clubsWaiting('squad','Loading club squads…');
     return;
   }
   const club = clubFeed.clubs.find(c=>c.code===selectedClub) || clubFeed.clubs[0];
@@ -467,8 +469,11 @@ async function refreshClubFeed(force=false) {
     }
   } catch { /* Keep the last verified feed when offline. */ }
   finally { clearTimeout(timer); }
-  if (source===league && !clubFeed && ['#clubs','#fixtures'].includes(currentView()))
-    content.innerHTML='<p class="empty">Club data is unavailable. Reconnect to load data.</p>';
+  if (source!==league) return;
+  clubsFailed=!clubFeed;
+  if (!clubsFailed || !['#clubs','#fixtures','#table'].includes(currentView())) return;
+  $('nextMatch').replaceChildren();
+  render();
 }
 
 async function startClubUpdates() {

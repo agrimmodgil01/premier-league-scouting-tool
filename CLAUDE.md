@@ -27,6 +27,7 @@ Despite the name, edit it by hand. There is no bundler, framework or npm install
 Scripts are classic scripts sharing one global scope, loaded in the order in `index.html`:
 
 - `season.js`: every season-specific date, ID and source link. Python (`season.py`), the Worker build and Gradle also parse it, so keep it as strict JSON
+- `motion.js`: every movement and loading shape. New content is put in place first and the movement is drawn over it, so a tap never waits. Change a page inside `turnPage`, redraw scores inside `drawScores`, write league tables with `drawTable`, and show `skeleton(shape, label)` while something loads. Check `canMove()` before moving anything: it is false for reduced motion. While a page leaves, its old elements are still in the document; `$` skips them, `document.querySelector` does not
 - `leagues.js`: the league on screen, its switcher, and live data for leagues outside England. `pagePulse`, `pageSheets`, `pageCommentary` and `pageFixtures` turn a FotMob page into the shapes of the Premier League feeds, so the other scripts need no second version
 - `themes.js`, `theme-appearance.js`: themes for all 96 clubs, each with its `league` and, in `also`, other names to search by. The picker shows one league at a time. Python and Gradle also parse `themes.js`, so keep it as `const teamThemes = <strict JSON>;`
 - `fulltime.js`: final results, projected and historical tables, player totals after full time

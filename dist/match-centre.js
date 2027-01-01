@@ -481,13 +481,13 @@ function paintMatch() {
   const banner=team(home,0)+'<div><b>'+escapeText(scores?scores.join(' – '):'vs')+'</b><small '+(g.live?'data-clock="'+g.id+'" ':'')+'class="'+
     (g.live && fresh?'live-text':'')+'">'+status+'</small></div>'+team(away,1);
   if (openGame.banner!==banner) {
-    header.innerHTML=banner;
+    drawScores(header.parentElement || header,()=>{header.innerHTML=banner;});
     openGame.banner=banner;
   }
   $('dialog').querySelectorAll('[data-match-view]').forEach(b=>b.setAttribute('aria-pressed',String(tab===b.dataset.matchView)));
   function side(code,sheet) {
     return '<section><h3>'+escapeText(names.get(code))+'<small>'+escapeText(sheet?.formation || '')+'</small></h3>'+
-      (sheet?lineupPitch(sheet,true)+benchList(sheet,true):'<p>'+(pending?'Loading lineup…':'Confirmed lineup unavailable.')+'</p>')+'</section>';
+      (sheet?lineupPitch(sheet,true)+benchList(sheet,true):pending?skeleton('pitch','Loading lineup…'):'<p>Confirmed lineup unavailable.</p>')+'</section>';
   }
   let html='';
   if (tab==='lineups') {
@@ -504,14 +504,14 @@ function paintMatch() {
     const events=report?.events?.length?[...report.events].sort((a,b)=>eventMinute(a)-eventMinute(b)):fixtureActions(g);
     openGame.timeline=events;
     html=events.length?'<ol class="match-log">'+events.map((e,i)=>timelineEntry(e,home,away,i)).join('')+'</ol>':
-      '<p class="empty">'+(pending?'Checking events…':'No events reported yet.')+'</p>';
+      pending?skeleton('lines','Checking events…'):'<p class="empty">No events reported yet.</p>';
   } else {
     const rows=Object.entries({...report?.stats,...(g.live?scoreFeeds.get(g.id)?.stats:{})});
     html=rows.length?'<div class="match-stats">'+rows.map(([key,[a,b]])=>{
       const left=parseFloat(a)||0,right=parseFloat(b)||0,share=left+right>0?100*left/(left+right):50;
       return '<div><b>'+escapeText(a??'–')+'</b><span>'+escapeText(key)+'</span><b>'+escapeText(b??'–')+
         '</b><i style="--share:'+Math.min(100,Math.max(0,share))+'%"></i></div>';
-    }).join('')+'</div>':'<p class="empty">'+(pending?'Loading statistics…':'Team statistics have not been published yet.')+'</p>';
+    }).join('')+'</div>':pending?skeleton('lines','Loading statistics…'):'<p class="empty">Team statistics have not been published yet.</p>';
   }
   if (openGame.html!==html) {
     swapMatchPanel($('matchView'),openGame,html);
