@@ -43,6 +43,7 @@ const warmSteps=[
   ()=>rehearseDialog($('leagueDialog'),drawLeagues),
   ()=>{if (currentView()!=='#clubs' && clubFeed) rehearse(clubPage(clubFeed.clubs.find(c=>c.code===selectedClub) || clubFeed.clubs[0],new Map(clubFeed.clubs.map(c=>[c.code,c.name]))));},
   ()=>{if (currentView()!=='#table') rehearse(leagueTableMarkup());},
+  warmSchedule,
   prepareThemesOnce,
   ()=>rehearseDialog($('themeDialog')),
   ()=>rehearseDialog($('dialog')),
@@ -50,6 +51,13 @@ const warmSteps=[
   warmPlayer,
   ()=>{if (stageMatch) rehearse(previewHeader(stageMatch.game,stageMatch.names)+previewForm(stageMatch));}
 ];
+// "All matches" behind the My club page.
+function warmSchedule() {
+  if (!onClubHome() || !clubFeed) return;
+  const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name])), now=Date.now();
+  const games=splitFixtures(scoredSchedule(),clubFeed.fplTeams,now).upcoming.slice(0,fixtureLimit);
+  rehearse(fixturePage()+'<section class="fixture-day"><div class="panel">'+games.map(g=>fixtureRow(g,'scheduled',names,{now})).join('')+'</div></section>');
+}
 // Ranking every player takes the longest, and needs the playing styles first.
 function warmFinder() {
   if (currentView()!=='#similarity' && players.length) rehearse(finderPage());

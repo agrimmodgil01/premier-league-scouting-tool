@@ -67,14 +67,22 @@ function showLiveCount(count) {
 // refresh on every return, and a new club snapshot rebuilds its filters.
 let fixtureScreen;
 function renderFixtures() {
+  drawClubSwitch();
   if (onAllLeagues()) {renderAllLeagues();return;}
   stopSoundTest();
+  if (choosingClub && onClubHome()) {renderClubChoice();return;}
   if (!clubFeed) {
     if (!clubsFailed) {
       $('nextMatch').innerHTML=skeleton('stage');
       stageMarkup=null;
     }
     content.innerHTML=clubsWaiting('fixtures','Loading '+escapeText(league.name)+' fixtures…');
+    return;
+  }
+  if (onClubHome()) {
+    renderClubHome();
+    pollLive();
+    if (Date.now()-fixtureChecked>30000) checkResults(true);
     return;
   }
   if (fixtureScreen?.feed===clubFeed && fixtureScreen.codes===clubCodes) {
@@ -95,8 +103,8 @@ function renderFixtures() {
 
 const timeZoneName=()=>new Intl.DateTimeFormat('en-GB',{timeZoneName:'short'}).formatToParts(new Date())
   .find(part=>part.type==='timeZoneName')?.value || 'local time';
-function buildFixtureScreen() {
-  content.innerHTML='<section class="panel fixture-tools"><div class="fixture-status">'+
+function fixturePage() {
+  return '<section class="panel fixture-tools"><div class="fixture-status">'+
     '<strong id="liveState" role="status"></strong><small>Local times · '+escapeText(timeZoneName())+' · <span id="fixtureChecked"></span></small></div>'+
     '<label>Club'+picker('fixtureClub','Club',[[0,'All clubs'],...clubFeed.clubs.map(c=>[c.code,c.name])],fixtureClub)+'</label>'+
     '<label>Matchweek'+picker('fixtureRound','Matchweek',[[0,'All weeks'],...Array.from({length:league.rounds},(_,i)=>[i+1,'Matchweek '+(i+1)])],fixtureRound)+'</label></section>'+
@@ -105,6 +113,9 @@ function buildFixtureScreen() {
     '<path d="M3 6h4m6 0h8M3 18h8m6 0h4"/><circle cx="10" cy="6" r="3"/><circle cx="14" cy="18" r="3"/></svg>Notification settings</button></div>'+
     '<div class="fixture-layout"><div><div class="match-switch" aria-label="Fixture list"><button id="upcomingList">Upcoming</button><button id="resultsList">Results</button></div>'+
     '<div id="fixtureBoard"></div></div><aside id="sideTable" aria-label="League table"></aside></div>';
+}
+function buildFixtureScreen() {
+  content.innerHTML=fixturePage();
   $('notificationSettings').onclick=openAlertSettings;
   function selectList(history) {
     if (history===fixtureHistory) return;
@@ -179,7 +190,7 @@ function drawSideTable() {
     window.scrollTo(0,0);
   };
 }
-sideTable?.addEventListener?.('change',()=>{if (onFixturePage()) drawSideTable();});
+sideTable?.addEventListener?.('change',()=>{if (onFixturePage()) onClubHome()?drawClubHome():drawSideTable();});
 
 function scoredSchedule() {
   return applyLatestScores(fixtureList || [...(clubFeed?.upcoming || []),...(clubFeed?.completed || [])]);
@@ -216,6 +227,7 @@ function patchSections(board,shown,sections) {
 
 function drawSchedule(filterChanged=false) {
   if (onAllLeagues()) {drawAllLeagues();return;}
+  if (onClubHome()) {drawClubHome();return;}
   if (!$('fixtureBoard') || !clubFeed) return;
   const now=Date.now(), fresh=now<fixtureValidUntil && navigator.onLine!==false;
   const names=new Map(clubFeed.clubs.map(c=>[c.code,c.name]));

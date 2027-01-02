@@ -10,7 +10,7 @@ const season={...JSON.parse(fs.readFileSync(__dirname+'/dist/season.js','utf8').
 // The Premier League is the league on screen unless a test opens another one.
 const leagueHelpers={league:season.leagues[0],homeLeague:season.leagues[0],atHome:()=>true,leagueOf:()=>season.leagues[0],pagedMatches:new Map(),pollScores(){},
   pulseLife:()=>30000,pageQuiet:()=>false,rememberMatches(){},noteNextKickoff(){},setLeague(){},
-  onAllLeagues:()=>false,pollAllLeagues(){}};
+  onAllLeagues:()=>false,pollAllLeagues(){},onClubHome:()=>false,drawClubSwitch(){},drawClubHome(){}};
 const seasonSource='const seasonConfig='+JSON.stringify(season)+';';
 // Display helpers from scripts a test may not load. A script that is loaded replaces its own.
 const pageHelpers={teamThemes:JSON.parse(fs.readFileSync(__dirname+'/dist/themes.js','utf8').trim().slice('const teamThemes = '.length,-1)),
@@ -2742,4 +2742,74 @@ test('a tapped deal opens its player, and players outside the season data go by 
   assert.equal(opened[2][1].avatar('fotmob-5'),'photo 2');
   for (const html of [scope.dealCard({...scope.now[0],date:'2027-01-01'}),scope.row({...scope.now[0],date:'2027-01-01'})])
     assert.match(html,/<li class="deal[^>]* data-deal.*<button type="button" class="deal-name">New Man</);
+});
+
+function clubScope(values={}) {
+  const root={dataset:{theme:'default'}}, saved={};
+  const scope=transferScope();
+  Object.assign(scope,{root,saved,everyLeague:false,onFixturePage:()=>true,themesById:new Map(pageHelpers.teamThemes.map(t=>[t.id,t])),android:false,
+    document:{addEventListener(){},documentElement:root},localStorage:{getItem:key=>saved[key] ?? null,setItem:(key,value)=>{saved[key]=value;}},
+    formFor:club=>club.form || [],ordinal:n=>n+'th',bellButton:game=>'[bell '+game.id+']',shortDay:new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'}),
+    fixtureTime:new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'UTC'}),nativeAlert(){},...values});
+  delete scope.onClubHome;
+  vm.runInContext(fs.readFileSync(__dirname+'/dist/my-club.js','utf8'),scope);
+  return scope;
+}
+test('my club follows the theme until one is chosen, and shows only with its own league',()=>{
+  const scope=clubScope(), shown=()=>vm.runInContext('onClubHome()',scope);
+  assert.equal(scope.myClub(),null);
+  assert.equal(shown(),false);
+  scope.root.dataset.theme='arsenal';
+  assert.equal(scope.myClub().code,3);
+  assert.equal(shown(),true);
+  vm.runInContext('savedClub=8634',scope);
+  assert.equal(scope.myClub().name,'Barcelona');
+  assert.equal(shown(),false);
+  vm.runInContext("league=seasonConfig.leagues.find(l=>l.id==='laliga')",scope);
+  assert.equal(shown(),true);
+  scope.everyLeague=true;
+  assert.equal(shown(),false);
+  // Someone who prefers every match keeps that after a restart.
+  const again=clubScope({localStorage:{getItem:key=>key==='touchline-fixtures-view'?'all':null}});
+  again.root.dataset.theme='arsenal';
+  assert.equal(vm.runInContext('onClubHome()',again),false);
+});
+const clubDay=Date.parse('2026-12-30T20:00Z');
+const clubExample=()=>{
+  const names=new Map([[3,'Arsenal'],[54,'Fulham'],[94,'Brentford']]);
+  return {names,club:{code:3,name:'Arsenal',medical:{players:[{id:'1',name:'Fit <b>',status:'Doubtful',note:'Thigh injury - 50% chance of playing'},{id:'2',name:'Zed',status:'Out',note:'Ill'}]},
+    form:[{home:54,away:3,scores:[1,2]},{home:3,away:94,scores:[1,1]},{home:3,away:54,scores:[0,4]}]},
+  games:[{id:'1',home:54,away:3,time:clubDay,scores:[1,2]},{id:'2',home:3,away:94,time:clubDay+7*864e5,scores:null}]};
+};
+test('the club page gives scores from the side of the club and form with the latest on the right',()=>{
+  const scope=clubScope(), {club,names,games}=clubExample();
+  const away=scope.homeGame(games[0],club,names), home=scope.homeGame(games[1],club,names);
+  assert.match(away,/<strong>Fulham<\/strong><small>Away · 30 Dec<\/small>.*<b>2 – 1<\/b><i class="form-dot W" aria-label="Won">/);
+  assert.match(home,/Brentford<\/strong><small>Home · Wed 6 Jan, 20:00<\/small>/);
+  assert.match(home,/\[bell 2\]/);
+  assert.match(scope.formDots(club),/aria-label="Last 3: lost, drawn, won"/);
+  const {rows,more}=scope.homeFitness(club,1);
+  assert.match(rows,/Zed.*fit-tag out/);
+  assert.equal(more,'All 2');
+  assert.match(scope.homeFitness(club,2).rows,/Fit &lt;b&gt;<\/strong><small>Thigh injury · 50% chance of playing/);
+});
+test('the short table keeps five places with the club in view',()=>{
+  const scope=clubScope(), rows=Array.from({length:20},(_,i)=>({code:i+1,position:i+1,points:60-i,goalsFor:20-i,goalsAgainst:10}));
+  const names=new Map(rows.map(r=>[r.code,'Club '+r.code]));
+  const shown=code=>Array.from(scope.homeTable({code},names,{rows}).matchAll(/data-open-squad="(\d+)"/g),m=>Number(m[1]));
+  assert.deepEqual(shown(1),[1,2,3,4,5]);
+  assert.deepEqual(shown(10),[8,9,10,11,12]);
+  assert.deepEqual(shown(20),[16,17,18,19,20]);
+});
+test('club news names the outlet and keeps to stories about the club',()=>{
+  const scope=clubScope(), {club}=clubExample(), at=Date.now()-2*3600000;
+  scope.rows=[{title:'Arsenal <eye> Jones',text:'',url:'https://e/1',by:'A Writer',at},{title:'Chelsea sign Smith',text:'Arsenal wanted him',url:'https://e/2',at}];
+  assert.match(scope.homeNews(club,3),/Loading transfer news/);
+  vm.runInContext("stories.set('bbc',rows);for(const o of outlets)transferReads.set('rumours/'+o.id,{at:1})",scope);
+  scope.newsArrived();
+  const html=scope.homeNews(club,3);
+  assert.match(html,/href="https:\/\/e\/1" target="_blank" rel="noopener noreferrer"/);
+  assert.match(html,/Arsenal &lt;eye&gt; Jones<\/strong><small>BBC Sport · A Writer · 2h ago/);
+  assert.doesNotMatch(html,/Chelsea/);
+  assert.match(scope.homeNews({code:54,name:'Fulham'},3),/No Fulham stories/);
 });

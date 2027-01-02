@@ -129,6 +129,7 @@ function setupThemePicker() {
     paintLeague();
     try { localStorage.setItem('touchline-theme', id); } catch { /* Keep this session's selection. */ }
     syncThemeIcon();
+    if (!savedClub) clubChanged();
   };
   return prepare;
 }
@@ -875,7 +876,7 @@ function drawPage(view){
   }
   renderedView=view;
 }
-window.addEventListener('hashchange',render);render();watchLoading();watchScroll();
+window.addEventListener('hashchange',render);render();watchLoading();watchScroll();tellWidgets();
 
 const cacheKey = 'touchline-season-'+seasonConfig.key+'-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.
@@ -1092,7 +1093,7 @@ function swapLeague(next) {
   resultsRequest=0; resultsChecked=0; fixtureRequestStarted=0; clubsChecked=0;
   clearTimeout(resultsTimer); resultsTimer=null;
   fixtureList=null; fixtureChecked=0; fixtureValidUntil=0; fixtureClub=0; fixtureRound=0; fixtureLimit=12;
-  fixtureHistory=false; fixtureScreen=null; fixtureMarkup=null; stageMarkup=''; stageMatch=null; fixtureWaiting=true;
+  fixtureHistory=false; fixtureScreen=null; fixtureMarkup=null; homeDrawn=null; clubStories={code:0,list:[]}; stageMarkup=''; stageMatch=null; fixtureWaiting=true;
   setTimeout(()=>{
     if (league===next) fixtureWaiting=false;
     if (onFixturePage() && !fixtureChecked) drawSchedule();

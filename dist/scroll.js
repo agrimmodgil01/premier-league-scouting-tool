@@ -47,7 +47,7 @@ function namePage() {
     disc.replaceWith(document.querySelector('.league-pick .league-disc').cloneNode(true));
   }
   setText(title,pageNames[view] || $('registerNav').lastElementChild.textContent);
-  setText(detail,view==='fixtures'?dayInView?.isConnected?dayInView.querySelector('h2').textContent:'':
+  setText(detail,view==='fixtures'?onClubHome()?myClub()?.name || '':dayInView?.isConnected?dayInView.querySelector('h2').textContent:'':
     view==='clubs'?clubFeed?.clubs.find(c=>c.code===selectedClub)?.name || '':
     view==='table'?tableView==='players'?'Players':$('tableBoard')?.querySelector('h2')?.textContent || '':
     view==='transfers'?scrolling.tabs?.querySelector('[aria-pressed=true]')?.textContent || '':'');

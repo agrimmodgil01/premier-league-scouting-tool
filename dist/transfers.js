@@ -309,11 +309,12 @@ function loadTransfers() {
       if (source!==league) return;
       if (onTransfers()) return drawTransfers();
       clearTimeout(warmingTransfers);
-      warmingTransfers=setTimeout(()=>warmUp([warmTransfers]),300);
+      warmingTransfers=setTimeout(()=>warmUp([warmTransfers,newsArrived]),300);
     });
   };
   read('transfers/'+source.fotmob,({deals:list})=>Array.isArray(list) && !!deals.set(source.id,list));
   for (const {id} of leagueOutlets(source)) read('rumours/'+id,({items})=>Array.isArray(items) && !!stories.set(id,items));
 }
-document.addEventListener('visibilitychange',()=>{if (onTransfers()) loadTransfers();});
-setInterval(()=>{if (onTransfers()) loadTransfers();},60000);
+const readingNews=()=>onTransfers() || onClubHome();
+document.addEventListener('visibilitychange',()=>{if (readingNews()) loadTransfers();});
+setInterval(()=>{if (readingNews()) loadTransfers();},60000);
