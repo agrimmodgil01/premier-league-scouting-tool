@@ -155,10 +155,11 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
 #pagePill.shown{transform:none}#pagePill:hover{color:var(--white)}
 #pagePill strong{flex:none;font-weight:650;letter-spacing:-.02em}#pagePill>span:last-child{flex:1;min-width:0;overflow:hidden;color:var(--soft);font-size:13.5px;text-align:right;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:1021px){
-  header::before{content:"";position:absolute;z-index:-1;top:-14px;left:0;right:0;height:136px;background:linear-gradient(var(--bg) 96px,color-mix(in srgb,var(--bg) 62%,transparent) 112px,transparent);opacity:0;pointer-events:none;will-change:transform,opacity}
-  header.moved::before{opacity:1}header.away::before{transform:translateY(-34px)}
+  /* The league table beside the fixtures stays in view, so it lies between this shade and the bar. */
+  #lowShade{display:block;position:fixed;z-index:48;top:0;left:0;right:0;height:136px;background:linear-gradient(var(--bg) 96px,color-mix(in srgb,var(--bg) 62%,transparent) 112px,transparent);opacity:0;pointer-events:none;will-change:transform,opacity}
+  .moved~#lowShade{opacity:1}.away~#lowShade{transform:translateY(-34px)}
   .bar{will-change:transform,opacity}.away .bar{opacity:0;transform:translateY(-12px);pointer-events:none}
-  #sideTable{z-index:51}
+  #sideTable{z-index:49}
 }
 @media(max-width:1020px){
   #lowShade{display:block;position:fixed;z-index:39;left:0;right:0;bottom:0;height:128px;background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 78%,transparent) 32%,var(--bg) 56%);pointer-events:none}
@@ -186,7 +187,7 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
 #scorePill img{width:27px;height:27px;object-fit:contain}#scorePill b{font-size:21px;font-weight:700;letter-spacing:-.03em;white-space:nowrap}
 #scorePill small{position:absolute;right:18px;color:var(--soft);font-size:12.5px}#scorePill .live-text{padding:1px 8px;border-radius:10px;background:#ff5a52;color:#fff;font-weight:700}
 @media(prefers-reduced-motion:no-preference){
-  .capsule,header::before,.bar,#topShade i{transition:transform .15s cubic-bezier(.3,.7,.2,1),opacity .11s ease-out}
+  .capsule,#lowShade,.bar,#topShade i{transition:transform .15s cubic-bezier(.3,.7,.2,1),opacity .11s ease-out}
   #content>.match-switch,.fixture-layout>div>.match-switch,#scoutSwitch{transition:opacity .11s ease-out}
   @media(max-width:1020px){.bar nav{transition:transform .15s cubic-bezier(.3,.7,.2,1),opacity .11s ease-out}}
 }
@@ -409,8 +410,11 @@ button.pitch-player:hover .pitch-name{color:var(--accent)}
 .fixture-tools label{min-width:0;font-size:0}
 .fixture-layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;align-items:start;gap:22px}
 .fixture-layout>div{min-width:0}
-#sideTable{position:sticky;top:96px}
-#sideTable .league-table{margin:0}#sideTable .scroll{max-height:calc(100dvh - 250px);min-height:340px;scrollbar-width:thin;scrollbar-color:#ffffff3d transparent}
+/* Short enough to fit between the bar and the footer, which would otherwise push it up at the end of the page. */
+#sideTable{position:sticky;top:96px;display:flex;flex-direction:column;max-height:calc(100dvh - 200px)}#sideTable>*{flex:none}
+#sideTable .league-table{flex:0 1 auto;display:flex;flex-direction:column;min-height:0;margin:0}#sideTable .league-table>*{flex:none}
+@media(max-height:500px){#sideTable{position:static;max-height:360px}}
+#sideTable .league-table>.scroll{flex:0 1 auto;min-height:0;scrollbar-width:thin;scrollbar-color:#ffffff3d transparent}
 #sideTable :is(td,th){padding:9px 8px;font-size:14px}#sideTable :is(td,th):first-child{padding-left:18px}#sideTable :is(td,th):last-of-type{position:static;padding-right:18px;background:none}
 #sideTable :is(td,th):is(:nth-child(n+4):nth-child(-n+8)){display:none}
 /* Long club names wrap so that the points stay in view. */

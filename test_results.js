@@ -2502,6 +2502,13 @@ test('the bars follow the direction of a scroll, not every small movement',()=>{
   assert.equal(go(0,0),'- -');
 });
 
+test('the league table beside the fixtures stays clear of the bar',()=>{
+  const css=fs.readFileSync(__dirname+'/dist/style.css','utf8'), layer=name=>+css.match(new RegExp('\\n *'+name+'\\{[^}]*z-index:(\\d+)'))[1];
+  assert.ok(layer('#lowShade')<layer('#sideTable') && layer('#sideTable')<layer('header'));
+  // Its place under the bar and a footer on two lines take 198 pixels of the window.
+  assert.ok(+css.match(/#sideTable\{[^}]*max-height:calc\(100dvh - (\d+)px\)/)[1]>=198);
+});
+
 test('nothing blurs what is behind it, and the bars move without new layouts',()=>{
   const css=fs.readFileSync(__dirname+'/dist/style.css','utf8');
   assert.doesNotMatch(css,/backdrop-filter/);
