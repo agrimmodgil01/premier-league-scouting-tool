@@ -46,11 +46,21 @@ const warmSteps=[
   prepareThemesOnce,
   ()=>rehearseDialog($('themeDialog')),
   ()=>rehearseDialog($('dialog')),
+  ()=>{reportsNaming(clubFeed,'');},
+  warmPlayer,
   ()=>{if (stageMatch) rehearse(previewHeader(stageMatch.game,stageMatch.names)+previewForm(stageMatch));}
 ];
 // Ranking every player takes the longest, and needs the playing styles first.
 function warmFinder() {
   if (currentView()!=='#similarity' && players.length) rehearse(finderPage());
+}
+// The player screen without its pictures, so nothing is downloaded for a player nobody has opened.
+function warmPlayer() {
+  const kit=players.find(p=>p.minutes && p.kit)?.kit, sections=$('playerBody').querySelectorAll('section');
+  if (!kit || openPlayer) return;
+  rehearseDialog($('playerDialog'),()=>playerSections({names:new Map(),games:playerAppearances(clubFeed,kit)},kit)
+    .forEach((html,i)=>{sections[i].innerHTML=html.replace(/ (src|onerror)="[^"]*"/g,'');}));
+  for (const section of sections) section.textContent='';
 }
 // Headlines arrive later than everything else. Matching them to clubs and players is the slow part of their page.
 function warmTransfers() {

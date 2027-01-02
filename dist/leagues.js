@@ -49,7 +49,7 @@ async function livePage(path) {
   const until=Math.min(Number(response.headers.get('X-Fresh-Until')) || 0,Date.now()+(path.startsWith('match/')?600000:3600000));
   let page;
   // The website reads these sources for the app too, and answers with plain data.
-  if (pagesHost || /^(scores|transfers|rumours)\//.test(path)) page=await response.json();
+  if (pagesHost || /^(scores|transfers|rumours|player)\//.test(path)) page=await response.json();
   else {
     const data=(await response.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
     page=data?JSON.parse(data[1]).props.pageProps:null;

@@ -30,11 +30,12 @@ class StreamlitTests(unittest.TestCase):
         exec(source[source.index("def live_page("):source.index("# Leagues outside England read one page")], scope)
         self.assertEqual(scope["live_page"]("league/87"), "league 87")
         self.assertEqual(scope["live_page"]("scores/87"), "scores 87")
-        for path in ("transfers/47", "transfers/87", "rumours/espn"):
+        for path in ("transfers/47", "transfers/87", "rumours/espn", "player/501568"):
             self.assertEqual(scope["live_page"](path), "news " + path)
         self.assertEqual(scope["live_page"]("match/5868133")["general"]["leagueId"], 87)
         for path in ("scores/47", "league/47", "league/88", "league/x", "match/5868134", "match/../x", "table", "",
-                     "transfers/88", "rumours/../x", "rumours/"):
+                     "transfers/88", "rumours/../x", "rumours/",
+                     "player/0", "player/123456789", "player/1/2"):
             self.assertIsNone(scope["live_page"](path), path)
 
 

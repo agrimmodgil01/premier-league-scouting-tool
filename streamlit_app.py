@@ -269,9 +269,9 @@ def quick_scores(number):
         return None
 
 
-@st.cache_data(ttl=120, max_entries=16, show_spinner=False)
+@st.cache_data(ttl=120, max_entries=40, show_spinner=False)
 def transfer_news(path):
-    """Transfer stories and deals, which the website has already read and sorted."""
+    """Transfer stories, deals and the players in them, which the website has already read and sorted."""
     try:
         return fetch(f"https://touchline-pl.pages.dev/live/{path}")
     except (OSError, ValueError):
@@ -286,7 +286,8 @@ def live_page(path):
     if kind == "scores" and number.isdigit() and int(number) in others:
         return quick_scores(int(number))
     if (kind == "transfers" and number in [str(league["fotmob"]) for league in SEASON["leagues"]]
-            or kind == "rumours" and re.fullmatch(r"[a-z]{2,12}", number)):
+            or kind == "rumours" and re.fullmatch(r"[a-z]{2,12}", number)
+            or kind == "player" and re.fullmatch(r"[1-9][0-9]{0,7}", number)):
         return transfer_news(f"{kind}/{number}")
     if kind == "match" and re.fullmatch(r"[0-9]{7}", number):
         page = match_payload(number)
@@ -301,7 +302,7 @@ export default function({data, setStateValue}) {
     const dashboard = () => document.querySelector('iframe[title="Farpost. scouting dashboard"]')?.contentWindow;
     const receive = event => {
         if (event.source !== dashboard() || event.data?.type !== 'touchline-check-page' ||
-            !/^((league|match|scores|transfers)\\/\\d{1,7}|rumours\\/[a-z]{2,12})$/.test(event.data.path)) return;
+            !/^((league|match|scores|transfers|player)\\/\\d{1,8}|rumours\\/[a-z]{2,12})$/.test(event.data.path)) return;
         // Requests in the same moment travel together, because a later value replaces an earlier one.
         waiting.add(event.data.path);
         ask();

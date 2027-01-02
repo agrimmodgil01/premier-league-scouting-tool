@@ -167,6 +167,29 @@ test('transfer deals are slimmed and checked against the league',async t=>{
   assert.equal(urls.length,2);
 });
 
+test('a player page keeps this season only and the competition with the most games',async t=>{
+  const stat=(localizedTitleId,statValue,statFormat='number',percentileRankPer90)=>({localizedTitleId,statValue,statFormat,percentileRankPer90});
+  const game=(date,playedInMatch=true)=>({matchDate:{utcTime:date},playedInMatch,isHomeTeam:false,homeScore:3,awayScore:1,opponentTeamId:9,opponentTeamName:'Lens',goals:1,assists:0,ratingProps:{rating:'7.5'}});
+  const data=(id,season,matches)=>({id,name:'New Man',primaryTeam:{teamId:8},positionDescription:{primaryPosition:{label:'Defensive Midfielder'}},
+    playerInformation:[{translationKey:'age_sentencecase',value:{numberValue:22,fallback:'22'}},{translationKey:'country_sentencecase',value:{fallback:'Italy'}}],
+    statSeasons:[{seasonName:season,tournaments:[{name:'Cup'}]}],firstSeasonStats:{topStatCard:{items:[stat('matches_uppercase','2')]},
+      statsSection:{items:[{items:[stat('successful_passes_accuracy','73.3','percent',51.2),stat('expected_goals','1.5','fraction')]}]}},
+    mainLeague:{leagueName:'League',season:'2026/2027',stats:[{localizedTitleId:'matches_uppercase',value:matches}]},
+    recentMatches:[game('2026-12-01T15:00:00Z'),game('2026-11-01T15:00:00Z',false),game('2026-05-01T15:00:00Z')]});
+  const pages={1:data(1,'2026/2027',1),2:data(2,'2026/2027',9),3:{...data(3,'2025/2026',0)},4:data(5,'2026/2027',1)};
+  const {get,urls}=client(t,url=>new Response('<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:{data:pages[url.match(/players\/(\d)/)[1]]}}})+'</script>'));
+  const read=async id=>(await get('/live/player/'+id)).json();
+  const first=await read(1);
+  assert.deepEqual([first.position,first.age,first.country,first.club],['MF',22,'Italy',8]);
+  assert.deepEqual(first.season,{name:'Cup',season:'2026/2027',stats:{successful_passes_accuracy:['73%',51],expected_goals:['1.50'],matches_uppercase:[2]}});
+  assert.deepEqual(first.matches,[{date:'2026-12-01T15:00:00Z',opponent:{id:9,name:'Lens'},scores:[1,3],goals:1,assists:0,rating:7.5}]);
+  assert.equal((await read(2)).season.name,'League');
+  assert.equal((await read(3)).season,null);
+  assert.equal((await get('/live/player/4')).status,502);
+  for (const path of ['/live/player/0','/live/player/123456789','/live/player/x','/live/player/1/2']) assert.equal((await get(path)).status,404,path);
+  assert.equal(urls.length,4);
+});
+
 test('rumours keep each headline, its link and its author, and drop what is not about transfers',async t=>{
   const now=Date.now(), at=hours=>new Date(now-hours*3600000).toISOString();
   const post=(title,uri,hours=1,extra={})=>({post:{author:{},record:{createdAt:at(hours)},embed:{external:{title,uri,description:'x'.repeat(400)}}},...extra});

@@ -1,6 +1,6 @@
 // Whatever a finger presses dims at once and comes back as it lifts. Only opacity changes, and it never fades:
 // a fade, a glow or an added element each cost a phone far more than the two frames this needs.
-const touchable='.leaders tbody tr,tr[data-squad],button:not(.club-link),a[href],summary,[data-player],label:has(>input[type=checkbox])';
+const touchable='.leaders tbody tr,tr[data-squad],[data-deal],button:not(.club-link,.deal-name),a[href],summary,[data-player],label:has(>input[type=checkbox])';
 const dim=host=>host.animate({opacity:[.6,.6]},{duration:1,fill:'forwards'});
 
 // A finger may be starting a scroll, so wait a moment before dimming. A quick tap dims as it ends.

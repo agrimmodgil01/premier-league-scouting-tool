@@ -156,14 +156,28 @@ function playerIndex() {
   }
   return knownPlayers.index;
 }
-// The Premier League's own photo is twice as detailed as FotMob's, so its players are found by ID, or by name at their club.
-function officialPhoto(deal) {
-  const clubs=[deal.from,deal.to].map(side=>dealClub(side.id)).filter(club=>club?.league===homeLeague.id).map(club=>club.code);
-  if (!atHome() || !clubs.length) return '';
+// A deal's player in the season data, by ID, or by name at a club in this league.
+function dealPlayer(deal) {
+  const clubs=[deal.from,deal.to].map(side=>dealClub(side.id)).filter(club=>club?.league===league.id);
+  if (!clubs.length) return null;
   const index=playerIndex(), name=plainName(deal.name);
-  const player=[String(deal.id),...clubs.map(code=>code+' '+name)].map(key=>index.get(key)).find(Boolean);
+  return [String(deal.id),...clubs.map(club=>club.code+' '+name)].map(key=>index.get(key)).find(Boolean);
+}
+// The Premier League's own photo is twice as detailed as FotMob's.
+function officialPhoto(deal) {
+  const player=atHome()?dealPlayer(deal):null;
   return player?.kit?cardPhotoUrl(player):'';
 }
+// Steps through the players in the list on screen. One with two deals shows the deal that was tapped.
+function showDeal(row) {
+  const rows=Array.from(row.parentElement.children), list=drawnTransfers.list, tapped=list[rows.indexOf(row)];
+  if (!tapped) return;
+  const kitOf=deal=>dealPlayer(deal)?.kit || visitorKit(deal), kits=list.map(kitOf), deals=new Map(), places=new Map();
+  for (const i of [rows.indexOf(row),...list.keys()]) if (!deals.has(kits[i])) { deals.set(kits[i],list[i]); places.set(kits[i],rows[i]); }
+  showPlayer(kitOf(tapped),{kits:[...new Set(kits)],deals,back:'Transfers',avatar:kit=>places.get(kit)?.querySelector('.card-photo:not([hidden]),.series-avatar')});
+}
+// Any part of a row opens the player. The name is the button that a keyboard or screen reader uses.
+const dealName=deal=>'<button type="button" class="deal-name">'+escapeText(deal.name)+'</button>';
 // One card for each deal, in the colours of the club in this league.
 function dealCard(deal) {
   const ours=[deal.to,deal.from].map(side=>dealClub(side.id)).find(club=>club?.league===league.id);
@@ -176,15 +190,15 @@ function dealCard(deal) {
   const facts=[['Fee',dealFee(deal)],['Market value',deal.value?money(deal.value/1e6):'—'],
     ['Deal',deal.loan?until?'To '+(sameYear?windowDay:dealYear).format(until):'On loan':'Permanent']];
   const initials=deal.name.trim().split(/\s+/).filter((_,i,all)=>!i || i===all.length-1).map(word=>word[0]).join('');
-  return '<li class="deal-card" style="'+(ours?kitStyle(ours.code):'')+'"><div class="deal-art">'+
+  return '<li class="deal-card" data-deal style="'+(ours?kitStyle(ours.code):'')+'"><div class="deal-art">'+
     '<img class="card-photo'+(official?'':' head-only')+'"'+(official || head?'':' hidden')+' alt="" decoding="async" loading="lazy" width="164" height="164" src="'+escapeText(official || head)+'"'+(official && head?' data-head="'+head+'"':'')+' onerror="nextCardPhoto(this)">'+
     '<b class="deal-initials" aria-hidden="true">'+escapeText(initials)+'</b>'+
-    '<div class="deal-title"><span>'+dealDay.format(Date.parse(deal.date))+'</span><h3>'+escapeText(deal.name)+'</h3>'+
+    '<div class="deal-title"><span>'+dealDay.format(Date.parse(deal.date))+'</span><h3>'+dealName(deal)+'</h3>'+
     '<div class="deal-crests" aria-hidden="true">'+crest(deal.from)+moveArrow+crest(deal.to)+'</div>'+
     '<p>'+escapeText(deal.from.name)+' <span class="deal-to">to '+escapeText(deal.to.name)+'</span></p></div></div>'+
     '<dl>'+facts.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join('')+'</dl></li>';
 }
-const dealRow=deal=>'<li class="deal">'+dealPhoto(deal)+'<div><div class="deal-top"><strong>'+escapeText(deal.name)+'</strong>'+feeTag(deal)+'</div>'+
+const dealRow=deal=>'<li class="deal" data-deal>'+dealPhoto(deal)+'<div><div class="deal-top"><strong>'+dealName(deal)+'</strong>'+feeTag(deal)+'</div>'+
   '<div class="deal-clubs">'+dealSide(deal.from)+'<span>'+moveArrow+dealSide(deal.to)+'</span></div>'+
   '<div class="deal-foot"><span>'+dealTerm(deal)+'</span><span>'+dealDay.format(Date.parse(deal.date))+'</span></div></div></li>';
 
@@ -222,8 +236,9 @@ function renderTransfers() {
     swapView('transferBoard',direction,drawTransfers);
   };
   $('transferBoard').onclick=event=>{
-    const club=event.target.closest('[data-moves]');
-    if (club) {
+    const club=event.target.closest('[data-moves]'), deal=event.target.closest('[data-deal]');
+    if (deal) showDeal(deal);
+    else if (club) {
       transferClub=Number(club.dataset.moves)===transferClub?0:Number(club.dataset.moves);
       drawTransfers();
       $('transferBoard').querySelector('[data-moves="'+club.dataset.moves+'"]').focus({preventScroll:true});
@@ -256,7 +271,7 @@ function drawTransfers() {
   const card=windowCard(), shown=list.slice(0,transferLimit);
   const rows=transferView==='rumours'?shown.map((story,i)=>(story.scope==='europe' && list[i-1]?.scope!=='europe'?'<h2 class="stories-head">Across Europe</h2>':'')+storyRow(story)):
     transferView==='clubs'?[]:shown.map(transferView==='confirmed'?dealCard:dealRow);
-  const last=drawnTransfers, next={view:transferView,rows,
+  const last=drawnTransfers, next={view:transferView,rows,list:shown,
     foot:rows.length?foot(transferView==='rumours'?'Headlines belong to the outlets named. Tap one to read the full story.':
       'Deals from <a href="https://www.fotmob.com/leagues/'+league.fotmob+'/transfers" target="_blank" rel="noopener">FotMob</a>'):'',
     html:rows.length?'':transferView==='clubs' && (deals.has(league.id) || leagueStories().length)?clubBoard():transferState()};

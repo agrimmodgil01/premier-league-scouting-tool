@@ -51,7 +51,7 @@ Open **Table** and choose **Players** to rank players by goals, assists, expecte
 Open **Transfers** for the league on screen. A card above the tabs counts down to the day the window closes.
 
 - **Rumours** lists transfer stories from the last three weeks. Each one names its outlet and its writer where the source gives one, keeps the original headline and opens the full story on the outlet's own page. Stories about the whole market follow under **Across Europe**.
-- **Confirmed** shows the latest 100 deals as player cards in club colours, with the fee, FotMob's market value and the length of the deal. **Loans** lists the loans among them.
+- **Confirmed** shows the latest 100 deals as player cards in club colours, with the fee, FotMob's market value and the length of the deal. **Loans** lists the loans among them. Select a player in either view to open the [player screen](#player-screen).
 - **By club** counts each club's signings, departures and stories since the month before the window opened. Select a club for the details.
 
 | Source | Used for |
@@ -70,9 +70,11 @@ The website checks each source about every five minutes, and the Android app and
 
 ## Player screen
 
-Select any player in a lineup, on the pitch or the bench, to see their season. This works on Squads, in match previews and in live or finished matches. The player tables open the same screen. Swipe, or use the arrows, to move through the same list, and use Back to return to where you were.
+Select any player in a lineup, on the pitch or the bench, to see their season. This works on Squads, in match previews and in live or finished matches. The player tables and the **Confirmed** and **Loans** transfers open the same screen. Swipe, or use the arrows, to move through the same list, and use Back to return to where you were.
 
 Goals, assists, expected goals and assists, clean sheets, saves, tackles and recoveries match the player leaders. Other season stats come from the Premier League when the screen opens. Average ratings and recent appearances use the saved match reports. The bars compare adjusted per-90 rates with others in the same position.
+
+A player in a transfer who has left the league, or is new to it, is not in the season data. Their screen shows the deal at once, then this season's totals, last five games and details from their [FotMob](https://www.fotmob.com) page.
 
 ## Minutes, confidence and stabilization
 
