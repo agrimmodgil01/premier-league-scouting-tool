@@ -64,6 +64,7 @@ class LeagueTests(unittest.TestCase):
             clubs = {code for code, _ in entry["clubs"]}
             self.assertEqual(len(clubs), league["clubs"])
             self.assertEqual(len({m[0] for m in entry["matches"]}), league["clubs"] * (league["clubs"] - 1))
+            self.assertEqual({row[0] for row in entry["table"]}, clubs)
             self.assertTrue(all({m[2], m[3]} <= clubs and len(m) in (6, 8) for m in entry["matches"]))
 
         def older(league):

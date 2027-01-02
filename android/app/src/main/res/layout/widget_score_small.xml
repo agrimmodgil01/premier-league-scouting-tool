@@ -1,0 +1,18 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/widget_card">
+<ImageView android:id="@+id/glow_home" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_glow_left" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+<ImageView android:id="@+id/glow_away" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_glow_right" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+<LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center" android:paddingHorizontal="10dp" android:paddingVertical="10dp">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+<ImageView android:id="@+id/home_crest" android:layout_width="36dp" android:layout_height="36dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+<TextView android:id="@+id/score" android:layout_width="0dp" android:layout_height="wrap_content" android:textSize="28dp" android:textColor="#F4F8F3" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:layout_weight="1" android:gravity="center" android:letterSpacing="-0.04" android:includeFontPadding="false"/>
+<ImageView android:id="@+id/away_crest" android:layout_width="36dp" android:layout_height="36dp" android:scaleType="fitCenter" android:importantForAccessibility="no" />
+</LinearLayout>
+<TextView android:id="@+id/state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13dp" android:textColor="#F4F8F3" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:gravity="center" android:paddingHorizontal="11dp" android:paddingVertical="2dp" android:layout_marginTop="10dp"/>
+<ImageView android:importantForAccessibility="no" android:id="@+id/line" android:layout_width="match_parent" android:layout_height="1dp" android:background="#24FFFFFF" android:layout_marginTop="11dp" android:layout_marginBottom="9dp"/>
+<LinearLayout android:id="@+id/latest" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center_vertical">
+<ImageView android:id="@+id/latest_crest" android:layout_width="18dp" android:layout_height="18dp" android:scaleType="fitCenter" android:importantForAccessibility="no" android:layout_marginEnd="6dp"/>
+<TextView android:id="@+id/latest_goal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="13dp" android:textColor="#F4F8F3" android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>
+</LinearLayout>
+</FrameLayout>

@@ -144,6 +144,10 @@ public class MatchAlerts extends JobService {
                 if (add.length()>0) MatchTracker.askOnce(activity);
                 return;
             }
+            if ("club".equals(type) || "widget".equals(type)) {
+                ClubWidget.handle(activity,data);
+                return;
+            }
             if ("locked-test".equals(type)) {
                 enableNotifications(activity);
                 MatchTracker.test(activity);

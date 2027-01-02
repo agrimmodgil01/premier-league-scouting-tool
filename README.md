@@ -26,6 +26,18 @@ Goal scorers, lineups and statistics still come from FotMob, and so do scorers' 
 
 The sections below describe the Premier League unless they say otherwise.
 
+## My club
+
+**Fixtures** opens on your club: its next or live match, place, points and form, other matches, player fitness, a short table and transfer news that names it. The club is the one of your theme until you pick another with **Change club**. **All matches** brings back the full list, and Farpost remembers which of the two you used last.
+
+On Android, **Home screen widgets** at the bottom of that page adds any of three widgets for the same club, each wide or small:
+
+- **Scoreboard:** the kickoff time, then the score with each team's scorers under its name
+- **Club card:** the next match or result, place, points and form in the club's colours
+- **Matchday list:** your match first, then others of that day or matchweek
+
+Tap a match to open it. During a match the widgets read new scores about once a minute, or sooner for a match whose alerts you follow. Android may hold updates back while the screen is off and catches up when you wake the phone.
+
 ## Upcoming fixtures
 
 Capacity uses the [Premier League’s 2026/27 stadium guide](https://www.premierleague.com/en/news/4725666), including seasonal seating restrictions. [Open-Meteo](https://open-meteo.com/en/docs) provides the weather under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Farpost uses the stadium coordinates and the nearest 15-minute forecast to kickoff in UTC, rounds temperatures to whole degrees Celsius and converts weather codes to short labels. The preview caches forecasts for 15 minutes. Coverage extends up to 16 days including today, depending on availability.

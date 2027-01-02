@@ -87,7 +87,8 @@ public class ScoutingActivity extends Activity {
         frame.addView(dashboard);
         setContentView(frame);
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
-                .addPathHandler("/live/", ScoutingActivity::liveData)
+                .addPathHandler("/live/", path -> path.startsWith("widget/") ?
+                        new WebResourceResponse("image/png", null, ClubWidget.page(this, path.substring(7))) : liveData(path))
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
         dashboard.getSettings().setJavaScriptEnabled(true);
         dashboard.getSettings().setDomStorageEnabled(true);
@@ -203,7 +204,10 @@ public class ScoutingActivity extends Activity {
         intent.removeExtra("fixture");
         intent.removeExtra("lineup");
         intent.removeExtra("preview");
-        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:{id:'"+id+"',lineup:"+lineup+",preview:"+preview+"}}))",null);
+        // A widget can show a match of a league that is not on screen. It is in the saved schedule, so it opens at once.
+        String league=intent.getStringExtra("league");
+        if (league==null || !league.matches("[a-z0-9-]+")) league="";
+        dashboard.evaluateJavascript("window.dispatchEvent(new CustomEvent('touchline-fixture',{detail:{id:'"+id+"',lineup:"+lineup+",preview:"+preview+(league.isEmpty()?"":",known:true,league:'"+league+"'")+"}}))",null);
     }
 
     @Override

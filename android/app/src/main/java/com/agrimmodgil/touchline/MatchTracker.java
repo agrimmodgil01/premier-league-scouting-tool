@@ -354,7 +354,9 @@ public final class MatchTracker extends Service {
         catch (InterruptedException stopping) { Thread.currentThread().interrupt(); return; }
         catch (Exception unavailable) { /* Keep the last score. */ }
         shown=MatchBoard.newest(id,watch,shown);
-        if (shown!=null) boards.put(id,shown);
+        if (shown==null) return;
+        boards.put(id,shown);
+        ClubWidget.live(this,id,shown);
     }
 
     private synchronized void show(Fixtures fixtures) {

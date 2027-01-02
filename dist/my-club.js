@@ -220,7 +220,7 @@ function renderClubChoice() {
 }
 
 /* Android: the three home screen widgets, drawn here the way they look there */
-const widgetKinds=[['scoreboard','Scoreboard','Score and scorers'],['card','Club card','Next match, position and form'],['matchday','Matchday list','Your match and others that day']];
+const widgetKinds=[['scoreboard','Scoreboard','Score and scorers'],['club','Club card','Next match, position and form'],['matchday','Matchday list','Your match and others that day']];
 function openWidgets() {
   openDialog('Home screen widgets','<div class="widget-list">'+widgetKinds.map(([kind,name,about])=>
     '<section><div class="widget-head"><div><h3>'+name+'</h3><p>'+about+'</p></div><button type="button" class="primary" data-add-widget="'+kind+'" aria-label="Add '+name+'">Add</button></div>'+

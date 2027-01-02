@@ -1,4 +1,4 @@
-"""Build one small feed with every league's fixtures and results, for the view that lists all leagues together."""
+"""Build one small feed with every league's fixtures, results and table, for the All leagues view and the Android widgets."""
 import json
 from pathlib import Path
 
@@ -27,7 +27,8 @@ def schedule(load):
         feed = load(league["id"])
         if feed["season"] != SEASON["label"]:
             raise ValueError(f"The {league['name']} club feed is from another season")
-        leagues.append({"id": league["id"], "clubs": [[c["code"], c["name"]] for c in feed["clubs"]], "matches": rows(feed)})
+        leagues.append({"id": league["id"], "clubs": [[c["code"], c["name"]] for c in feed["clubs"]], "matches": rows(feed),
+                        "table": [[r["code"], r["position"], r["points"]] for r in feed["standings"]["rows"]]})
     return {"schema": 1, "season": SEASON["label"], "leagues": leagues}
 
 

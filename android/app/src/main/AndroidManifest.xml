@@ -27,6 +27,20 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
             </intent-filter>
         </receiver>
+        <!-- Home screen widgets -->
+        <service android:name=".ClubWidget$Refresh" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <receiver android:name=".ClubWidget$Scoreboard" android:exported="true" android:label="@string/widget_scoreboard">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_scoreboard"/>
+        </receiver>
+        <receiver android:name=".ClubWidget$Club" android:exported="true" android:label="@string/widget_club">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_club"/>
+        </receiver>
+        <receiver android:name=".ClubWidget$Matchday" android:exported="true" android:label="@string/widget_matchday">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_matchday"/>
+        </receiver>
         <!-- Keep the original launcher component name for upgrades. -->
         <activity-alias android:name=".MainActivity" android:targetActivity=".ScoutingActivity"
             android:exported="true" android:icon="@mipmap/touchline" android:roundIcon="@mipmap/touchline">

@@ -1,0 +1,8 @@
+<resources>
+    <string name="widget_scoreboard">Scoreboard</string>
+    <string name="widget_scoreboard_about">Score and scorers of your club’s match</string>
+    <string name="widget_club">Club card</string>
+    <string name="widget_club_about">Next match, position and form</string>
+    <string name="widget_matchday">Matchday list</string>
+    <string name="widget_matchday_about">Your match and others that day</string>
+</resources>

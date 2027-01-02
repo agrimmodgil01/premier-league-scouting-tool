@@ -56,7 +56,9 @@ final class QuickScores {
         return Arrays.asList(BuildConfig.SHARED_SCORES.split(",")).contains(watch.optString("league"));
     }
 
-    private static Row find(String id,JSONObject watch,int sharing) throws Exception {
+    static boolean covers(JSONObject watch) throws JSONException { return new JSONObject(BuildConfig.SCORE_LEAGUES).has(watch.optString("league")); }
+
+    static Row find(String id,JSONObject watch,int sharing) throws Exception {
         int number=new JSONObject(BuildConfig.SCORE_LEAGUES).optInt(watch.optString("league"));
         JSONArray codes=watch.optJSONArray("codes");
         if (number==0 || codes==null || codes.length()!=2) return null;

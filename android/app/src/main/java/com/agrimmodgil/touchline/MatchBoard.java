@@ -104,9 +104,38 @@ final class MatchBoard {
         } catch (org.json.JSONException incomplete) { return page; }
     }
 
-    private int goals() {
+    /** Both scores, or null without one. */
+    int[] scores() {
         String[] parts=score.split(" – ");
-        return parts.length==2?Integer.parseInt(parts[0])+Integer.parseInt(parts[1]):-1;
+        return parts.length==2?new int[]{Integer.parseInt(parts[0]),Integer.parseInt(parts[1])}:null;
+    }
+    private int goals() {
+        int[] both=scores();
+        return both==null?-1:both[0]+both[1];
+    }
+
+    /** Every goal so far under the side it counts for, with the scorer, minute and kind. Null when it cannot be read. */
+    static JSONArray[] scorers(Context c,String id) {
+        try {
+            JSONObject ledger=new JSONObject(MatchAlerts.fetch("v1/matches/"+id+"/events"));
+            JSONArray[] out={new JSONArray(),new JSONArray()};
+            boolean asked=LeaguePage.covers(id);
+            for (int side=0;side<2;side++) {
+                JSONArray goals=ledger.getJSONObject(side==0?"homeTeam":"awayTeam").optJSONArray("goals");
+                for (int i=0;goals!=null && i<goals.length();i++) {
+                    JSONObject g=goals.getJSONObject(i);
+                    String player=g.optString("playerId"),name=name(c,id,g.optString("playerName"),player);
+                    if (name.isEmpty() && !asked) {
+                        loadLineups(id);
+                        asked=true;
+                        name=name(c,player);
+                    }
+                    out[side].put(new JSONObject().put("name",name).put("minute",minute(g.optInt("time"),"FirstHalf".equals(g.optString("period"))))
+                        .put("kind",g.optString("goalType")).put("at",g.optString("timestamp")));
+                }
+            }
+            return out;
+        } catch (Exception unavailable) { return null; }
     }
 
     // A device reconnecting after two goals must show each goal's score, even on a later assist update.

@@ -272,7 +272,8 @@ final class LeaguePage {
             if (!"Goal".equals(event.optString("type"))) continue;
             int minute=event.optInt("time"),extra=event.optInt("overloadTime");
             goals[event.optBoolean("isHome")?0:1].put(new JSONObject().put("playerId",player(event))
-                .put("period",minute>45?"SecondHalf":"FirstHalf").put("goalType",own(event)?"Own":"Goal").put("time",minute+extra)
+                .put("period",minute>45?"SecondHalf":"FirstHalf").put("goalType",own(event)?"Own":"PENALTY_SCORED".equals(type(event))?"Penalty":"Goal").put("time",minute+extra)
+                .put("playerName",text(event,"nameStr"))
                 .put("timestamp",GOAL_TIME.format(Instant.ofEpochMilli(at(page,minute,extra))))
                 .put("assistName",text(event,"assistInput")));
         }
