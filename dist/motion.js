@@ -96,8 +96,13 @@ function drawTopFirst() {
 }
 // The same for a switch within a page, unless it has been scrolled. Call it before the page changes.
 function swapView(panel,direction,change) {
-  if (canMove() && window.scrollY<80) drawTopFirst();
+  const place=tabsPlace($(panel));
+  // With the heading partly or wholly out of view, a little more of the list fits on the first screen.
+  const y=window.scrollY, pinned=place!==null;
+  content.classList.toggle('lower',pinned || y>=80);
+  if (canMove() && (pinned || y<250)) drawTopFirst();
   change();
+  if (place!==null) window.scrollTo(0,place);
   revealPanel($(panel),direction);
 }
 function turnPage(change,direction=0,tapped=false) {

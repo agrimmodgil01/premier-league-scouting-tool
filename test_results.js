@@ -2465,13 +2465,15 @@ test('a tapped tab leaves what is below the first screen until the page has sett
 
 test('switching a view draws its first screen first, but only from the top of the page',()=>{
   const scope=motionScope(), marks=new Set(), shown=[];
-  scope.content={classList:{add:name=>marks.add(name),remove:name=>marks.delete(name)}};
+  scope.content={classList:{add:name=>marks.add(name),remove:name=>marks.delete(name),toggle(){}}};
   scope.$=id=>id;
   scope.setTimeout=scope.clearTimeout=()=>{};
   scope.revealPanel=(...args)=>shown.push(args);
+  scope.tabsPlace=()=>null;
+  const jumps=[];
   let during;
   const change=()=>{during=marks.has('arriving');assert.equal(shown.length%2,during?0:1);};
-  scope.window={...scope.window,scrollY:0};
+  scope.window={...scope.window,scrollY:0,scrollTo:(x,y)=>jumps.push(y)};
   scope.swapView('board',1,change);
   assert.equal(during,true);
   marks.clear();
@@ -2479,6 +2481,38 @@ test('switching a view draws its first screen first, but only from the top of th
   scope.swapView('board',-1,change);
   assert.equal(during,false);
   assert.deepEqual(shown,[['board',1],['board',-1]]);
+  assert.deepEqual(jumps,[]);
+  // Tabs that have stopped at the top show the new list from its start.
+  scope.tabsPlace=()=>180;
+  scope.revealPanel=()=>{};
+  scope.swapView('board',1,()=>{during=marks.has('arriving');});
+  assert.equal(during,true);
+  assert.deepEqual(jumps,[180]);
+});
+
+test('the bars follow the direction of a scroll, not every small movement',()=>{
+  const source=fs.readFileSync(__dirname+'/dist/scroll.js','utf8'), scope=createContext({});
+  vm.runInContext(source.slice(source.indexOf('function scrollStep'),source.indexOf('function paintBars')),scope);
+  const state={last:0,turn:0,down:false}, go=(...places)=>places.map(y=>scope.scrollStep(state,y)?state.down?'down':'up':'-').join(' ');
+  assert.equal(go(6,12,13,300),'- - down -');
+  assert.equal(go(290,300,285,281,279),'- - - - up');
+  assert.equal(go(285,291,292),'- - down');
+  // Pulling the page past its top counts as the top.
+  assert.equal(go(10,-40,-10,0),'up - - -');
+  assert.equal(go(0,0),'- -');
+});
+
+test('nothing blurs what is behind it, and the bars move without new layouts',()=>{
+  const css=fs.readFileSync(__dirname+'/dist/style.css','utf8');
+  assert.doesNotMatch(css,/backdrop-filter/);
+  const start=css.indexOf('/* While a page scrolls'), part=css.slice(start,css.indexOf('/* Page heading',start));
+  const moved=[...part.matchAll(/transition:([^;}]+)/g)].flatMap(m=>m[1].split(/,(?![^(]*\))/)).map(one=>one.trim().split(' ')[0]);
+  assert.ok(moved.length>4);
+  assert.deepEqual([...new Set(moved)].sort(),['opacity','transform']);
+  // The listener on every scroll event must not measure the page.
+  const source=fs.readFileSync(__dirname+'/dist/scroll.js','utf8');
+  for (const name of ['scrollStep','paintBars','onScroll','readPage','namePage'])
+    assert.doesNotMatch(source.match(new RegExp('^function '+name+'\\([^]*?^}','m'))[0],/getBoundingClientRect|offset(Top|Height|Width)|client(Height|Width)|getComputedStyle/);
 });
 
 test('showing more leaders keeps the rows that are already there',()=>{

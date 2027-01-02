@@ -875,7 +875,7 @@ function drawPage(view){
   }
   renderedView=view;
 }
-window.addEventListener('hashchange',render);render();watchLoading();
+window.addEventListener('hashchange',render);render();watchLoading();watchScroll();
 
 const cacheKey = 'touchline-season-'+seasonConfig.key+'-v1';
 // Decide eligibility once per gesture. A scroll that reaches the top must never dismiss the dialog.

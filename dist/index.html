@@ -9,7 +9,7 @@
   <link id="appIcon" rel="icon" href="touchline-icon.png" data-united="touchline-united.svg">
   <link rel="stylesheet" href="style.css">
   <script defer src="season.js"></script><script defer src="motion.js"></script><script defer src="leagues.js"></script><script defer src="players.js"></script><script defer src="fulltime.js"></script><script defer src="live-alerts.js"></script><script defer src="fixtures.js"></script><script defer src="all-leagues.js"></script><script defer src="commentary.js"></script><script defer src="match-centre.js"></script>
-  <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="transfers.js"></script><script defer src="player.js"></script><script defer src="touch.js"></script><script defer src="menus.js"></script><script defer src="warm.js"></script><script defer src="app.js"></script>
+  <script defer src="h2h.js"></script><script defer src="preview.js"></script><script defer src="clubs.js"></script><script defer src="scouting.js"></script><script defer src="leaders.js"></script><script defer src="transfers.js"></script><script defer src="player.js"></script><script defer src="touch.js"></script><script defer src="menus.js"></script><script defer src="scroll.js"></script><script defer src="warm.js"></script><script defer src="app.js"></script>
 </head>
 <body>
 <svg class="logo-parts" width="0" height="0" aria-hidden="true"><defs>
@@ -61,7 +61,11 @@
   <button type="button" class="theme-picker" id="themeSelect" title="Theme" aria-haspopup="dialog" aria-controls="themeDialog" aria-expanded="false"><i aria-hidden="true"></i></button>
   <button class="info" id="methods" title="Methodology" aria-label="Methodology"><span data-icon="info"></span></button>
 </div></header>
+<i id="scrollMark"></i><div id="lowShade"></div>
+<button type="button" class="capsule" id="pagePill" tabindex="-1" aria-hidden="true"><span class="league-disc"></span><strong></strong><span></span></button>
+<button type="button" class="capsule" id="dockPill" tabindex="-1" aria-hidden="true"><span></span><span></span></button>
 <main>
+  <div id="topShade" aria-hidden="true"><i></i></div>
   <section class="hero">
     <div class="club-signature"><strong></strong><span></span></div>
     <h1 id="heading"></h1><p id="subtitle"></p>
@@ -102,5 +106,5 @@
   <div id="themeClubs" role="group" aria-label="Club themes"></div>
   <p id="themeEmpty" role="status" hidden>No clubs found. Try another name.</p>
 </dialog>
-<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-top"><h2 id="dialogTitle"></h2><button id="close" class="icon-button" aria-label="Close dialog">×</button></div><div id="dialogBody"></div></dialog>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div class="dialog-top"><h2 id="dialogTitle"></h2><div class="capsule" id="scorePill" aria-hidden="true"></div><button id="close" class="icon-button" aria-label="Close dialog">×</button></div><div id="dialogBody"></div></dialog>
 </body></html>

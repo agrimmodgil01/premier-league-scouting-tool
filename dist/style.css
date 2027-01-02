@@ -4,15 +4,14 @@
   color-scheme:dark;
   --bg:#06100c;--panel:#14211b;--white:#f4f8f3;--soft:#c3cec7;--line:#ffffff1f;
   --brand-lime:#c2fa68;--accent:var(--brand-lime);--accent-text:var(--accent);--on-accent:#0d1a08;--lilac:#b7a2f8;
-  /* Glass is a light sheen over a dark tint, which keeps text readable on bright photos. */
-  --tint:color-mix(in srgb,var(--bg) 46%,transparent);
-  --glass:linear-gradient(140deg,#ffffff24,#ffffff0d 55%,#ffffff17),var(--tint);--edge:#ffffff29;
+  /* Glass is a light sheen over a dark tint, which keeps text readable on bright photos. Never blur what is behind it:
+     the graphics chip would have to blur it again for every frame of a scroll. */
+  --tint:color-mix(in srgb,var(--bg) 62%,transparent);
+  --glass:linear-gradient(140deg,#ffffff24,#ffffff12 55%,#ffffff1a),var(--tint);--edge:#ffffff29;
   --shine:inset 0 1px 0 #ffffff40,inset 0 -1px 0 #ffffff0d;--lift:0 16px 36px #0000004d;
-  --blur:blur(22px) saturate(160%);--field:#ffffff14;--well:#00000038;
+  --field:#ffffff14;--well:#00000038;
   --round:26px;--dock:0px;
 }
-/* Live blur is costly in Android's WebView, so panels there use a tint instead. */
-.android-app{--blur:none;--tint:color-mix(in srgb,var(--bg) 62%,transparent);--glass:linear-gradient(140deg,#ffffff24,#ffffff12 55%,#ffffff1a),var(--tint)}
 [data-club-theme]{--accent-text:color-mix(in srgb,var(--accent) 66%,#fff);--bg:color-mix(in srgb,var(--accent) 4%,#090d0c);--panel:color-mix(in srgb,var(--accent) 8%,#151c1a)}
 *{box-sizing:border-box}
 /* No blue box on touch. Android draws one over every button and link by default. */
@@ -46,17 +45,17 @@ h2{font-size:19px;font-weight:650;letter-spacing:-.025em;line-height:1.25}
 
 /* Glass surfaces */
 .panel,.results,.bar,.match-switch{background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shine),var(--lift)}
-.panel,.results{border-radius:var(--round);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.panel,.results{border-radius:var(--round)}
 .panel{overflow:hidden}
-/* Pages can be thousands of pixels tall, so in the app the sheen stays at the top of a panel and the rest is one colour. */
-:where(.android-app main) :is(.panel,.results){background:linear-gradient(165deg,#ffffff17,transparent 85%) 0 0/100% 420px no-repeat,color-mix(in srgb,#fff 11%,color-mix(in srgb,var(--bg) 66%,transparent))}
+/* Pages can be thousands of pixels tall, so the sheen stays at the top of a panel and the rest is one colour. */
+:where(main) :is(.panel,.results){background:linear-gradient(165deg,#ffffff17,transparent 85%) 0 0/100% 420px no-repeat,color-mix(in srgb,#fff 11%,color-mix(in srgb,var(--bg) 66%,transparent))}
 /* A panel inside another surface needs no second blur or shadow. */
-dialog .panel,.panel .panel{-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:var(--shine);border-radius:20px}
+dialog .panel,.panel .panel{box-shadow:var(--shine);border-radius:20px}
 
 /* Top bar on wide screens, floating dock on phones */
 .bar,main{width:min(1370px,calc(100% - 40px));margin:auto}
 header{position:sticky;top:14px;z-index:50;padding-top:14px}
-.bar{display:flex;align-items:center;gap:8px;height:64px;padding:0 10px 0 22px;border-radius:32px;-webkit-backdrop-filter:blur(26px) saturate(170%);backdrop-filter:blur(26px) saturate(170%)}
+.bar{display:flex;align-items:center;gap:8px;height:64px;padding:0 10px 0 22px;border-radius:32px}
 .brand{display:flex;align-items:center;font-size:23px;font-weight:700;line-height:1;letter-spacing:-.045em;text-decoration:none}
 /* A shot into the top corner. The goal and the O in the name take the theme's colour. */
 .logo-parts{position:absolute}
@@ -108,7 +107,7 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
 @media(max-width:620px){#menuDialog{max-height:min(74dvh,640px)}}
 @media(min-width:621px){
   #menuDialog{position:fixed;margin:0;padding:8px;border-radius:26px;box-shadow:var(--shine),0 24px 60px #000000a6}
-  #menuDialog .theme-heading{display:none}#menuDialog::backdrop{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  #menuDialog .theme-heading{display:none}#menuDialog::backdrop{background:none}
   #menuList{border-radius:19px}.menu-row{min-height:42px;padding:6px 14px;border-radius:19px;font-size:14.5px}.menu-row .club-crest{width:22px;height:22px}
 }
 @media(max-width:1020px){
@@ -117,7 +116,7 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
   /* A layer of its own, so a new page is drawn without the stadium photo behind it. */
   main{will-change:transform}
   header{position:static;padding-top:0}
-  .bar{height:auto;padding:18px 2px 0;border:0;border-radius:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  .bar{height:auto;padding:18px 2px 0;border:0;border-radius:0;background:none;box-shadow:none}
   .info,.theme-picker{background:var(--glass);border:1px solid var(--edge);box-shadow:var(--shine)}
   .theme-picker{margin-left:auto}.brand-name{display:none}.brand .mark{margin-right:0}
   .league-pick{flex:0 1 auto;min-width:0;margin:0 0 0 2px;padding-right:10px;gap:7px;font-size:15px}
@@ -125,10 +124,9 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
   @media(max-width:374px){.league-pick{padding-right:13px}.league-pick svg{display:none}}
   .bar nav{
     position:fixed;z-index:60;left:16px;right:16px;bottom:max(14px,env(safe-area-inset-bottom));max-width:520px;margin:auto;height:68px;padding:6px;border-radius:34px;
-    background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 78%,#ffffff42),color-mix(in srgb,var(--panel) 90%,transparent));border:1px solid var(--edge);
-    box-shadow:var(--shine),0 16px 36px #0009;-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);
+    background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 80%,#fff),color-mix(in srgb,var(--panel) 96%,transparent));border:1px solid var(--edge);
+    box-shadow:var(--shine),0 16px 36px #0009;
   }
-  .android-app .bar nav{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 80%,#fff),color-mix(in srgb,var(--panel) 96%,transparent))}
   .bar nav a{position:relative;flex:1 1 0;flex-direction:column;justify-content:center;gap:3px;min-width:0;height:auto;padding:0;border-radius:28px;font-size:11.5px}
   .bar nav a>[data-icon],.nav-short{display:inline-flex}.bar nav .ico{width:22px;height:22px}
   .nav-long,#idealNav,#valNav,#registerNav{display:none}
@@ -145,7 +143,53 @@ header{position:sticky;top:14px;z-index:50;padding-top:14px}
   #liveCount:not([hidden]){position:absolute;top:8px;left:calc(50% + 9px);width:9px;height:9px;padding:0;overflow:hidden;color:transparent;font-size:0}
   :is([data-view=similarity],[data-view=ideal],[data-view=valuation],[data-view=register]) #scoutSwitch{display:flex}
 }
-@media print{.bar nav{position:static}}
+@media print{.bar nav{position:static}#lowShade,#topShade,.capsule{display:none}}
+
+/* While a page scrolls: see scroll.js. Rows fade into plain shades before they reach a bar, and the bars trade places
+   with small capsules. Nothing here blurs what is behind it, and only opacity and transform ever change. */
+#scrollMark{position:absolute;top:90px;width:1px;height:1px}
+#lowShade,#topShade,#dockPill{display:none}
+.capsule{position:fixed;z-index:58;display:flex;align-items:center;gap:10px;height:46px;border:1px solid var(--edge);border-radius:23px;background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 80%,#fff),var(--panel));box-shadow:var(--shine),0 8px 20px #0006;color:var(--white);font-size:15px;opacity:0;pointer-events:none;will-change:transform,opacity}
+.capsule.shown{opacity:1;pointer-events:auto}
+#pagePill{top:14px;left:50%;width:min(420px,60vw);margin-left:calc(min(420px,60vw)/-2);padding:0 18px 0 6px;transform:translateY(-14px);text-align:left}
+#pagePill.shown{transform:none}#pagePill:hover{color:var(--white)}
+#pagePill strong{flex:none;font-weight:650;letter-spacing:-.02em}#pagePill>span:last-child{flex:1;min-width:0;overflow:hidden;color:var(--soft);font-size:13.5px;text-align:right;text-overflow:ellipsis;white-space:nowrap}
+@media(min-width:1021px){
+  header::before{content:"";position:absolute;z-index:-1;top:-14px;left:0;right:0;height:136px;background:linear-gradient(var(--bg) 96px,color-mix(in srgb,var(--bg) 62%,transparent) 112px,transparent);opacity:0;pointer-events:none;will-change:transform,opacity}
+  header.moved::before{opacity:1}header.away::before{transform:translateY(-34px)}
+  .bar{will-change:transform,opacity}.away .bar{opacity:0;transform:translateY(-12px);pointer-events:none}
+  #sideTable{z-index:51}
+}
+@media(max-width:1020px){
+  #lowShade{display:block;position:fixed;z-index:39;left:0;right:0;bottom:0;height:128px;background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 78%,transparent) 32%,var(--bg) 56%);pointer-events:none}
+  #topShade{display:block;position:sticky;z-index:3;top:0;height:0}
+  /* Tall enough for the capsule and the tabs. Without the tabs it moves up, out of the way. */
+  #topShade i{position:absolute;top:0;left:-32px;right:-32px;height:154px;background:linear-gradient(var(--bg) 112px,color-mix(in srgb,var(--bg) 62%,transparent) 130px,transparent);opacity:0;transform:translateY(-52px);pointer-events:none;will-change:transform,opacity}
+  #topShade.shown i{opacity:1}#topShade.tall i{transform:none}
+  #pagePill{top:8px;left:16px;right:16px;width:auto;margin:0}
+  @media(min-height:481px){#content>.match-switch,.fixture-layout>div>.match-switch,#scoutSwitch{position:sticky!important;z-index:4;top:62px}}
+  .match-switch.tucked{opacity:0;pointer-events:none}.match-switch.tucked:focus-within{opacity:1}
+  .bar nav{will-change:transform,opacity}
+  .away .bar nav{opacity:0;transform:translateY(8px) scale(.92);pointer-events:none}
+  #dockPill{display:flex;bottom:max(18px,env(safe-area-inset-bottom));left:50%;gap:8px;padding:0 19px 0 15px;color:var(--accent-text);font-size:14.5px;font-weight:600;white-space:nowrap;transform:translate(-50%,10px) scale(.92)}
+  #dockPill.shown{transform:translate(-50%,0)}#dockPill .ico{width:21px;height:21px}
+}
+/* On the match screen the score takes the title's place. Its tabs stay where they are. */
+#scorePill{display:none}
+.dialog-top.tall:has(+#dialogBody .match-detail)::before{transform:none!important}
+#dialog:has(.match-detail) #scorePill{display:flex;justify-content:center;position:absolute;z-index:0;top:8px;left:14px;right:64px;transform:translateY(12px)}
+@media(min-width:721px){#dialog:has(.match-detail) #scorePill{left:0;right:0;width:380px;margin:auto}}
+.scored #scorePill{opacity:1;transform:none!important}
+/* The bell of a live match moves beside the close button. */
+.scored #dialogTitle{color:transparent;text-shadow:none!important}.scored #dialogTitle:has(.match-bell){justify-content:flex-end!important;padding:0 8px 0 0!important}
+.scored:has(.match-bell) #scorePill{right:118px!important}
+#scorePill img{width:27px;height:27px;object-fit:contain}#scorePill b{font-size:21px;font-weight:700;letter-spacing:-.03em;white-space:nowrap}
+#scorePill small{position:absolute;right:18px;color:var(--soft);font-size:12.5px}#scorePill .live-text{padding:1px 8px;border-radius:10px;background:#ff5a52;color:#fff;font-weight:700}
+@media(prefers-reduced-motion:no-preference){
+  .capsule,header::before,.bar,#topShade i{transition:transform .15s cubic-bezier(.3,.7,.2,1),opacity .11s ease-out}
+  #content>.match-switch,.fixture-layout>div>.match-switch,#scoutSwitch{transition:opacity .11s ease-out}
+  @media(max-width:1020px){.bar nav{transition:transform .15s cubic-bezier(.3,.7,.2,1),opacity .11s ease-out}}
+}
 
 /* Page heading, or the next match on the fixtures page */
 main{padding:26px 0 calc(14px + var(--dock))}
@@ -171,7 +215,7 @@ main{padding:26px 0 calc(14px + var(--dock))}
 .stage-actions{display:flex;justify-content:center;gap:10px;margin:24px 0 8px;text-shadow:none}
 .primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:0 26px;border-radius:25px;background:var(--accent);color:var(--on-accent);font-size:15.5px;font-weight:650;box-shadow:inset 0 1px 0 #ffffffb3,0 8px 26px color-mix(in srgb,var(--accent) 32%,transparent)}
 .primary:hover{color:var(--on-accent);filter:brightness(1.07)}
-.stage-actions .match-bell{display:flex;align-items:center;gap:8px;width:auto;height:50px;padding:0 20px;border:1px solid var(--edge);border-radius:25px;background:var(--glass);box-shadow:var(--shine);color:var(--white);font-size:15px;font-weight:550;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.stage-actions .match-bell{display:flex;align-items:center;gap:8px;width:auto;height:50px;padding:0 20px;border:1px solid var(--edge);border-radius:25px;background:var(--glass);box-shadow:var(--shine);color:var(--white);font-size:15px;font-weight:550}
 .stage-actions .match-bell::after{content:"Alerts"}
 .stage-actions .match-bell[aria-pressed=true]{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
 @media(min-width:621px){.stage-team .crest{width:112px;height:112px}.stage-centre b{font-size:72px}}
@@ -234,9 +278,7 @@ th:first-child,td:first-child{padding-left:22px}th:last-child,td:last-of-type{pa
 dialog{width:min(560px,94%);max-height:85vh;padding:0;border:1px solid var(--edge);border-radius:30px;background:linear-gradient(150deg,color-mix(in srgb,var(--panel) 88%,#fff),var(--panel) 40%,color-mix(in srgb,var(--panel) 70%,var(--bg)));color:var(--white);box-shadow:var(--shine),0 30px 110px #000c;scrollbar-width:thin;scrollbar-color:#ffffff3d transparent}
 .rehearsal{position:absolute;visibility:hidden;contain:strict;width:100%;height:0}
 dialog.rehearsing{visibility:hidden;animation:none!important}
-dialog::backdrop{background:#030806b8;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
-.android-app :is(.card-plate,.stage-actions .match-bell){-webkit-backdrop-filter:none;backdrop-filter:none}.android-app .card-plate{background:linear-gradient(140deg,#0c1712e0,#0c1712c4)}
-.android-app dialog::backdrop{-webkit-backdrop-filter:none;backdrop-filter:none;background:#030806e0}
+dialog::backdrop{background:#030806e0}
 .dialog-top{padding:14px 16px 12px 22px}
 .modal-content{padding:8px 22px 22px}.modal-content p{margin:5px 0 17px;color:#d3ddd6;font-size:15px;line-height:1.55}.modal-content h3{font-size:16px}.modal-content a{color:var(--accent)}
 .pick-search{width:100%;margin-bottom:10px}.pick-list{max-height:52vh;overflow:auto}
@@ -271,7 +313,7 @@ dialog::backdrop{background:#030806b8;-webkit-backdrop-filter:blur(8px);backdrop
 .card-pair .card-photo{top:34px;width:min(114%,256px)}.card-pair .card-photo.kit-size{width:100%}.card-pair .card-photo.head-only{width:60%;top:44px}
 .card-tag{position:absolute;left:10px;top:10px;padding:5px 11px;border-radius:14px;background:#0a120eb8;font-size:13px;font-weight:650}
 .foil-card+.foil-card .card-tag{background:var(--accent);color:var(--on-accent)}
-.card-plate{border:1px solid #ffffff3d;background:linear-gradient(140deg,#0c1712d1,#0c1712a8);box-shadow:inset 0 1px 0 #ffffff4d;-webkit-backdrop-filter:blur(14px) saturate(150%);backdrop-filter:blur(14px) saturate(150%)}
+.card-plate{border:1px solid #ffffff3d;background:linear-gradient(140deg,#0c1712e0,#0c1712c4);box-shadow:inset 0 1px 0 #ffffff4d}
 .card-pair .card-plate{flex:1;display:flex;flex-direction:column;justify-content:space-between;margin:calc(36px + min(64cqw,150px)) 7px 7px;padding:10px 10px 11px 12px;border-radius:22px}
 /* Text scales with the card, so long words stay whole on narrow phones. */
 .card-pair .card-plate h3{font-size:clamp(11.5px,10.4cqw,16px);font-weight:650;letter-spacing:-.02em;line-height:1.2;overflow-wrap:anywhere}
@@ -357,7 +399,7 @@ button.pitch-player:hover .pitch-name{color:var(--accent)}
 .player-card.second{margin-left:4px;box-shadow:-4px -2px #ffd337}
 
 /* Fixtures */
-.fixture-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 12px;padding:0;overflow:visible;border:0;background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.fixture-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:22px 0 12px;padding:0;overflow:visible;border:0;background:none;box-shadow:none}
 .fixture-status{display:grid;gap:1px;margin-right:auto}
 .fixture-status strong{display:flex;gap:9px;align-items:center;font-size:15px;font-weight:600}
 .fixture-status strong::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--soft)}
@@ -483,7 +525,7 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 }
 
 /* Segmented controls */
-.match-switch{display:flex;max-width:440px;margin:0 0 20px;padding:4px;border-radius:26px;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.match-switch{display:flex;max-width:440px;margin:0 0 20px;padding:4px;border-radius:26px}
 .match-switch>:is(button,a){display:flex;align-items:center;justify-content:center;flex:1;min-width:0;min-height:42px;padding:0 10px;border-radius:21px;color:#dfe7e1;font-size:14px;font-weight:550;text-decoration:none;white-space:nowrap}
 .match-switch>:is([aria-pressed=true],[aria-selected=true],[aria-current=page]){background:#f1f6f1;color:#0c1610;font-weight:650;box-shadow:0 4px 14px #0000004d}
 .match-switch>:is(button,a):hover:not([aria-pressed=true],[aria-selected=true],[aria-current=page]){color:var(--accent)}
@@ -504,7 +546,7 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 #dialog:has(.match-detail) #dialogTitle{flex:1;justify-content:center;padding-left:40px;font-size:15px;font-weight:600;letter-spacing:0;text-shadow:0 1px 8px #000a}
 #dialog:has(.match-detail) .modal-content{padding:6px 20px 24px}
 #dialog:has(.match-detail) :is(.icon-button,.match-bell){background:var(--glass);border:1px solid var(--edge)}
-.match-scoreboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,auto) minmax(0,1fr);align-items:center;gap:14px;margin-bottom:12px;padding:20px 22px;border:1px solid var(--edge);border-radius:30px;background:var(--glass);box-shadow:var(--shine),var(--lift);text-align:center;-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur)}
+.match-scoreboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(104px,auto) minmax(0,1fr);align-items:center;gap:14px;margin-bottom:12px;padding:20px 22px;border:1px solid var(--edge);border-radius:30px;background:var(--glass);box-shadow:var(--shine),var(--lift);text-align:center}
 .match-scoreboard:has(.scorers:not(:empty)){align-items:start}
 .match-scoreboard .club-label{display:flex;justify-content:center;gap:12px;font-size:20px;font-weight:650;line-height:1.15;letter-spacing:-.025em}
 .match-scoreboard .club-crest{width:50px;height:50px}
@@ -518,7 +560,8 @@ button.fixture-row:hover{background:#ffffff0d;color:var(--white)}
 .match-detail .match-switch{position:sticky;top:60px;z-index:5;max-width:560px;margin:0 auto 14px;background:linear-gradient(140deg,color-mix(in srgb,var(--panel) 84%,#fff),var(--panel));box-shadow:var(--shine),0 10px 24px #0006}
 @supports(animation-timeline:scroll()){
   /* A page too short to scroll never runs this animation, so the cover has to start hidden. */
-  .dialog-top:has(+#dialogBody .match-detail)::before{content:"";position:absolute;z-index:-1;inset:0 0 -24px;background:linear-gradient(var(--bg) 82%,transparent);opacity:0;pointer-events:none;animation:cover-top linear both;animation-timeline:scroll();animation-range:4px 52px}
+  .dialog-top:has(+#dialogBody .match-detail)::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:132px;background:linear-gradient(var(--bg) 110px,transparent);opacity:0;transform:translateY(-46px);pointer-events:none;animation:cover-top linear both;animation-timeline:scroll();animation-range:2px 16px}
+  #playerDialog .dialog-top::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:88px;background:linear-gradient(var(--panel) 62px,transparent);opacity:0;pointer-events:none;animation:cover-top linear both;animation-timeline:scroll();animation-range:2px 16px}
   @keyframes cover-top{to{opacity:1}}
 }
 .match-detail h3{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 4px;font-size:17px;font-weight:650}
@@ -962,7 +1005,8 @@ small[data-goal]{font-size:0!important}small[data-goal]::after{content:"Goal!";f
 /* Player screen: the collectible card, then the season */
 #playerDialog{width:min(900px,96%);max-height:92dvh;scrollbar-gutter:auto}
 @media(max-width:374px){#playerDialog #playerSteps[hidden]{display:none}#playerDialog .dialog-top{gap:6px}#playerBack{padding:0 12px 0 9px;font-size:13px}}
-#playerDialog .dialog-top{position:sticky;top:0;z-index:6;padding:12px 14px;background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 72%,transparent) 70%,transparent)}
+#playerDialog .dialog-top{position:sticky;top:0;z-index:6;padding:12px 14px}
+@supports not (animation-timeline:scroll()){#playerDialog .dialog-top{background:linear-gradient(180deg,var(--panel),color-mix(in srgb,var(--panel) 72%,transparent) 70%,transparent)}}
 #playerBack,#playerSteps{display:flex;align-items:center;height:42px;border:1px solid var(--edge);border-radius:21px;background:var(--glass);box-shadow:var(--shine);font-size:14px;font-weight:550}
 #playerBack{gap:7px;padding:0 16px 0 12px;white-space:nowrap}
 #playerSteps{margin:0 auto;padding:0 3px;white-space:nowrap}#playerSteps[hidden]{display:flex;visibility:hidden}
@@ -1066,13 +1110,13 @@ dialog::backdrop{touch-action:none}
 #themeDialog{width:min(726px,95%);max-height:92vh;max-height:92dvh;padding:16px 22px 22px;border:1px solid #ffffff26;border-radius:18px}
 #themeDialog[open]{display:flex;flex-direction:column}
 /* Keep expensive off-screen rows out of Android's layout and paint work. */
-.android-app .pick-list .pick:nth-child(n+25){content-visibility:auto;contain-intrinsic-block-size:auto 96px}
-.android-app .members-panel{content-visibility:auto;contain-intrinsic-block-size:auto 920px}
-.android-app .fixture-day,.android-app .ideal-list{contain:layout style}
+.pick-list .pick:nth-child(n+25){content-visibility:auto;contain-intrinsic-block-size:auto 96px}
+.members-panel{content-visibility:auto;contain-intrinsic-block-size:auto 920px}
+.fixture-day,.ideal-list{contain:layout style}
 /* A tapped tab draws the first screen alone. turnPage adds the rest below once the page has settled. */
 @media(max-width:1020px){
-  .arriving :is(.fixture-day:nth-child(n+3),.style-results,.match-bench,.members-panel,.story:nth-child(n+7),.deal:nth-child(n+9),.deal-card:nth-child(n+4),.club-moves>:nth-child(n+14)){content-visibility:hidden}
-  .arriving .leaders tbody tr:nth-child(n+11){display:none}
+  .arriving:not(.lower) .fixture-day:nth-child(n+3),.arriving :is(.fixture-day:nth-child(n+6),.style-results,.match-bench,.members-panel,.story:nth-child(n+7),.deal:nth-child(n+9),.deal-card:nth-child(n+4),.club-moves>:nth-child(n+14)){content-visibility:hidden}
+  .arriving:not(.lower) .leaders tbody tr:nth-child(n+11),.arriving .leaders tbody tr:nth-child(n+15){display:none}
   .arriving .fixture-day{contain-intrinsic-block-size:calc(var(--rows)*65px + 35px)}
   .arriving .style-results{contain-intrinsic-block-size:3400px}
   .arriving .match-bench{contain-intrinsic-block-size:55px}
